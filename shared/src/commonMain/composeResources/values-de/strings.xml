@@ -803,8 +803,8 @@
     <string name="myspace_intro_body">• Tippe auf einen Ordner, um nur seine Notizen zu sehen; hinein verschobene Notizen leben in ihm.\n• Lange drücken wählt mehrere Notizen aus: zusammenführen, verschieben, duplizieren oder Cover ändern.\n• Über die Chat-Schaltfläche kannst du die KI zu allen Notizen des aktuellen Ordners (oder „Kein Ordner“) fragen.\n• Destruktive Aktionen wie das Zusammenführen lassen sich im Hinweis rückgängig machen.</string>
     <string name="myspace_intro_ok">Verstanden</string>
     <string name="settings_processing_mode">Verarbeitungsmethode</string>
-    <string name="settings_processing_api">Cloud-API</string>
-    <string name="settings_processing_local">Lokal (auf dem Gerät)</string>
+    <string name="settings_processing_api">Cloud</string>
+    <string name="settings_processing_local">Lokal</string>
     <string name="settings_local_llm_desc">Führt Liquid AI LFM2 direkt auf dem Telefon aus. Wähle ein Modell passend zur Geräteleistung; es wird einmal heruntergeladen und funktioniert danach offline.</string>
     <string name="settings_local_ram_detected">Erkannter RAM: %1$s GB · empfohlenes Modell: %2$s</string>
     <string name="settings_local_unavailable">Lokale KI ist vorerst nur unter Android (arm64) verfügbar.</string>
@@ -822,4 +822,17 @@
     <string name="myspace_chat_cd">Über die Notizen dieses Ordners chatten</string>
     <string name="myspace_chat_empty">Frag die KI alles über die Notizen dieses Ordners (oder „Kein Ordner“).</string>
     <string name="myspace_chat_no_notes">Dieser Ordner hat noch keine Notizen.</string>
+    <string name="settings_active_provider">Aktiver Anbieter: %1$s</string>
+    <string name="loading_transcribing_local">Transkription auf dem Gerät mit %1$s…</string>
+    <string name="loading_transcribing_gemini">Transkription mit Gemini…</string>
+    <string name="loading_ai_local">Lokale Verarbeitung mit %1$s…</string>
+    <string name="loading_groq_processing">Groq verarbeitet…</string>
+    <string name="ai_provider_chip">Mit %1$s · %2$s</string>
+    <string name="ai_provider_chip_fallback">Verwendet: %1$s · %2$s (konfiguriert: %3$s)</string>
+    <string name="ai_fallback_notice">KI antwortete mit %1$s · %2$s statt %3$s</string>
+    <string name="ai_role_transcription">Transkription</string>
+    <string name="ai_role_processing">Analyse</string>
+    <string name="storage_ai_models">KI-Modelle</string>
+    <string name="storage_ai_models_desc">Heruntergeladene lokale Modelle (Liquid LFM2 / Whisper).</string>
+    <string name="storage_ai_model_deleted">Modell gelöscht</string>
 </resources>

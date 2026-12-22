@@ -803,8 +803,8 @@
     <string name="myspace_intro_body">• Toca una carpeta para ver solo sus notas; las notas que muevas a una carpeta viven dentro de ella.\n• Mantén presionada una nota para seleccionar varias: mezclar, mover, duplicar o cambiar portada.\n• Usa el botón de chat para preguntarle a la IA por todas las notas de la carpeta actual (o de “Sin carpeta”).\n• Las acciones destructivas como mezclar notas se pueden deshacer desde el aviso.</string>
     <string name="myspace_intro_ok">Entendido</string>
     <string name="settings_processing_mode">Método de procesamiento</string>
-    <string name="settings_processing_api">API en la nube</string>
-    <string name="settings_processing_local">Local (en el teléfono)</string>
+    <string name="settings_processing_api">Nube</string>
+    <string name="settings_processing_local">Local</string>
     <string name="settings_local_llm_desc">Ejecuta Liquid AI LFM2 dentro de tu teléfono. Elige un modelo según la potencia del dispositivo; se descarga una vez y después funciona sin conexión.</string>
     <string name="settings_local_ram_detected">RAM detectada: %1$s GB · modelo recomendado: %2$s</string>
     <string name="settings_local_unavailable">La IA local solo está disponible en Android (arm64) por ahora.</string>
@@ -822,4 +822,17 @@
     <string name="myspace_chat_cd">Chatear sobre las notas de esta carpeta</string>
     <string name="myspace_chat_empty">Pregúntale a la IA lo que quieras sobre las notas de esta carpeta (o de “Sin carpeta”).</string>
     <string name="myspace_chat_no_notes">Esta carpeta aún no tiene notas.</string>
+    <string name="settings_active_provider">Proveedor activo: %1$s</string>
+    <string name="loading_transcribing_local">Transcribiendo en el teléfono con %1$s…</string>
+    <string name="loading_transcribing_gemini">Transcribiendo con Gemini…</string>
+    <string name="loading_ai_local">Procesando localmente con %1$s…</string>
+    <string name="loading_groq_processing">Groq está procesando…</string>
+    <string name="ai_provider_chip">Con %1$s · %2$s</string>
+    <string name="ai_provider_chip_fallback">Se usó %1$s · %2$s (configurado: %3$s)</string>
+    <string name="ai_fallback_notice">La IA respondió con %1$s · %2$s en vez de %3$s</string>
+    <string name="ai_role_transcription">Transcripción</string>
+    <string name="ai_role_processing">Análisis</string>
+    <string name="storage_ai_models">Modelos de IA</string>
+    <string name="storage_ai_models_desc">Modelos locales descargados (Liquid LFM2 / Whisper).</string>
+    <string name="storage_ai_model_deleted">Modelo eliminado</string>
 </resources>

@@ -803,8 +803,8 @@
     <string name="myspace_intro_body">• Tap a folder to see only its notes; notes you move into a folder live inside it.\n• Long-press to select several notes: merge, move, duplicate or change their cover.\n• Use the chat button to ask the AI about every note in the current folder (or in “No folder”).\n• Destructive actions like merging notes can be undone from the pop-up.</string>
     <string name="myspace_intro_ok">Got it</string>
     <string name="settings_processing_mode">Processing method</string>
-    <string name="settings_processing_api">Cloud API</string>
-    <string name="settings_processing_local">Local (on device)</string>
+    <string name="settings_processing_api">Cloud</string>
+    <string name="settings_processing_local">Local</string>
     <string name="settings_local_llm_desc">Run Liquid AI LFM2 inside your phone. Pick a model based on your device power; it downloads once, then works completely offline.</string>
     <string name="settings_local_ram_detected">Detected RAM: %1$s GB · recommended model: %2$s</string>
     <string name="settings_local_unavailable">Local AI is only available on Android (arm64) for now.</string>
@@ -822,4 +822,17 @@
     <string name="myspace_chat_cd">Chat about the notes in this folder</string>
     <string name="myspace_chat_empty">Ask the AI anything about the notes in this folder (or in “No folder”).</string>
     <string name="myspace_chat_no_notes">This folder has no notes yet.</string>
+    <string name="settings_active_provider">Active provider: %1$s</string>
+    <string name="loading_transcribing_local">Transcribing on-device with %1$s…</string>
+    <string name="loading_transcribing_gemini">Transcribing with Gemini…</string>
+    <string name="loading_ai_local">Processing locally with %1$s…</string>
+    <string name="loading_groq_processing">Groq is processing…</string>
+    <string name="ai_provider_chip">With %1$s · %2$s</string>
+    <string name="ai_provider_chip_fallback">Used %1$s · %2$s (configured: %3$s)</string>
+    <string name="ai_fallback_notice">AI responded with %1$s · %2$s instead of %3$s</string>
+    <string name="ai_role_transcription">Transcription</string>
+    <string name="ai_role_processing">Analysis</string>
+    <string name="storage_ai_models">AI models</string>
+    <string name="storage_ai_models_desc">Downloaded local models (Liquid LFM2 / Whisper).</string>
+    <string name="storage_ai_model_deleted">Model deleted</string>
 </resources>

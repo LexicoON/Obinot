@@ -68,11 +68,24 @@ internal fun ExpressiveToggleGroup(
             ),
             label = "toggleScale_$index"
         )
-        Icon(
-            imageVector = if (isSelected) Icons.Default.Check else icons[index],
-            contentDescription = labels[index],
-            modifier = Modifier.size(18.dp).scale(iconScale)
-        )
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = if (isSelected) Icons.Default.Check else icons[index],
+                contentDescription = null,
+                modifier = Modifier.size(16.dp).scale(iconScale)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = labels[index],
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

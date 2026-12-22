@@ -19,6 +19,44 @@ data class ProviderCandidate(
 }
 
 /**
+ * Provider + modelo que REALMENTE respondió (no el que estaba configurado).
+ * [preferredProviderId] es lo que se pidió como preferido; si difiere de
+ * [providerId] significa que hubo fallback/mismatch de configuración.
+ */
+data class ProviderUsed(
+    val providerId: String,
+    val providerName: String,
+    val modelId: String,
+    val modelName: String,
+    val local: Boolean,
+    val preferredProviderId: String? = null
+) {
+    val usedFallback: Boolean
+        get() = preferredProviderId != null && preferredProviderId != providerId
+}
+
+/** Lee el provider/modelo persistido en el meta tag `<!--BINOT_META:...-->` del summary. */
+fun parseProviderFromMeta(summary: String?): ProviderUsed? {
+    if (summary.isNullOrBlank()) return null
+    val match = Regex("<!--BINOT_META:([^>]*?)-->").find(summary) ?: return null
+    val parts = match.groupValues[1].split("|")
+    if (parts.size < 5) return null
+    val providerId = parts[1].trim()
+    val modelId = parts[2].trim()
+    val providerName = parts[3].trim()
+    val modelName = parts[4].trim()
+    if (providerId.isBlank() || providerName.isBlank()) return null
+    return ProviderUsed(
+        providerId = providerId,
+        providerName = providerName,
+        modelId = modelId,
+        modelName = modelName.ifBlank { modelId },
+        local = providerId.startsWith("local"),
+        preferredProviderId = null
+    )
+}
+
+/**
  * Router de providers (Gemini + Groq) con rotación de keys y failover.
  *
  * ROTACIÓN DE KEYS (optimizada):
@@ -107,6 +145,8 @@ class ProviderRouter(private val providers: List<AiProvider>) {
     private suspend fun <T> runWithFallback(
         candidates: List<ProviderCandidate>,
         apiKeys: Map<String, List<String>>,
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {},
         call: suspend (ProviderCandidate, String) -> T?
     ): T? {
         var lastError: Exception? = null
@@ -120,6 +160,18 @@ class ProviderRouter(private val providers: List<AiProvider>) {
                     val result = call(candidate, key)
                     if (result != null && (result !is String || result.isNotBlank())) {
                         if (!isLocal) recordSuccess(candidate.providerId, key)
+                        runCatching {
+                            onUsed(
+                                ProviderUsed(
+                                    providerId = candidate.providerId,
+                                    providerName = candidate.provider.displayName,
+                                    modelId = candidate.modelId,
+                                    modelName = candidate.model.displayName,
+                                    local = isLocal,
+                                    preferredProviderId = preferredProviderId
+                                )
+                            )
+                        }
                         return result
                     }
                 } catch (e: ResponseException) {
@@ -152,10 +204,13 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         systemPrompt: String,
         userPrompt: String,
         maxOutputTokens: Int? = null,
-        preferredProviderId: String? = null
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {}
     ): String? = runWithFallback(
         orderCandidates(candidatesFor(capability, apiKeys), preferredProviderId, capability),
-        apiKeys
+        apiKeys,
+        preferredProviderId = preferredProviderId,
+        onUsed = onUsed
     ) { c, key ->
         c.provider.generateText(key, c.model, systemPrompt, userPrompt, maxOutputTokens)
     }
@@ -167,10 +222,13 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         userPrompt: String,
         tools: List<AiToolSpec>,
         maxOutputTokens: Int? = null,
-        preferredProviderId: String? = null
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {}
     ): AiToolResponse? = runWithFallback(
         orderCandidates(candidatesFor(capability, apiKeys), preferredProviderId, capability),
-        apiKeys
+        apiKeys,
+        preferredProviderId = preferredProviderId,
+        onUsed = onUsed
     ) { c, key ->
         c.provider.generateWithTools(key, c.model, systemPrompt, userPrompt, tools, maxOutputTokens)
     }
@@ -178,14 +236,17 @@ class ProviderRouter(private val providers: List<AiProvider>) {
     suspend fun transcribeWithFallback(
         apiKeys: Map<String, List<String>>,
         audioFile: Path,
-        preferredProviderId: String? = null
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {}
     ): String? = runWithFallback(
         orderCandidates(
             candidatesFor(ProviderCapability.TRANSCRIPTION, apiKeys),
             preferredProviderId,
             ProviderCapability.TRANSCRIPTION
         ),
-        apiKeys
+        apiKeys,
+        preferredProviderId = preferredProviderId,
+        onUsed = onUsed
     ) { c, key ->
         c.provider.transcribe(key, c.model, audioFile)
     }

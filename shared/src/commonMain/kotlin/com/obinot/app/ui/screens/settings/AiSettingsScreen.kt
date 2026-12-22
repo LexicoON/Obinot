@@ -108,40 +108,28 @@ fun AiSettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    BouncyToggleButton(
-                        checked = processingMode == 0,
-                        onCheckedChange = { viewModel.saveAiProcessingMode(0) },
+                    CompactModeButton(
+                        selected = processingMode == 0,
+                        icon = Icons.Default.Cloud,
+                        label = stringResource(Res.string.settings_processing_api),
+                        onClick = { viewModel.saveAiProcessingMode(0) },
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(Res.string.settings_processing_api),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    BouncyToggleButton(
-                        checked = processingMode == 1,
-                        onCheckedChange = { viewModel.saveAiProcessingMode(1) },
+                    )
+                    CompactModeButton(
+                        selected = processingMode == 1,
+                        icon = Icons.Default.PhoneAndroid,
+                        label = stringResource(Res.string.settings_processing_local),
+                        onClick = { viewModel.saveAiProcessingMode(1) },
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            stringResource(Res.string.settings_processing_local),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
@@ -163,9 +151,27 @@ fun AiSettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
             val maxKeys = if (alphaUnlocked) 6 else 3
 
+            val activeProviderLabel = when (tempAiProvider) {
+                0 -> "Google Gemini"
+                1 -> "Groq AI"
+                else -> stringResource(Res.string.settings_provider_dynamic)
+            }
+            Text(
+                stringResource(Res.string.settings_active_provider, activeProviderLabel),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             when (tempAiProvider) {
                 0 -> {
                     Column {
+                        Text(
+                            stringResource(Res.string.settings_gemini_key_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         KeyListEditor(
                             keys = geminiKeyInputs,
                             onKeysChange = { geminiKeyInputs = it },
@@ -199,6 +205,12 @@ fun AiSettingsScreen(
                 }
                 1 -> {
                     Column {
+                        Text(
+                            stringResource(Res.string.settings_groq_key_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
                         KeyListEditor(
                             keys = groqKeyInputs,
                             onKeysChange = { groqKeyInputs = it },
@@ -726,6 +738,43 @@ private fun LocalModelRow(
                     color = MaterialTheme.colorScheme.error
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun CompactModeButton(
+    selected: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Surface(
+        shape = RoundedCornerShape(19.dp),
+        color = bg,
+        modifier = modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

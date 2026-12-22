@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.platform.StorageStats
 import com.obinot.app.platform.platformClearCache
 import com.obinot.app.platform.platformStorageStats
@@ -42,6 +44,7 @@ import com.obinot.app.platform.rememberPlatformContext
 import com.obinot.app.resources.Res
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
+import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -106,8 +109,9 @@ fun StorageSettingsScreen(
                 val audio = current.audioBytes
                 val cache = current.cacheBytes
                 val images = current.imageCacheBytes
-                val total = db + audio + cache
-                val maxValue = maxOf(total, db, audio, cache, images, 1L)
+                val aiModels = current.aiModelsBytes
+                val total = db + audio + cache + aiModels
+                val maxValue = maxOf(total, db, audio, cache, images, aiModels, 1L)
                 val scheme = MaterialTheme.colorScheme
                 StorageBarRow(
                     label = stringResource(Res.string.storage_total),
@@ -143,6 +147,65 @@ fun StorageSettingsScreen(
                     fraction = images.toFloat() / maxValue.toFloat(),
                     color = scheme.secondary.copy(alpha = 0.55f)
                 )
+                if (aiModels > 0L) {
+                    Spacer(Modifier.height(10.dp))
+                    StorageBarRow(
+                        label = stringResource(Res.string.storage_ai_models),
+                        value = formatBytes(aiModels),
+                        fraction = aiModels.toFloat() / maxValue.toFloat(),
+                        color = scheme.tertiary.copy(alpha = 0.6f)
+                    )
+                }
+            }
+        }
+
+        val aiModelFiles = stats?.localModels.orEmpty()
+        if (aiModelFiles.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            SettingsSectionCard(
+                title = stringResource(Res.string.storage_ai_models),
+                icon = Icons.Default.Storage
+            ) {
+                Text(
+                    stringResource(Res.string.storage_ai_models_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                aiModelFiles.forEachIndexed { index, model ->
+                    if (index > 0) SectionRowDivider()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                model.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                formatBytes(model.sizeBytes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        BouncyIconButton(onClick = {
+                            coroutineScope.launch {
+                                LocalAiEngine.deleteModel(model.fileName)
+                                refresh()
+                                snackbarHostState.showSnackbar(getString(Res.string.storage_ai_model_deleted))
+                            }
+                        }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = stringResource(Res.string.storage_ai_models),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
             }
         }
 

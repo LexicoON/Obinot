@@ -18,9 +18,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
@@ -237,6 +237,7 @@ actual object LocalAiEngine {
     private fun decodeToWav16kMono(input: File, output: File) {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
+        var out: BufferedOutputStream? = null
         try {
             extractor.setDataSource(input.absolutePath)
             val trackIndex = (0 until extractor.trackCount).firstOrNull { i ->
@@ -255,23 +256,115 @@ actual object LocalAiEngine {
             codec.configure(format, null, null, 0)
             codec.start()
 
-            val pcmOut = ByteArrayOutputStream()
+            val targetRate = 16_000
+            val step = sampleRate.toDouble() / targetRate.toDouble()
+            val bytesPerSample = if (pcmEncoding == 4) 4 else 2 // 4 = ENCODING_PCM_FLOAT
+            val frameSize = bytesPerSample * channels
+
+            var carry = FloatArray(0)
+            var carryStart = 0L          // índice absoluto (en frames) de carry[0]
+            var nextChunkStart = 0L      // índice absoluto del próximo frame decodificado
+            var outCount = 0L            // frames de salida ya escritos (16 kHz)
+            val writeBuf = ByteArray(4096 * 2)
+            var writePos = 0
+
+            val stream = BufferedOutputStream(FileOutputStream(output))
+            out = stream
+            stream.write(ByteArray(44)) // header placeholder; se parchea al final
+
+            fun flushWriteBuf() {
+                if (writePos > 0) {
+                    stream.write(writeBuf, 0, writePos)
+                    writePos = 0
+                }
+            }
+
+            fun emit(sample: Float) {
+                val v = (sample.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                writeBuf[writePos++] = (v.toInt() and 0xFF).toByte()
+                writeBuf[writePos++] = ((v.toInt() shr 8) and 0xFF).toByte()
+                if (writePos >= writeBuf.size) flushWriteBuf()
+            }
+
+            fun drain(combined: FloatArray, base: Long, isLast: Boolean) {
+                val maxAbs = base + combined.size
+                while (true) {
+                    val srcPos = outCount * step
+                    val idx = kotlin.math.floor(srcPos).toLong()
+                    if (isLast) {
+                        if (idx >= maxAbs) break
+                        val a = combined[(idx - base).toInt().coerceIn(0, combined.size - 1)]
+                        val b = if (idx + 1 < maxAbs) combined[(idx + 1 - base).toInt().coerceIn(0, combined.size - 1)] else a
+                        val frac = (srcPos - idx).toFloat()
+                        emit(a * (1f - frac) + b * frac)
+                        outCount++
+                    } else {
+                        if (idx + 1 >= maxAbs) break
+                        val a = combined[(idx - base).toInt()]
+                        val b = combined[(idx + 1 - base).toInt()]
+                        val frac = (srcPos - idx).toFloat()
+                        emit(a * (1f - frac) + b * frac)
+                        outCount++
+                    }
+                }
+            }
+
+            fun handlePcm(raw: ByteArray, size: Int) {
+                val frames = size / frameSize
+                if (frames <= 0) return
+                val mono = FloatArray(frames)
+                for (f in 0 until frames) {
+                    val baseOff = f * frameSize
+                    var sum = 0f
+                    for (c in 0 until channels) {
+                        val off = baseOff + c * bytesPerSample
+                        sum += if (bytesPerSample == 4) {
+                            ByteBuffer.wrap(raw, off, 4).order(ByteOrder.LITTLE_ENDIAN).float
+                        } else {
+                            val lo = raw[off].toInt() and 0xFF
+                            val hi = raw[off + 1].toInt()
+                            ((hi shl 8) or lo).toShort().toFloat() / 32768f
+                        }
+                    }
+                    mono[f] = sum / channels
+                }
+                val combined: FloatArray
+                val base: Long
+                if (carry.isEmpty()) {
+                    combined = mono
+                    base = nextChunkStart
+                } else {
+                    combined = FloatArray(carry.size + mono.size)
+                    System.arraycopy(carry, 0, combined, 0, carry.size)
+                    System.arraycopy(mono, 0, combined, carry.size, mono.size)
+                    base = carryStart
+                }
+                nextChunkStart += frames
+                drain(combined, base, isLast = false)
+                // Conservar solo lo que todavía se necesita para la siguiente
+                // interpolación (memoria acotada por chunk, sin PCM gigante).
+                val nextSrc = kotlin.math.floor(outCount * step).toLong()
+                val drop = (nextSrc - base).toInt().coerceIn(0, combined.size)
+                carry = combined.copyOfRange(drop, combined.size)
+                carryStart = base + drop
+            }
+
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
             var guard = 0
-            while (!outputDone && guard < 2_000_000) {
+            while (!outputDone && guard < 4_000_000) {
                 guard++
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000L)
                     if (inIdx >= 0) {
                         val buf = codec.getInputBuffer(inIdx)
-                        val size = extractor.readSampleData(buf ?: ByteBuffer.allocate(0), 0)
-                        if (size < 0) {
+                        val inSize = extractor.readSampleData(buf ?: ByteBuffer.allocate(0), 0)
+                        if (inSize < 0) {
                             codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
-                            codec.queueInputBuffer(inIdx, 0, size, extractor.sampleTime, 0)
+                            codec.queueInputBuffer(inIdx, 0, inSize, extractor.sampleTime, 0)
                             extractor.advance()
                         }
                     }
@@ -284,60 +377,27 @@ actual object LocalAiEngine {
                         outBuf.position(info.offset)
                         outBuf.limit(info.offset + info.size)
                         outBuf.get(bytes)
-                        pcmOut.write(bytes)
+                        handlePcm(bytes, info.size)
                     }
                     codec.releaseOutputBuffer(outIdx, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
                 }
             }
+            if (nextChunkStart == 0L) error("Decoded audio is empty")
+            drain(carry, carryStart, isLast = true)
+            flushWriteBuf()
+            stream.flush()
+            stream.close()
+            out = null
 
-            val raw = pcmOut.toByteArray()
-            if (raw.isEmpty()) error("Decoded audio is empty")
-
-            val bytesPerSample = if (pcmEncoding == 4) 4 else 2 // 4 = ENCODING_PCM_FLOAT
-            val frameSize = bytesPerSample * channels
-            val frameCount = raw.size / frameSize
-            if (frameCount <= 0) error("Decoded audio has no frames")
-
-            val targetRate = 16_000
-            val outFrames = ((frameCount.toLong() * targetRate) / sampleRate).toInt().coerceAtLeast(1)
-            val pcm16 = ByteBuffer.allocate(outFrames * 2).order(ByteOrder.LITTLE_ENDIAN)
-
-            // Mezcla a mono y remuestrea por interpolación lineal a 16 kHz.
-            fun monoAt(frame: Int): Float {
-                val base = frame * frameSize
-                var sum = 0f
-                for (c in 0 until channels) {
-                    val off = base + c * bytesPerSample
-                    sum += if (bytesPerSample == 4) {
-                        ByteBuffer.wrap(raw, off, 4).order(ByteOrder.LITTLE_ENDIAN).float
-                    } else {
-                        val lo = raw[off].toInt() and 0xFF
-                        val hi = raw[off + 1].toInt()
-                        ((hi shl 8) or lo).toShort().toFloat() / 32768f
-                    }
-                }
-                return sum / channels
-            }
-
-            var srcPos = 0.0
-            val step = sampleRate.toDouble() / targetRate.toDouble()
-            for (i in 0 until outFrames) {
-                val idx = srcPos.toInt().coerceIn(0, frameCount - 1)
-                val next = (idx + 1).coerceIn(0, frameCount - 1)
-                val frac = (srcPos - idx.toDouble()).toFloat().coerceIn(0f, 1f)
-                val sample = if (idx == next) monoAt(idx) else monoAt(idx) * (1f - frac) + monoAt(next) * frac
-                val clamped = sample.coerceIn(-1f, 1f)
-                pcm16.putShort((clamped * 32767f).toInt().toShort())
-                srcPos += step
-            }
-
-            val pcmBytes = pcm16.array()
-            BufferedOutputStream(FileOutputStream(output)).use { out ->
-                out.write(wavHeader(pcmBytes.size, targetRate, 1, 16))
-                out.write(pcmBytes)
+            val dataBytes = (outCount * 2L).toInt()
+            val header = wavHeader(dataBytes, targetRate, 1, 16)
+            RandomAccessFile(output, "rw").use { raf ->
+                raf.seek(0)
+                raf.write(header)
             }
         } finally {
+            try { out?.close() } catch (_: Exception) {}
             try { codec?.stop() } catch (_: Exception) {}
             try { codec?.release() } catch (_: Exception) {}
             try { extractor.release() } catch (_: Exception) {}

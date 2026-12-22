@@ -581,7 +581,7 @@ fun MarkdownText(
                             trimmedLine.startsWith("# ") -> {
                                 Text(
                                     text = trimmedLine.removePrefix("# ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
+                                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     modifier = if (compact) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier.padding(top = 32.dp, bottom = 16.dp)
                                 )
@@ -589,7 +589,7 @@ fun MarkdownText(
                             trimmedLine.startsWith("## ") -> {
                                 Text(
                                     text = trimmedLine.removePrefix("## ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
+                                    style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                                     modifier = if (compact) Modifier.padding(top = 6.dp, bottom = 3.dp) else Modifier.padding(top = 24.dp, bottom = 12.dp)
                                 )
@@ -597,7 +597,7 @@ fun MarkdownText(
                             trimmedLine.startsWith("### ") -> {
                                 Text(
                                     text = trimmedLine.removePrefix("### ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
+                                    style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
                                     modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)
                                 )
@@ -978,7 +978,7 @@ fun BasicMarkdownLine(
     val isDuoMode = LocalIsDuoMode.current
     val scheme = MaterialTheme.colorScheme
     val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
-    val boldColor = if (isDuoMode) scheme.onSurface else scheme.primary
+    val boldColor = if (isDuoMode) scheme.secondary else scheme.primary
     val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
     val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
     val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
@@ -1019,7 +1019,7 @@ fun BasicMarkdownLine(
                         }
                     }
                     match.groups[3] != null -> {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = boldColor)) {
                             append(match.groups[3]!!.value)
                         }
                     }
@@ -1185,7 +1185,7 @@ private fun InlineMathMarkdownLine(
     val scheme = MaterialTheme.colorScheme
     val textColor = scheme.onBackground
     val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
-    val boldColor = if (isDuoMode) scheme.onSurface else scheme.primary
+    val boldColor = if (isDuoMode) scheme.secondary else scheme.primary
     val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
     val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
     val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
@@ -1249,7 +1249,7 @@ private fun InlineMathMarkdownLine(
                                         append(linkText)
                                     }
                                 }
-                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) { append(match.groups[3]!!.value) }
+                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = boldColor)) { append(match.groups[3]!!.value) }
                                 match.groups[4] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[4]!!.value) }
                                 match.groups[5] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[5]!!.value) }
                                 match.groups[6] != null -> withStyle(

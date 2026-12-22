@@ -157,6 +157,8 @@ import com.obinot.app.ui.components.NoteImagesSection
 import com.obinot.app.ui.components.SummaryEditorSheet
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.ui.theme.resolveLabelColors
+import com.obinot.app.data.providers.ProviderUsed
+import com.obinot.app.data.providers.parseProviderFromMeta
 import com.obinot.app.viewmodel.ResultViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,6 +178,11 @@ fun ResultScreen(
     val shareBinotText = stringResource(Res.string.result_share_text, note?.title ?: "")
     val isLoading by viewModel.isLoading.collectAsState()
     val loadingMessage by viewModel.loadingMessage.collectAsState()
+    val loadingKind by viewModel.loadingKind.collectAsState()
+    val processingAi by viewModel.processingAi.collectAsState()
+    val transcriptionAi by viewModel.transcriptionAi.collectAsState()
+    val aiNotice by viewModel.aiNotice.collectAsState()
+    val persistedProcessingAi = remember(note?.summary) { parseProviderFromMeta(note?.summary) }
     val error by viewModel.error.collectAsState()
 
     val allLabels by viewModel.allLabels.collectAsState()
@@ -258,6 +265,12 @@ fun ResultScreen(
     val rawTextScrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(aiNotice) {
+        val msg = aiNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.consumeAiNotice()
+    }
     val audioPicker = rememberDocumentPicker(arrayOf("audio/*"))
     val replaceAudioFromPicker: (PlatformUri) -> Unit = { uri ->
         showAudioPicker = false
@@ -1191,6 +1204,28 @@ fun ResultScreen(
                                                 .padding(horizontal = 16.dp, vertical = 4.dp)
                                         )
                                     }
+                                    if (!isLoading) {
+                                        val headerAi = buildList {
+                                            if (!forceTranscript && !note!!.summary.isNullOrEmpty()) {
+                                                (processingAi ?: persistedProcessingAi)?.let { add(it) }
+                                            }
+                                            val trans = transcriptionAi
+                                            if (trans != null && trans.providerId != (processingAi ?: persistedProcessingAi)?.providerId) {
+                                                add(trans)
+                                            }
+                                        }
+                                        if (headerAi.isNotEmpty()) {
+                                            Row(
+                                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                            ) {
+                                                headerAi.forEach { used -> AiUsedChip(used) }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -1231,11 +1266,9 @@ fun ResultScreen(
                                         horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        val compressingText = stringResource(Res.string.loading_compressing)
-                                        val loadPhase = when {
-                                            loadingMessage.contains('%') || loadingMessage == compressingText -> com.obinot.app.ui.components.LoadPhase.COMPRESSING
-                                            loadingMessage == stringResource(Res.string.loading_transcribing_groq) ||
-                                                loadingMessage == stringResource(Res.string.loading_uploading_google) -> com.obinot.app.ui.components.LoadPhase.TRANSCRIBING
+                                        val loadPhase = when (loadingKind) {
+                                            "compress" -> com.obinot.app.ui.components.LoadPhase.COMPRESSING
+                                            "transcribe" -> com.obinot.app.ui.components.LoadPhase.TRANSCRIBING
                                             else -> com.obinot.app.ui.components.LoadPhase.PROCESSING
                                         }
                                         androidx.compose.animation.Crossfade(targetState = loadPhase, label = "phase_swap") { ph ->
@@ -2075,6 +2108,37 @@ private fun ResultHeroHeader(
             }
         }
     }
+}
+
+@Composable
+private fun AiUsedChip(used: ProviderUsed) {
+    val prefLabel = when (used.preferredProviderId) {
+        "gemini" -> "Gemini"
+        "groq" -> "Groq"
+        "local" -> "Local"
+        "local_whisper" -> "Whisper local"
+        else -> null
+    }
+    val fallback = used.usedFallback && prefLabel != null
+    val text = if (fallback) {
+        stringResource(Res.string.ai_provider_chip_fallback, used.providerName, used.modelName, prefLabel!!)
+    } else {
+        stringResource(Res.string.ai_provider_chip, used.providerName, used.modelName)
+    }
+    MetaChip(
+        icon = Icons.Default.AutoAwesome,
+        text = text,
+        containerColor = when {
+            fallback -> MaterialTheme.colorScheme.errorContainer
+            used.local -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+            else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+        },
+        contentColor = when {
+            fallback -> MaterialTheme.colorScheme.onErrorContainer
+            used.local -> MaterialTheme.colorScheme.onTertiaryContainer
+            else -> MaterialTheme.colorScheme.onSecondaryContainer
+        }
+    )
 }
 
 @Composable

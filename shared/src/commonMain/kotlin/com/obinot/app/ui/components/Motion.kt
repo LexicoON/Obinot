@@ -7,6 +7,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.KeyframesSpec
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.Spring
@@ -64,7 +65,14 @@ fun <T> infiniteRepeatable(
     initialStartOffset: StartOffset = StartOffset(0)
 ): InfiniteRepeatableSpec<T> =
     androidx.compose.animation.core.infiniteRepeatable(
-        if (ReduceMotionOverride.enabled) snap() else animation,
+        // OJO: infiniteRepeatable NO acepta una animación de duración 0
+        // (snap) — crashea con IllegalArgumentException. Con reduce motion
+        // usamos una duración enorme para que el valor quede prácticamente
+        // congelado (y los call sites que ya leen LocalReduceMotion pintan
+        // el estado estático igual).
+        if (ReduceMotionOverride.enabled) {
+            androidx.compose.animation.core.tween<T>(durationMillis = 600_000, easing = LinearEasing)
+        } else animation,
         repeatMode,
         initialStartOffset
     )

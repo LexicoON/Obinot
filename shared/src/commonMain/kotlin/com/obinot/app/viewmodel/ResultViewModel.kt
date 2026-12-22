@@ -12,6 +12,8 @@ import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.local.LocalAiState
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
+import com.obinot.app.data.providers.ProviderUsed
+import com.obinot.app.data.providers.parseProviderFromMeta
 import com.obinot.app.data.providers.httpErrorBodyOrNull
 import com.obinot.app.data.providers.httpStatusOrNull
 import com.obinot.app.platform.AppStrings
@@ -97,6 +99,57 @@ class ResultViewModel(
 
     private val _loadingMessage = MutableStateFlow("")
     val loadingMessage: StateFlow<String> = _loadingMessage.asStateFlow()
+
+    /** "compress" | "transcribe" | "process" | "" — para elegir la animación de fase. */
+    private val _loadingKind = MutableStateFlow("")
+    val loadingKind: StateFlow<String> = _loadingKind.asStateFlow()
+
+    /** Provider+modelo que REALMENTE procesó el análisis de la nota actual. */
+    private val _processingAi = MutableStateFlow<ProviderUsed?>(null)
+    val processingAi: StateFlow<ProviderUsed?> = _processingAi.asStateFlow()
+
+    /** Provider+modelo que REALMENTE transcribió la nota actual. */
+    private val _transcriptionAi = MutableStateFlow<ProviderUsed?>(null)
+    val transcriptionAi: StateFlow<ProviderUsed?> = _transcriptionAi.asStateFlow()
+
+    /** Aviso cuando la respuesta real no coincide con lo configurado (fallback). */
+    private val _aiNotice = MutableStateFlow<String?>(null)
+    val aiNotice: StateFlow<String?> = _aiNotice.asStateFlow()
+
+    fun consumeAiNotice() {
+        _aiNotice.value = null
+    }
+
+    private fun preferredLabel(id: String?): String? = when (id) {
+        "gemini" -> "Gemini"
+        "groq" -> "Groq"
+        "local" -> "Local"
+        "local_whisper" -> "Whisper local"
+        else -> null
+    }
+
+    /** Preferencia efectiva (config + modo local/whisper) para detectar fallbacks. */
+    private fun effectivePreference(provider: Int, picked: String?): String? = when {
+        LocalAiState.localTextOnly -> "local"
+        provider == 0 -> "gemini"
+        provider == 1 -> "groq"
+        else -> picked
+    }
+
+    private fun recordProviderUsed(used: ProviderUsed, transcription: Boolean) {
+        if (transcription) _transcriptionAi.value = used else _processingAi.value = used
+        if (used.usedFallback) {
+            val pref = preferredLabel(used.preferredProviderId)
+            if (pref != null) {
+                _aiNotice.value = strings.get(
+                    "ai_fallback_notice",
+                    used.providerName,
+                    used.modelName,
+                    pref
+                )
+            }
+        }
+    }
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
@@ -215,6 +268,9 @@ class ResultViewModel(
             val fetchedNote = noteRepository.getNoteById(noteId)
             _note.value = fetchedNote
             _processingFailed.value = false
+            _transcriptionAi.value = null
+            _processingAi.value = parseProviderFromMeta(fetchedNote?.summary)
+            _aiNotice.value = null
 
 
             // Restaurar el historial del chat desde la nota persistida.
@@ -834,6 +890,7 @@ class ResultViewModel(
 
             try {
                 if (!localFileExists(audioPath)) throw Exception(strings.get("error_audio_not_found_pending"))
+                _transcriptionAi.value = null
 
                 var transcript: String? = null
                 var fileToUpload = audioPath
@@ -870,7 +927,10 @@ class ResultViewModel(
                 //    la nota y en disco: así queda siempre el respaldo más barato.
                 val targetBitrate = estimate.targetBitrate
                 if (compressionMode > 0 && estimate.worthCompressing && targetBitrate != null) {
-                    launch(Dispatchers.Main) { _loadingMessage.value = strings.get("loading_compressing") }
+                    launch(Dispatchers.Main) {
+                        _loadingKind.value = "compress"
+                        _loadingMessage.value = strings.get("loading_compressing")
+                    }
                     val audioDir = audioRecordsDirPath(appContext)
                     val outPath = "$audioDir/RECORD_${platformNowMillis()}.mp4"
                     val compressed = compressAudio(audioPath, outPath, targetBitrate) { percent ->
@@ -901,18 +961,27 @@ class ResultViewModel(
                 //    para audio grande y no gasta cuota en lo corto).
                 val audioTask = if (localFileSize(fileToUpload) <= groqLimit) MixTask.SHORT_AUDIO else MixTask.LONG_AUDIO
                 val preferred: String? = pickPreferredProvider(provider, audioTask)
+                val whisperLocal = LocalAiState.whisperLocalEnabled
+                val effectivePreferred = if (whisperLocal) "local_whisper" else effectivePreference(provider, preferred)
 
-                val loadingMsgKey = if (preferred == "groq" || provider == 1) {
-                    "loading_transcribing_groq"
-                } else {
-                    "loading_uploading_google"
+                val loadingText = when {
+                    whisperLocal -> strings.get(
+                        "loading_transcribing_local",
+                        LocalAiState.selectedWhisper.displayName
+                    )
+                    effectivePreferred == "groq" -> strings.get("loading_transcribing_groq")
+                    else -> strings.get("loading_transcribing_gemini")
                 }
-                launch(Dispatchers.Main) { _loadingMessage.value = strings.get(loadingMsgKey) }
+                launch(Dispatchers.Main) {
+                    _loadingKind.value = "transcribe"
+                    _loadingMessage.value = loadingText
+                }
 
                 transcript = router.transcribeWithFallback(
                     apiKeys = apiKeys,
                     audioFile = fileToUpload.toPath(),
-                    preferredProviderId = preferred
+                    preferredProviderId = effectivePreferred,
+                    onUsed = { used -> recordProviderUsed(used, transcription = true) }
                 )
 
                 launch(Dispatchers.Main) {
@@ -946,11 +1015,13 @@ class ResultViewModel(
                         _error.value = strings.get("error_ai_empty_transcript")
                     }
                     _isLoading.value = false
+                    _loadingKind.value = ""
                 }
             } catch (e: Exception) {
                 launch(Dispatchers.Main) {
                     _error.value = handleExceptionError(e)
                     _isLoading.value = false
+                    _loadingKind.value = ""
                 }
             }
         }
@@ -1005,7 +1076,13 @@ class ResultViewModel(
         _isLoading.value = true
         _error.value = null
         _processingFailed.value = false
-        _loadingMessage.value = strings.get("loading_ai_structuring")
+        _processingAi.value = null
+        _loadingKind.value = "process"
+        _loadingMessage.value = if (LocalAiState.localTextOnly) {
+            strings.get("loading_ai_local", LocalAiState.selectedLlm.displayName)
+        } else {
+            strings.get("loading_ai_structuring")
+        }
 
         viewModelScope.launch(ioDispatcher) {
             try {
@@ -1080,13 +1157,25 @@ class ResultViewModel(
 
                 val taskType = if (currentNote.rawText.length > 600) MixTask.LONG_TEXT else MixTask.SHORT_TEXT
                 val preferred = pickPreferredProvider(provider, taskType)
+                val effectivePreferred = effectivePreference(provider, preferred)
+                val processingLabel = when (effectivePreferred) {
+                    "local" -> strings.get("loading_ai_local", LocalAiState.selectedLlm.displayName)
+                    "gemini" -> strings.get("loading_gemini_processing")
+                    "groq" -> strings.get("loading_groq_processing")
+                    else -> strings.get("loading_ai_structuring")
+                }
+                launch(Dispatchers.Main) {
+                    _loadingKind.value = "process"
+                    _loadingMessage.value = processingLabel
+                }
 
                 val processedText = router.generateTextWithFallback(
                     capability = ProviderCapability.QUALITY,
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userContent,
-                    preferredProviderId = preferred
+                    preferredProviderId = effectivePreferred,
+                    onUsed = { used -> recordProviderUsed(used, transcription = false) }
                 )
 
                 launch(Dispatchers.Main) {
@@ -1094,7 +1183,14 @@ class ResultViewModel(
                         val cleanedText = processedText.trim().removeSurrounding("'", "'").removeSurrounding("\"", "\"")
                         // El summary se guarda tal cual (Markdown estándar); el color
                         // se deriva del MaterialTheme en el renderer, no del texto.
-                        val finalOutput = cleanedText + "\n\n" + metaTag
+                        // El meta tag guarda también qué provider/modelo lo generó
+                        // realmente para mostrarlo aunque se reinicie la app.
+                        val used = _processingAi.value
+                        val metaWithAi = if (used != null) {
+                            val inner = metaTag.removePrefix("<!--BINOT_META:").removeSuffix("-->")
+                            "<!--BINOT_META:$inner|${used.providerId}|${used.modelId}|${used.providerName}|${used.modelName}-->"
+                        } else metaTag
+                        val finalOutput = cleanedText + "\n\n" + metaWithAi
 
                         val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = null, timestamp = platformNowMillis())
                         _note.value = updatedNote
@@ -1104,12 +1200,14 @@ class ResultViewModel(
                         _processingFailed.value = true
                     }
                     _isLoading.value = false
+                    _loadingKind.value = ""
                 }
             } catch (e: Exception) {
                 launch(Dispatchers.Main) {
                     _error.value = handleExceptionError(e)
                     _processingFailed.value = true
                     _isLoading.value = false
+                    _loadingKind.value = ""
                 }
             }
         }

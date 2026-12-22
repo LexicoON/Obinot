@@ -643,11 +643,13 @@ private fun FolderTile(
         val pressSource = remember { MutableInteractionSource() }
         val pressed by pressSource.collectIsPressedAsState()
         val pressScale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "folder_chip_scale")
+        // "Sin carpeta" es un chip angosto (ancho mínimo), no una carpeta:
+        // letra e ícono más chicos, menos padding y el contador solo si > 0.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .scale(pressScale)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(chipBg)
                 .combinedClickable(
                     interactionSource = pressSource,
@@ -655,37 +657,31 @@ private fun FolderTile(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .padding(horizontal = 7.dp, vertical = 5.dp)
         ) {
             Icon(
                 Icons.Default.Folder,
                 contentDescription = null,
                 tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(13.dp)
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = chipFg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (count != null) {
-                Spacer(Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f)
-                    else MaterialTheme.colorScheme.surfaceContainerHighest
-                ) {
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                    )
-                }
+            if (count != null && count > 0) {
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = "· $count",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = chipFg.copy(alpha = 0.7f),
+                    maxLines = 1
+                )
             }
         }
         return
