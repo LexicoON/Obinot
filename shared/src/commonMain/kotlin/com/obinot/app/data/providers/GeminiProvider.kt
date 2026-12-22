@@ -59,7 +59,8 @@ class GeminiProvider : AiProvider() {
         model: ProviderModel,
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int?
+        maxOutputTokens: Int?,
+        temperature: Float?
     ): String? = withContentRetries {
         val request = GenerateContentRequest(
             systemInstruction = Content(parts = listOf(Part(text = AiPrompts.forProvider(id, systemPrompt)))),
@@ -79,7 +80,8 @@ class GeminiProvider : AiProvider() {
         systemPrompt: String,
         userPrompt: String,
         tools: List<AiToolSpec>,
-        maxOutputTokens: Int?
+        maxOutputTokens: Int?,
+        temperature: Float?
     ): AiToolResponse? = withContentRetries {
         val request = GenerateContentRequest(
             systemInstruction = Content(parts = listOf(Part(text = AiPrompts.forProvider(id, systemPrompt)))),

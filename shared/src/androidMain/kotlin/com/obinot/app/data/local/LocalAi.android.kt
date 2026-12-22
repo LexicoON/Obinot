@@ -34,6 +34,7 @@ actual object LocalAiEngine {
     private var llmModel: LlamaModel? = null
     private var llmPath: String? = null
     private var llmContextSize: Int = 0
+    private var llmTemperature: Float = -1f
     private var whisperModel: WhisperModel? = null
     private var whisperPath: String? = null
 
@@ -54,6 +55,95 @@ actual object LocalAiEngine {
                 0f
             }
         }
+
+    actual val deviceCpuCores: Int
+        get() = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+
+    /** Núcleos de alto rendimiento (big/prime) leídos de las frecuencias máximas de cada CPU. */
+    actual val devicePerfCores: Int
+        get() {
+            return try {
+                val freqs = (0 until 32).mapNotNull { i ->
+                    val f = File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq")
+                    if (!f.exists()) return@mapNotNull null
+                    f.readText().trim().toLongOrNull()
+                }.filter { it > 0L }
+                if (freqs.isEmpty()) return deviceCpuCores
+                val max = freqs.max()
+                // Los núcleos de rendimiento suelen compartir la frecuencia tope
+                // (mientras los little quedan bastante por debajo).
+                freqs.count { it >= (max * 0.85).toLong() }.coerceAtLeast(1)
+            } catch (_: Exception) {
+                deviceCpuCores
+            }
+        }
+
+    actual val deviceIsLowRam: Boolean
+        get() = try {
+            val am = ctx().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.isLowRamDevice
+        } catch (_: Exception) { false }
+
+    actual val deviceSocName: String
+        get() {
+            val raw = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else Build.HARDWARE
+            } catch (_: Exception) { "" }
+            val s = raw?.takeIf { it.isNotBlank() } ?: "CPU"
+            return when {
+                s.equals("s5e8825", true) -> "Exynos 1280"
+                s.equals("s5e8835", true) -> "Exynos 1380"
+                s.equals("s5e8845", true) -> "Exynos 1480"
+                s.equals("s5e8855", true) -> "Exynos 1580"
+                s.equals("s5e9925", true) -> "Exynos 2200"
+                s.equals("s5e9945", true) -> "Exynos 2400"
+                s.equals("s5e9965", true) -> "Exynos 2500"
+                else -> s.uppercase()
+            }
+        }
+
+    /** Puntuación combinada de RAM + CPU/SoC (0 = gama baja, 5+ = gama alta). */
+    private fun deviceScore(): Int {
+        val ram = deviceRamGb
+        val cores = deviceCpuCores
+        val perf = devicePerfCores
+        val soc = (try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else Build.HARDWARE
+        } catch (_: Exception) { "" }).lowercase()
+        var score = 0
+        if (deviceIsLowRam) score -= 2
+        if (ram >= 8f) score += 2 else if (ram >= 6f) score += 1
+        if (cores >= 8) score += 1
+        when {
+            perf >= 4 -> score += 2          // 4+ núcleos grandes (flagship / high-end)
+            perf <= 2 -> score -= 1          // 2 grandes + 6 little (gama baja/media-baja)
+        }
+        if (soc.startsWith("sm8") || soc.contains("tensor g") || soc.startsWith("s5e99") ||
+            soc.startsWith("mt69")) {
+            score += 2
+        } else if (soc.startsWith("sm7") || soc.startsWith("s5e88") || soc.startsWith("mt68")) {
+            score += 1
+        }
+        return score
+    }
+
+    actual fun recommendedLlmTierIndex(): Int = when {
+        deviceScore() >= 5 -> LocalLlmTier.CAPABLE.index
+        deviceScore() >= 2 -> LocalLlmTier.BALANCED.index
+        else -> LocalLlmTier.LIGHT.index
+    }
+
+    actual fun recommendedWhisperSizeIndex(): Int = when {
+        deviceScore() >= 5 -> LocalWhisperSize.HIGH.index
+        deviceScore() >= 2 -> LocalWhisperSize.MID.index
+        else -> LocalWhisperSize.LOW.index
+    }
+
+    /** Hilos para el LLM: usa solo núcleos de rendimiento (menos calor y throttling). */
+    private fun llmThreads(): Int = devicePerfCores.coerceIn(2, 4)
+
+    /** Hilos para Whisper: algo más que los núcleos grandes, sin saturar los little. */
+    private fun whisperThreads(): Int = (devicePerfCores + 2).coerceIn(2, 6)
 
     private fun modelsDir(): File = File(ctx().filesDir, "models").apply { mkdirs() }
 
@@ -151,35 +241,67 @@ actual object LocalAiEngine {
         fileName: String,
         systemPrompt: String,
         userPrompt: String,
-        maxTokens: Int
+        maxTokens: Int,
+        temperature: Float?
     ): String? = withContext(Dispatchers.IO) {
         engineMutex.withLock {
             if (!isModelDownloaded(fileName)) {
                 throw IllegalStateException("Local model not downloaded: $fileName")
             }
             val path = File(modelsDir(), fileName).absolutePath
-            val contextSize = if (fileName.contains("350M")) 2048 else 4096
-            val model = ensureLlama(path, contextSize)
-            val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-            val result = Llama.complete(model, userPrompt, systemPrompt, maxTokens)
+            // Contexto reducido en modelos pequeños: menos RAM y menos tiempo por token.
+            val contextSize = when {
+                fileName.contains("350M") -> 1536
+                fileName.contains("700M") -> 2048
+                else -> 3072
+            }
+            val temp = (temperature ?: 0.3f).coerceIn(0f, 1.2f)
+            val model = ensureLlama(path, contextSize, temp)
+            val safeMax = maxTokens.coerceIn(32, ((contextSize - 256) / 2).coerceAtLeast(128))
+            // Recorta prompts que no quepan en el contexto del modelo local.
+            val maxPromptChars = ((contextSize - safeMax - 96).coerceAtLeast(192)) * 3
+            var sys = systemPrompt
+            var usr = userPrompt
+            if (sys.length + usr.length > maxPromptChars) {
+                if (sys.length > maxPromptChars / 3) sys = sys.take(maxPromptChars / 3)
+                val userBudget = (maxPromptChars - sys.length).coerceAtLeast(64)
+                if (usr.length > userBudget) {
+                    val head = (userBudget * 0.7).toInt()
+                    val tail = userBudget - head - 2
+                    usr = usr.take(head) + "…" + if (tail > 0) usr.takeLast(tail) else ""
+                }
+            }
+            val result = Llama.complete(model, usr, sys, safeMax)
             result.text.trim().takeIf { it.isNotEmpty() }
         }
     }
 
-    private suspend fun ensureLlama(path: String, contextSize: Int): LlamaModel {
+    private suspend fun ensureLlama(path: String, contextSize: Int, temperature: Float): LlamaModel {
         val current = llmModel
-        if (current != null && llmPath == path && llmContextSize == contextSize) return current
+        if (current != null && llmPath == path && llmContextSize == contextSize &&
+            kotlin.math.abs(llmTemperature - temperature) < 0.01f) return current
         if (current != null) {
             try { Llama.releaseModel(current) } catch (_: Exception) {}
             llmModel = null
             llmPath = null
         }
-        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-        val config = LlamaConfig(contextSize = contextSize, threads = threads, gpuLayers = 0)
+        // Sampling según tarea: tareas deterministas (análisis/títulos) usan topP/topK bajos;
+        // el chat usa un poco más de variedad.
+        val deterministic = temperature <= 0.35f
+        val config = LlamaConfig(
+            contextSize,
+            llmThreads(),
+            0,
+            temperature,
+            if (deterministic) 0.8f else 0.92f,
+            if (deterministic) 20 else 40,
+            42
+        )
         val loaded = Llama.loadModel(path, config)
         llmModel = loaded
         llmPath = path
         llmContextSize = contextSize
+        llmTemperature = temperature
         return loaded
     }
 
@@ -203,7 +325,7 @@ actual object LocalAiEngine {
             val wav = File(ctx().cacheDir, "whisper_${System.nanoTime()}.wav")
             try {
                 decodeToWav16kMono(source, wav)
-                val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+                val threads = whisperThreads()
                 val cfg = WhisperConfig(
                     language = language?.takeIf { it.isNotBlank() } ?: "auto",
                     threads = threads

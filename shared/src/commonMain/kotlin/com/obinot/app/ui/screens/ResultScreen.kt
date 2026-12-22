@@ -1234,6 +1234,14 @@ fun ResultScreen(
                             // ============ LOADING ============
                             if (isLoading) {
                                 val reduceMotion = LocalReduceMotion.current
+                                var elapsedSec by remember { mutableIntStateOf(0) }
+                                LaunchedEffect(isLoading, loadingMessage) {
+                                    elapsedSec = 0
+                                    while (isLoading) {
+                                        delay(1000)
+                                        elapsedSec += 1
+                                    }
+                                }
                                 val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
                                 val animatedAlpha by infiniteTransition.animateFloat(
                                     initialValue = 0.2f,
@@ -1277,7 +1285,8 @@ fun ResultScreen(
                                         }
                                         Spacer(modifier = Modifier.width(16.dp))
                                         Text(
-                                            text = loadingMessage.ifBlank { stringResource(Res.string.result_processing) },
+                                            text = loadingMessage.ifBlank { stringResource(Res.string.result_processing) } +
+                                                if (elapsedSec >= 3) " · ${elapsedSec}s" else "",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Bold
@@ -1368,8 +1377,9 @@ fun ResultScreen(
                                                             if (isTitleFocused) focusManager.clearFocus()
                                                         }
                                                 ) {
-                                                    val cleanSummary = remember(note!!.summary) {
-                                                        note!!.summary!!.replace(Regex("<!--BINOT_META:.*?-->"), "").trimEnd()
+                                                    val summarySnapshot = note!!.summary.orEmpty()
+                                                    val cleanSummary = remember(summarySnapshot) {
+                                                        summarySnapshot.replace(Regex("<!--BINOT_META:.*?-->"), "").trimEnd()
                                                     }
                                                     MarkdownText(
                                                         text = cleanSummary,

@@ -71,7 +71,8 @@ abstract class AiProvider {
         model: ProviderModel,
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int? = null
+        maxOutputTokens: Int? = null,
+        temperature: Float? = null
     ): String?
 
     /**
@@ -103,6 +104,7 @@ abstract class AiProvider {
         systemPrompt: String,
         userPrompt: String,
         tools: List<AiToolSpec>,
-        maxOutputTokens: Int? = null
+        maxOutputTokens: Int? = null,
+        temperature: Float? = null
     ): AiToolResponse? = null
 }

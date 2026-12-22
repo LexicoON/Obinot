@@ -25,6 +25,7 @@ import com.obinot.app.platform.rememberExternalUrlOpener
 import com.obinot.app.resources.*
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.local.LocalDownloadState
+import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.local.LocalLlmTier
 import com.obinot.app.data.local.LocalWhisperSize
 import com.obinot.app.ui.components.BouncyButton
@@ -326,11 +327,25 @@ fun AiSettingsScreen(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val recommendedWhisper = LocalAiEngine.recommendedWhisperSizeIndex()
+                        Text(
+                            stringResource(
+                                Res.string.settings_local_whisper_recommended,
+                                LocalWhisperSize.fromIndex(recommendedWhisper).displayName
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         LocalWhisperSize.entries.forEach { size ->
                             val state = localDownloads[size.fileName] ?: LocalDownloadState()
+                            val descRes = when (size.index) {
+                                0 -> Res.string.settings_local_whisper_low_desc
+                                1 -> Res.string.settings_local_whisper_mid_desc
+                                else -> Res.string.settings_local_whisper_high_desc
+                            }
                             LocalModelRow(
                                 title = size.displayName,
-                                subtitle = stringResource(Res.string.settings_local_model_size, size.sizeMb.toString()),
+                                subtitle = stringResource(descRes, size.sizeMb.toString()),
                                 selected = localWhisperSize == size.index && state.downloaded,
                                 state = state,
                                 onSelect = { viewModel.saveLocalWhisperSize(size.index) },
@@ -628,11 +643,7 @@ private fun LocalLlmSection(
     onDownload: (String, String) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    val recommended = when {
-        deviceRamGb >= 5.5f -> LocalLlmTier.CAPABLE.index
-        deviceRamGb >= 3.5f -> LocalLlmTier.BALANCED.index
-        else -> LocalLlmTier.LIGHT.index
-    }
+    val recommended = LocalAiEngine.recommendedLlmTierIndex()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             stringResource(Res.string.settings_local_llm_desc),
@@ -644,6 +655,8 @@ private fun LocalLlmSection(
                 stringResource(
                     Res.string.settings_local_ram_detected,
                     deviceRamGb.toInt().toString(),
+                    LocalAiEngine.deviceCpuCores.toString(),
+                    LocalAiEngine.deviceSocName,
                     LocalLlmTier.fromIndex(recommended).displayName
                 ),
                 style = MaterialTheme.typography.labelSmall,

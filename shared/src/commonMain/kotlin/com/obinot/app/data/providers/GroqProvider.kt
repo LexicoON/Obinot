@@ -68,7 +68,8 @@ class GroqProvider : AiProvider() {
         model: ProviderModel,
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int?
+        maxOutputTokens: Int?,
+        temperature: Float?
     ): String? {
         val request = GroqChatRequest(
             model = model.id,
@@ -87,7 +88,8 @@ class GroqProvider : AiProvider() {
         systemPrompt: String,
         userPrompt: String,
         tools: List<AiToolSpec>,
-        maxOutputTokens: Int?
+        maxOutputTokens: Int?,
+        temperature: Float?
     ): AiToolResponse? {
         val request = GroqChatRequest(
             model = model.id,

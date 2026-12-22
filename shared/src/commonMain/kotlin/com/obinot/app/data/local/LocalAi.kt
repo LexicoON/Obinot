@@ -33,7 +33,7 @@ enum class LocalLlmTier(
         fileName = "LFM2-700M-Q4_0.gguf",
         url = "https://huggingface.co/LiquidAI/LFM2-700M-GGUF/resolve/main/LFM2-700M-Q4_0.gguf",
         sizeMb = 446,
-        minRamGb = 3
+        minRamGb = 4
     ),
     CAPABLE(
         index = 2,
@@ -42,7 +42,7 @@ enum class LocalLlmTier(
         fileName = "LFM2-1.2B-Q4_K_M.gguf",
         url = "https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/resolve/main/LFM2-1.2B-Q4_K_M.gguf",
         sizeMb = 731,
-        minRamGb = 4
+        minRamGb = 6
     );
 
     companion object {
@@ -58,33 +58,36 @@ enum class LocalWhisperSize(
     val url: String,
     val sizeMb: Int
 ) {
-    TINY(
+    /** Gama baja (Galaxy A0x/A1x/A2x y similares): rápido y fresco. */
+    LOW(
         index = 0,
-        key = "tiny",
-        displayName = "Whisper Tiny",
-        fileName = "ggml-whisper-tiny.bin",
-        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
-        sizeMb = 78
+        key = "base_q5",
+        displayName = "Whisper Base Q5",
+        fileName = "ggml-whisper-base-q5_1.bin",
+        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
+        sizeMb = 60
     ),
-    BASE(
+    /** Gama media (Galaxy A3x/A5x y similares): más preciso sin castigar tanto la batería. */
+    MID(
         index = 1,
-        key = "base",
-        displayName = "Whisper Base",
-        fileName = "ggml-whisper-base.bin",
-        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
-        sizeMb = 148
+        key = "small_q5",
+        displayName = "Whisper Small Q5",
+        fileName = "ggml-whisper-small-q5_1.bin",
+        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
+        sizeMb = 190
     ),
-    SMALL(
+    /** Gama alta (Galaxy S/Z y flagships): máxima precisión. */
+    HIGH(
         index = 2,
-        key = "small",
-        displayName = "Whisper Small",
-        fileName = "ggml-whisper-small.bin",
-        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
-        sizeMb = 488
+        key = "large_turbo_q5",
+        displayName = "Whisper Large Turbo Q5",
+        fileName = "ggml-whisper-large-v3-turbo-q5_0.bin",
+        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+        sizeMb = 574
     );
 
     companion object {
-        fun fromIndex(i: Int): LocalWhisperSize = entries.getOrElse(i) { BASE }
+        fun fromIndex(i: Int): LocalWhisperSize = entries.getOrElse(i) { LOW }
     }
 }
 
@@ -110,7 +113,7 @@ object LocalAiState {
     var whisperLocalEnabled: Boolean = false
 
     var llmTier: Int = LocalLlmTier.BALANCED.index
-    var whisperSize: Int = LocalWhisperSize.BASE.index
+    var whisperSize: Int = LocalWhisperSize.LOW.index
 
     /** Código ISO del idioma para Whisper ("es", "en"…), o null para autodetectar. */
     var whisperLanguage: String? = null
@@ -135,6 +138,16 @@ expect object LocalAiEngine {
     val supported: Boolean
     val deviceRamGb: Float
 
+    /** SoC legible (p. ej. "Exynos 1280"), número de núcleos y núcleos de alto rendimiento. */
+    val deviceSocName: String
+    val deviceCpuCores: Int
+    val devicePerfCores: Int
+    val deviceIsLowRam: Boolean
+
+    /** Recomendación combinando RAM + potencia de CPU/SoC (no solo RAM). */
+    fun recommendedLlmTierIndex(): Int
+    fun recommendedWhisperSizeIndex(): Int
+
     fun isModelDownloaded(fileName: String): Boolean
     suspend fun downloadModel(url: String, fileName: String, onProgress: (Float) -> Unit): Boolean
     fun deleteModel(fileName: String)
@@ -147,7 +160,8 @@ expect object LocalAiEngine {
         fileName: String,
         systemPrompt: String,
         userPrompt: String,
-        maxTokens: Int
+        maxTokens: Int,
+        temperature: Float? = null
     ): String?
 
     /** Transcribe un archivo de audio local con Whisper GGML. Devuelve null si no hay audio/vacío. */

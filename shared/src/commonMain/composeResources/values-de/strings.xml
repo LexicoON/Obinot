@@ -799,23 +799,24 @@
     <string name="settings_theme_amoled_desc">Rein schwarzer Hintergrund auf AMOLED-Displays</string>
     <string name="settings_theme_desert_desc">Warme Sandtöne, behält den Duo-Modus bei</string>
     <string name="onboarding_photo_add">Foto hinzufügen (optional)</string>
-    <string name="myspace_intro_title">Willkommen in MySpace</string>
-    <string name="myspace_intro_body">• Tippe auf einen Ordner, um nur seine Notizen zu sehen; hinein verschobene Notizen leben in ihm.\n• Lange drücken wählt mehrere Notizen aus: zusammenführen, verschieben, duplizieren oder Cover ändern.\n• Über die Chat-Schaltfläche kannst du die KI zu allen Notizen des aktuellen Ordners (oder „Kein Ordner“) fragen.\n• Destruktive Aktionen wie das Zusammenführen lassen sich im Hinweis rückgängig machen.</string>
+    <string name="myspace_intro_title">MySpace</string>
+    <string name="myspace_intro_body">• Tippe auf einen Ordner zum Filtern; frage den Chat nach seinen Notizen.
+• Halte eine Notiz gedrückt, um sie zu mischen, zu verschieben oder zu duplizieren.</string>
     <string name="myspace_intro_ok">Verstanden</string>
     <string name="settings_processing_mode">Verarbeitungsmethode</string>
     <string name="settings_processing_api">Cloud</string>
     <string name="settings_processing_local">Lokal</string>
-    <string name="settings_local_llm_desc">Führt Liquid AI LFM2 direkt auf dem Telefon aus. Wähle ein Modell passend zur Geräteleistung; es wird einmal heruntergeladen und funktioniert danach offline.</string>
-    <string name="settings_local_ram_detected">Erkannter RAM: %1$s GB · empfohlenes Modell: %2$s</string>
+    <string name="settings_local_llm_desc">Wähle ein Modell passend zur echten Leistung deines Telefons (RAM + CPU). Einmal geladen, offline nutzbar.</string>
+    <string name="settings_local_ram_detected">RAM %1$s GB · %2$s Kerne (%3$s) · empfohlen: %4$s</string>
     <string name="settings_local_unavailable">Lokale KI ist vorerst nur unter Android (arm64) verfügbar.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Leicht · für Telefone mit wenig RAM · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">Ausgewogen · beste Balance für die meisten · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">Fortgeschritten · beste Qualität auf starken Telefonen · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">Leicht · Einstiegsklasse (schnell, kühl) · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Ausgewogen · Mittelklasse · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">Fortgeschritten · Oberklasse · %1$s MB</string>
     <string name="local_download_failed">Download fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="settings_local_whisper_title">Lokale Transkription</string>
     <string name="settings_local_whisper_switch">Lokales Whisper verwenden</string>
-    <string name="settings_local_whisper_desc">Transkribiert Audio auf dem Telefon, ohne es an einen Server zu senden. Funktioniert in API- und Lokal-Modus.</string>
+    <string name="settings_local_whisper_desc">Transkription auf dem Gerät, ohne Audio zu senden. Drei Stufen passend zur Geräteklasse.</string>
     <string name="settings_local_model_cd_download">Modell herunterladen</string>
     <string name="settings_local_model_cd_delete">Modell löschen</string>
     <string name="myspace_chat_title">Chat mit diesem Ordner</string>
@@ -837,4 +838,8 @@
     <string name="storage_ai_model_deleted">Modell gelöscht</string>
     <string name="error_local_model_missing">Das lokale Modell ist nicht heruntergeladen. Lade es in Einstellungen → KI-Verarbeitung herunter.</string>
     <string name="result_error_local_title">Transkription fehlgeschlagen</string>
+    <string name="settings_local_whisper_recommended">Empfohlen für dein Telefon: %1$s</string>
+    <string name="settings_local_whisper_low_desc">Leicht · Einstiegsklasse (schnell, kühl) · %1$s MB</string>
+    <string name="settings_local_whisper_mid_desc">Mittel · Mittelklasse (genauer) · %1$s MB</string>
+    <string name="settings_local_whisper_high_desc">Hoch · Oberklasse (höchste Genauigkeit) · %1$s MB</string>
 </resources>

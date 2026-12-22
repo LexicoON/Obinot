@@ -204,6 +204,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         systemPrompt: String,
         userPrompt: String,
         maxOutputTokens: Int? = null,
+        temperature: Float? = null,
         preferredProviderId: String? = null,
         onUsed: (ProviderUsed) -> Unit = {}
     ): String? = runWithFallback(
@@ -212,7 +213,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         preferredProviderId = preferredProviderId,
         onUsed = onUsed
     ) { c, key ->
-        c.provider.generateText(key, c.model, systemPrompt, userPrompt, maxOutputTokens)
+        c.provider.generateText(key, c.model, systemPrompt, userPrompt, maxOutputTokens, temperature)
     }
 
     suspend fun generateWithToolsWithFallback(
@@ -222,6 +223,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         userPrompt: String,
         tools: List<AiToolSpec>,
         maxOutputTokens: Int? = null,
+        temperature: Float? = null,
         preferredProviderId: String? = null,
         onUsed: (ProviderUsed) -> Unit = {}
     ): AiToolResponse? = runWithFallback(
@@ -230,7 +232,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         preferredProviderId = preferredProviderId,
         onUsed = onUsed
     ) { c, key ->
-        c.provider.generateWithTools(key, c.model, systemPrompt, userPrompt, tools, maxOutputTokens)
+        c.provider.generateWithTools(key, c.model, systemPrompt, userPrompt, tools, maxOutputTokens, temperature)
     }
 
     suspend fun transcribeWithFallback(

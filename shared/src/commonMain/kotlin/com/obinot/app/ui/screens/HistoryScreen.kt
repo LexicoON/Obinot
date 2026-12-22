@@ -1610,33 +1610,33 @@ fun HistoryScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.84f)
+                    .fillMaxHeight(0.66f)
                     .padding(horizontal = 20.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.NewReleases,
                                 contentDescription = stringResource(Res.string.update_icon_cd),
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(Res.string.update_available_title),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 shape = RoundedCornerShape(50),
@@ -1664,14 +1664,14 @@ fun HistoryScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     stringResource(Res.string.update_changelog_title),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Box(
                     modifier = Modifier
@@ -1695,35 +1695,54 @@ fun HistoryScreen(
                         onResolveSelection = { null },
                         highlightQuery = "",
                         fontFamily = FontFamily.SansSerif,
+                        compact = true,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 18.dp, vertical = 16.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 BouncyButton(
                     onClick = {
                         val apkUrl = latestRelease!!.assets?.firstOrNull()?.browser_download_url ?: latestRelease!!.html_url
                         apkUrl?.let(openUrl)
                         viewModel.dismissUpdateNotification()
                     },
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text(stringResource(Res.string.update_download_button)) }
-                Spacer(modifier = Modifier.height(10.dp))
-                BouncyOutlinedButton(
-                    onClick = {
-                        latestRelease?.html_url?.let(openUrl)
-                        viewModel.dismissUpdateNotification()
-                    },
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text(stringResource(Res.string.update_view_github)) }
-                Spacer(modifier = Modifier.height(10.dp))
-                BouncyOutlinedButton(
-                    onClick = { viewModel.dismissUpdateNotification() },
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) { Text(stringResource(Res.string.update_later)) }
-                Spacer(modifier = Modifier.height(16.dp))
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    Text(stringResource(Res.string.update_download_button), style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    BouncyOutlinedButton(
+                        onClick = {
+                            latestRelease?.html_url?.let(openUrl)
+                            viewModel.dismissUpdateNotification()
+                        },
+                        modifier = Modifier.weight(1f).height(40.dp)
+                    ) {
+                        Text(
+                            stringResource(Res.string.update_view_github),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                    BouncyOutlinedButton(
+                        onClick = { viewModel.dismissUpdateNotification() },
+                        modifier = Modifier.weight(1f).height(40.dp)
+                    ) {
+                        Text(
+                            stringResource(Res.string.update_later),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

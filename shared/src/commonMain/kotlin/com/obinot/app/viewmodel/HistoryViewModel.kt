@@ -739,7 +739,7 @@ class HistoryViewModel(
                         ?.map { it.trim() }?.filter { it.isNotBlank() }
                         ?.distinctBy { it.lowercase() }?.take(MAX_AI_TOPICS)
                         ?.takeIf { it.isNotEmpty() }
-                        ?: generateWithAi(outlinePrompt, excerptInput).getOrNull()
+                        ?: generateWithAi(outlinePrompt, excerptInput, maxOutputTokens = 140, temperature = 0.15f).getOrNull()
                             ?.let { raw -> topicRegex.findAll(raw).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(MAX_AI_TOPICS).toList() }
                             .orEmpty()
 
@@ -784,7 +784,7 @@ class HistoryViewModel(
                                 }
                                 succeededChunks++
                             } else {
-                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(assignPrompt, chunkText)
+                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(assignPrompt, chunkText, maxOutputTokens = 800, temperature = 0.25f)
                                      else Result.failure(IllegalStateException("chunk limit"))
                             if (ai.isSuccess) {
                                 val parsed = parseAiSections(cleanNoteText(ai.getOrThrow()))
@@ -858,7 +858,7 @@ class HistoryViewModel(
                                 sections += toolSections
                                 succeededChunks++
                             } else {
-                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText)
+                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText, maxOutputTokens = 900, temperature = 0.25f)
                                      else Result.failure(IllegalStateException("chunk limit"))
                             if (ai.isSuccess) {
                                 val raw = cleanNoteText(ai.getOrThrow())
@@ -905,7 +905,7 @@ class HistoryViewModel(
                                 val parsed = mergedTool.map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
                                 if (parsed.isNotEmpty()) cleaned = parsed.take(MAX_AI_TOPICS)
                             } else {
-                            val merged = generateWithAi(mergePrompt, joined)
+                            val merged = generateWithAi(mergePrompt, joined, maxOutputTokens = 900, temperature = 0.25f)
                             if (merged.isSuccess) {
                                 val parsed = parseAiSections(cleanNoteText(merged.getOrThrow())).map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
                                 if (parsed.isNotEmpty()) cleaned = parsed.take(MAX_AI_TOPICS)
@@ -1011,7 +1011,12 @@ class HistoryViewModel(
     }
 
     /** Llama al proveedor de IA configurado con el prompt dado. */
-    private suspend fun generateWithAi(systemPrompt: String, userPrompt: String): Result<String> {
+    private suspend fun generateWithAi(
+        systemPrompt: String,
+        userPrompt: String,
+        maxOutputTokens: Int = 500,
+        temperature: Float = 0.3f
+    ): Result<String> {
         return runCatching {
             val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
             val map = apiKeysFor(provider)
@@ -1021,6 +1026,8 @@ class HistoryViewModel(
                 apiKeys = map,
                 systemPrompt = systemPrompt,
                 userPrompt = userPrompt,
+                maxOutputTokens = maxOutputTokens,
+                temperature = temperature,
                 preferredProviderId = preferredFor(provider)
             )
             out?.trim()?.takeIf { it.isNotBlank() } ?: error("empty response")
@@ -1032,7 +1039,9 @@ class HistoryViewModel(
         capability: ProviderCapability,
         systemPrompt: String,
         userPrompt: String,
-        tools: List<com.obinot.app.data.providers.AiToolSpec>
+        tools: List<com.obinot.app.data.providers.AiToolSpec>,
+        maxOutputTokens: Int = 900,
+        temperature: Float = 0.2f
     ): AiToolResponse? = runCatching {
         val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
         val map = apiKeysFor(provider)
@@ -1043,6 +1052,8 @@ class HistoryViewModel(
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
             tools = tools,
+            maxOutputTokens = maxOutputTokens,
+            temperature = temperature,
             preferredProviderId = preferredFor(provider)
         )
     }.getOrNull()
@@ -1131,7 +1142,7 @@ class HistoryViewModel(
                     reply = if (reply != null) "$reply\n\n$createdLine" else createdLine
                 }
                 if (reply == null) {
-                    reply = generateWithAi(systemPrompt, userPrompt).getOrThrow().trim()
+                    reply = generateWithAi(systemPrompt, userPrompt, maxOutputTokens = 380, temperature = 0.55f).getOrThrow().trim()
                 }
                 _mySpaceChatMessages.value = _mySpaceChatMessages.value + ChatMessage("assistant", reply)
             } catch (e: Exception) {
@@ -1214,7 +1225,9 @@ class HistoryViewModel(
             systemPrompt = "You reorganize and style the user's personal notes in clean Markdown. " +
                 "Output ONLY the reformatted note in $aiLanguage, using short headings, short paragraphs and lists where useful. " +
                 "Keep every idea and fact from the user's text; never invent content. No preamble, no code fences around the whole answer.",
-            userPrompt = text
+            userPrompt = text,
+            maxOutputTokens = 700,
+            temperature = 0.4f
         )
     }
 
@@ -1235,7 +1248,9 @@ class HistoryViewModel(
                 systemPrompt = "You merge several personal notes into ONE new note in clean Markdown, in $aiLanguage. " +
                     "Keep every fact, remove duplicates and organize with short headings and lists. " +
                     "Output format: first line '# <short title>', then a blank line, then the Markdown body. No preamble and no code fences around the whole answer.",
-                userPrompt = combined
+                userPrompt = combined,
+                maxOutputTokens = 900,
+                temperature = 0.3f
             ).getOrThrow()
             val lines = out.trim().lines()
             var title = notes.first().title.ifBlank { "MySpace" }

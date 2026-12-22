@@ -799,23 +799,24 @@
     <string name="settings_theme_amoled_desc">Pure black backgrounds on AMOLED screens</string>
     <string name="settings_theme_desert_desc">Warm sand tones while keeping Duo Mode</string>
     <string name="onboarding_photo_add">Add a photo (optional)</string>
-    <string name="myspace_intro_title">Welcome to MySpace</string>
-    <string name="myspace_intro_body">• Tap a folder to see only its notes; notes you move into a folder live inside it.\n• Long-press to select several notes: merge, move, duplicate or change their cover.\n• Use the chat button to ask the AI about every note in the current folder (or in “No folder”).\n• Destructive actions like merging notes can be undone from the pop-up.</string>
+    <string name="myspace_intro_title">MySpace</string>
+    <string name="myspace_intro_body">• Toca una carpeta para filtrar; usa el chat para preguntar por sus notas.
+• Mantén presionada una nota para mezclar, mover o duplicar.</string>
     <string name="myspace_intro_ok">Got it</string>
     <string name="settings_processing_mode">Processing method</string>
     <string name="settings_processing_api">Cloud</string>
     <string name="settings_processing_local">Local</string>
-    <string name="settings_local_llm_desc">Run Liquid AI LFM2 inside your phone. Pick a model based on your device power; it downloads once, then works completely offline.</string>
-    <string name="settings_local_ram_detected">Detected RAM: %1$s GB · recommended model: %2$s</string>
+    <string name="settings_local_llm_desc">Elige un modelo según la potencia real de tu teléfono (RAM + CPU). Se descarga una vez y funciona sin conexión.</string>
+    <string name="settings_local_ram_detected">RAM %1$s GB · %2$s núcleos (%3$s) · recomendado: %4$s</string>
     <string name="settings_local_unavailable">Local AI is only available on Android (arm64) for now.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Light · for phones with less RAM · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">Balanced · best balance for most phones · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">Advanced · best quality on powerful phones · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">Ligero · gama baja (rápido y fresco) · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Equilibrado · gama media (buen balance) · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">Avanzado · gama alta (mejor calidad) · %1$s MB</string>
     <string name="local_download_failed">Could not download. Check your connection and try again.</string>
     <string name="settings_local_whisper_title">Local transcription</string>
     <string name="settings_local_whisper_switch">Use local Whisper</string>
-    <string name="settings_local_whisper_desc">Transcribe audio on the phone without sending it to any server. Works whether text processing uses API or Local mode.</string>
+    <string name="settings_local_whisper_desc">Transcribe en el teléfono sin enviar audio. Tres niveles según tu gama: ligero, medio y alto.</string>
     <string name="settings_local_model_cd_download">Download model</string>
     <string name="settings_local_model_cd_delete">Delete model</string>
     <string name="myspace_chat_title">Chat with this folder</string>
@@ -837,4 +838,8 @@
     <string name="storage_ai_model_deleted">Model deleted</string>
     <string name="error_local_model_missing">The local model is not downloaded. Download it in Settings → AI processing.</string>
     <string name="result_error_local_title">Could not transcribe</string>
+    <string name="settings_local_whisper_recommended">Recommended for your phone: %1$s</string>
+    <string name="settings_local_whisper_low_desc">Ligero · gama baja (rápido y frío) · %1$s MB</string>
+    <string name="settings_local_whisper_mid_desc">Medio · gama media (más preciso) · %1$s MB</string>
+    <string name="settings_local_whisper_high_desc">Alto · gama alta (máxima precisión) · %1$s MB</string>
 </resources>

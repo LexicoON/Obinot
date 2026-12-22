@@ -40,14 +40,16 @@ class LocalLlmProvider : AiProvider() {
         model: ProviderModel,
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int?
+        maxOutputTokens: Int?,
+        temperature: Float?
     ): String? {
         val tier = LocalAiState.selectedLlm
         val out = LocalAiEngine.generateLlm(
             fileName = tier.fileName,
             systemPrompt = AiPrompts.forProvider(id, systemPrompt),
             userPrompt = userPrompt,
-            maxTokens = maxOutputTokens ?: 1024
+            maxTokens = maxOutputTokens ?: 512,
+            temperature = temperature
         )
         return out?.trim()
     }
@@ -92,7 +94,8 @@ class LocalWhisperProvider : AiProvider() {
         model: ProviderModel,
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int?
+        maxOutputTokens: Int?,
+        temperature: Float?
     ): String? = null
 
     override suspend fun transcribe(

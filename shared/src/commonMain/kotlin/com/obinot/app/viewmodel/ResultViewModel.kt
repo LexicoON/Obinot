@@ -775,6 +775,8 @@ class ResultViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
+                    maxOutputTokens = 260,
+                    temperature = 0.3f,
                     preferredProviderId = preferred
                 )
 
@@ -1049,6 +1051,8 @@ class ResultViewModel(
             apiKeys = apiKeys,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
+            maxOutputTokens = 24,
+            temperature = 0.2f,
             preferredProviderId = preferred
         )
 
@@ -1174,6 +1178,12 @@ class ResultViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userContent,
+                    maxOutputTokens = when (task) {
+                        0 -> 480   // ordenar: el texto es más largo
+                        1 -> 260   // resumen breve (<=110 palabras)
+                        else -> 320 // análisis (<=140 palabras)
+                    },
+                    temperature = 0.25f,
                     preferredProviderId = effectivePreferred,
                     onUsed = { used -> recordProviderUsed(used, transcription = false) }
                 )
@@ -1427,6 +1437,8 @@ class ResultViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = conversationHistory,
+                    maxOutputTokens = 360,
+                    temperature = 0.55f,
                     preferredProviderId = preferred
                 )
 

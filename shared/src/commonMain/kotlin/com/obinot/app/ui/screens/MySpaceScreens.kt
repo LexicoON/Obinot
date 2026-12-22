@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -135,22 +137,39 @@ private fun coverTitleFor(note: NoteEntity): String {
 fun MySpaceIntroDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         icon = {
             Icon(
                 Icons.AutoMirrored.Filled.StickyNote2,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
             )
         },
-        title = { Text(stringResource(Res.string.myspace_intro_title)) },
+        title = {
+            Text(
+                stringResource(Res.string.myspace_intro_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
         text = {
             Text(
                 stringResource(Res.string.myspace_intro_body),
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 18.sp
             )
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.myspace_intro_ok)) }
+            TextButton(onClick = onDismiss) {
+                Text(
+                    stringResource(Res.string.myspace_intro_ok),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     )
 }
@@ -643,13 +662,15 @@ private fun FolderTile(
         val pressSource = remember { MutableInteractionSource() }
         val pressed by pressSource.collectIsPressedAsState()
         val pressScale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "folder_chip_scale")
-        // "Sin carpeta" es un chip angosto (ancho mínimo), no una carpeta:
-        // letra e ícono más chicos, menos padding y el contador solo si > 0.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        // "Sin carpeta": tile alto y angosto con solo un ícono representativo
+        // (notas sueltas), sin texto ni ancho de carpeta; contador discreto si hay notas.
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .scale(pressScale)
-                .clip(RoundedCornerShape(14.dp))
+                .width(54.dp)
+                .height(74.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(chipBg)
                 .combinedClickable(
                     interactionSource = pressSource,
@@ -657,31 +678,25 @@ private fun FolderTile(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(horizontal = 7.dp, vertical = 5.dp)
+                .semantics { contentDescription = label }
         ) {
-            Icon(
-                Icons.Default.Folder,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(13.dp)
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = chipFg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (count != null && count > 0) {
-                Spacer(Modifier.width(3.dp))
-                Text(
-                    text = "· $count",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = chipFg.copy(alpha = 0.7f),
-                    maxLines = 1
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    Icons.AutoMirrored.Filled.StickyNote2,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
                 )
+                if (count != null && count > 0) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = chipFg.copy(alpha = 0.8f),
+                        maxLines = 1
+                    )
+                }
             }
         }
         return

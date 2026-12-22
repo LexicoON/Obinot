@@ -4,6 +4,12 @@ package com.obinot.app.data.local
 actual object LocalAiEngine {
     actual val supported: Boolean = false
     actual val deviceRamGb: Float = 0f
+    actual val deviceSocName: String = "iOS"
+    actual val deviceCpuCores: Int = 0
+    actual val devicePerfCores: Int = 0
+    actual val deviceIsLowRam: Boolean = false
+    actual fun recommendedLlmTierIndex(): Int = LocalLlmTier.LIGHT.index
+    actual fun recommendedWhisperSizeIndex(): Int = LocalWhisperSize.LOW.index
 
     actual fun isModelDownloaded(fileName: String): Boolean = false
 
@@ -19,7 +25,8 @@ actual object LocalAiEngine {
         fileName: String,
         systemPrompt: String,
         userPrompt: String,
-        maxTokens: Int
+        maxTokens: Int,
+        temperature: Float?
     ): String? = throw UnsupportedOperationException("Local AI is not available on iOS yet")
 
     actual suspend fun transcribeAudio(
