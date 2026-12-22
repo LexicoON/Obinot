@@ -58,13 +58,28 @@ object DiagramRenderer {
         }
     }
 
+    private fun stableKey(code: String, c: DiagramColors): String = buildString {
+        append(c.background).append('|').append(c.surface).append('|').append(c.text).append('|')
+        append(c.mutedText).append('|').append(c.border).append('|').append(c.accent).append('|')
+        append(c.fontFamily).append('|').append(c.fontSize).append('|').append(c.dark)
+        append('|').append(code)
+    }
+
     suspend fun render(code: String, colors: DiagramColors): DiagramResult =
         withContext(Dispatchers.Default) {
-            val key = "${colors.hashCode()}|$code"
+            val key = stableKey(code, colors)
             cacheGet(key)?.let { return@withContext DiagramResult.Success(it) }
+            // Caché en disco: evita re-renderizar el SVG al reabrir una nota.
+            try {
+                platformDiagramCacheRead(key)?.let { cached ->
+                    cachePut(key, cached)
+                    return@withContext DiagramResult.Success(cached)
+                }
+            } catch (_: Exception) { }
             try {
                 val svg = renderMutex.withLock { platformRenderMermaid(code, colors) }
                 cachePut(key, svg)
+                try { platformDiagramCacheWrite(key, svg) } catch (_: Exception) { }
                 DiagramResult.Success(svg)
             } catch (e: CancellationException) {
                 throw e
@@ -72,4 +87,9 @@ object DiagramRenderer {
                 DiagramResult.Failure(e.message ?: "diagram render failed")
             }
         }
+
+    /** Libera la caché en memoria (llamado desde onTrimMemory). */
+    suspend fun trimMemory() {
+        cacheMutex.withLock { cache.clear() }
+    }
 }

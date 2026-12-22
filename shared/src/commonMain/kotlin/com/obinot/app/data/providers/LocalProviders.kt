@@ -48,7 +48,7 @@ class LocalLlmProvider : AiProvider() {
             fileName = tier.fileName,
             systemPrompt = AiPrompts.forProvider(id, systemPrompt),
             userPrompt = userPrompt,
-            maxTokens = maxOutputTokens ?: 512,
+            maxTokens = maxOutputTokens ?: 1024,
             temperature = temperature
         )
         return out?.let { cleanLocalOutput(it) }

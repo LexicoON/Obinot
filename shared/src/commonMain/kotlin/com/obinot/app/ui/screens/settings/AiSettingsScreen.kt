@@ -663,6 +663,13 @@ private fun LocalLlmSection(
                 color = MaterialTheme.colorScheme.primary
             )
         }
+        if (LocalAiEngine.deviceHasNpu) {
+            Text(
+                stringResource(Res.string.settings_local_npu_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
         if (!supported) {
             Text(
                 stringResource(Res.string.settings_local_unavailable),

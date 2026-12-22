@@ -84,6 +84,8 @@ val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
   inputs.file(rootProject.file("rust/obinot-diagrams/uniffi.toml"))
   outputs.dir(outDir)
   doFirst { outDir.mkdirs() }
+  // Android 15+/17 exige librerías nativas alineadas a páginas de 16 KB.
+  environment("RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
   commandLine(
     buildList {
       add("cargo")

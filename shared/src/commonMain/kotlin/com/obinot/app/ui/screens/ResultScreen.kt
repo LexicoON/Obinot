@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -157,6 +158,7 @@ import com.obinot.app.ui.components.NoteImagesSection
 import com.obinot.app.ui.components.SummaryEditorSheet
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.ui.theme.resolveLabelColors
+import com.obinot.app.data.local.LocalAiState
 import com.obinot.app.data.providers.ProviderUsed
 import com.obinot.app.data.providers.parseProviderFromMeta
 import com.obinot.app.viewmodel.ResultViewModel
@@ -182,6 +184,7 @@ fun ResultScreen(
     val processingAi by viewModel.processingAi.collectAsState()
     val transcriptionAi by viewModel.transcriptionAi.collectAsState()
     val aiNotice by viewModel.aiNotice.collectAsState()
+    val whisperProgress by LocalAiState.whisperProgress.collectAsState()
     val persistedProcessingAi = remember(note?.summary) { parseProviderFromMeta(note?.summary) }
     val error by viewModel.error.collectAsState()
 
@@ -218,14 +221,11 @@ fun ResultScreen(
     var newLabelInput by remember { mutableStateOf("") }
     var searchHighlightQuery by remember { mutableStateOf("") }
     var temporaryHighlight by remember { mutableStateOf("") }
-    val readingFontIndex by viewModel.readingFont.collectAsState()
+    val mySpaceFontIndex by viewModel.mySpaceFont.collectAsState()
     val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
-    val selectedFont: FontFamily = when (readingFontIndex) {
-        1 -> FontFamily.Serif
-        2 -> FontFamily.Monospace
-        else -> FontFamily.SansSerif
-    }
+    val selectedFont: FontFamily = mySpaceReadingFontFamily(mySpaceFontIndex)
+    var showFontSheet by remember { mutableStateOf(false) }
 
     var showHighlightDialog by remember { mutableStateOf(false) }
     var currentHighlightWord by remember { mutableStateOf("") }
@@ -708,34 +708,44 @@ fun ResultScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
-                val selectedFontIndex = when (selectedFont) {
-                    FontFamily.Serif -> 1
-                    FontFamily.Monospace -> 2
-                    else -> 0
-                }
-                BouncySegmentedRow(
-                    selectedIndex = selectedFontIndex,
-                    onSelect = { viewModel.saveReadingFont(it) },
-                    count = 3,
-                    modifier = Modifier.fillMaxWidth()
-                ) { index, _ ->
-                    Text(
-                        text = stringResource(
-                            when (index) {
-                                1 -> Res.string.result_font_serif
-                                2 -> Res.string.result_font_mono
-                                else -> Res.string.result_font_sans
-                            }
-                        ),
-                        fontFamily = when (index) {
-                            1 -> FontFamily.Serif
-                            2 -> FontFamily.Monospace
-                            else -> FontFamily.SansSerif
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                // Mismo selector y catálogo de fuentes que MySpace.
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            showSidePanel = false
+                            showFontSheet = true
+                        }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "Aa",
+                            fontFamily = selectedFont,
+                            fontSize = 20.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(40.dp)
+                        )
+                        Text(
+                            text = MYSPACE_READING_FONT_NAMES.getOrElse(mySpaceFontIndex) { MYSPACE_READING_FONT_NAMES.first() },
+                            fontFamily = selectedFont,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -1284,13 +1294,23 @@ fun ResultScreen(
                                             com.obinot.app.ui.components.PhaseLoader(phase = ph, size = 40.dp)
                                         }
                                         Spacer(modifier = Modifier.width(16.dp))
-                                        Text(
-                                            text = loadingMessage.ifBlank { stringResource(Res.string.result_processing) } +
-                                                if (elapsedSec >= 3) " · ${elapsedSec}s" else "",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Column {
+                                            Text(
+                                                text = loadingMessage.ifBlank { stringResource(Res.string.result_processing) } +
+                                                    (whisperProgress?.let { " · ${(it * 100).toInt().coerceIn(0, 100)}%" } ?: "") +
+                                                    if (elapsedSec >= 3) " · ${elapsedSec}s" else "",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (loadingKind == "transcribe") {
+                                                androidx.compose.material3.TextButton(
+                                                    onClick = { viewModel.cancelLoading() }
+                                                ) {
+                                                    Text(stringResource(Res.string.common_cancel))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1878,6 +1898,17 @@ fun ResultScreen(
         ) {
             sidePanelContent(Modifier.fillMaxWidth())
         }
+    }
+
+    if (showFontSheet) {
+        MySpaceFontSheet(
+            selectedIndex = mySpaceFontIndex,
+            onSelect = { index ->
+                viewModel.saveMySpaceFont(index)
+                showFontSheet = false
+            },
+            onDismiss = { showFontSheet = false }
+        )
     }
 
     // Export sheet: un solo botón Exportar con tres salidas.

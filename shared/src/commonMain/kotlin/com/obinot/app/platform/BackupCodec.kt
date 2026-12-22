@@ -30,7 +30,8 @@ internal const val BACKUP_APP_VERSION = "2.0.0"
  */
 private val BACKUP_JSON = Json {
     ignoreUnknownKeys = true
-    encodeDefaults = true
+    // Los defaults se reconstruyen al leer; omitirlos hace el backup más liviano.
+    encodeDefaults = false
     explicitNulls = false
     isLenient = true
 }

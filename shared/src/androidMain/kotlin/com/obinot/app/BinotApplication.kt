@@ -69,6 +69,27 @@ class BinotApplication : Application(), SingletonImageLoader.Factory {
             .build()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Android 17/18: límites de memoria más estrictos en segundo plano
+        // (incluido el servicio de grabación). Soltamos cachés y modelos al
+        // ocultar la UI o si la memoria está baja.
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) return
+        applicationScope.launch {
+            runCatching { SingletonImageLoader.get(this@BinotApplication).memoryCache?.clear() }
+            runCatching { com.obinot.core.DiagramRenderer.trimMemory() }
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                runCatching { com.obinot.app.data.NotePreloadCache.clear() }
+                runCatching { com.obinot.app.data.local.LocalAiEngine.trimMemory(releaseModels = true) }
+            }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+    }
+
     override fun onCreate() {
         super.onCreate()
 

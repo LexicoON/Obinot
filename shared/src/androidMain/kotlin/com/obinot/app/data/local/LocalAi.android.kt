@@ -14,6 +14,7 @@ import dev.ffmpegkit.whisper.Whisper
 import dev.ffmpegkit.whisper.WhisperConfig
 import dev.ffmpegkit.whisper.WhisperModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -84,6 +85,25 @@ actual object LocalAiEngine {
             am.isLowRamDevice
         } catch (_: Exception) { false }
 
+    actual val deviceHasNpu: Boolean
+        get() = try {
+            ctx().packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_NEURAL_PROCESSING_UNIT)
+        } catch (_: Exception) { false }
+
+    actual fun trimMemory(releaseModels: Boolean) {
+        if (!releaseModels) return
+        // No bloquear si hay una inferencia en curso: solo liberar en reposo.
+        if (!engineMutex.tryLock()) return
+        try {
+            llmModel?.let { runCatching { Llama.releaseModel(it) } }
+            llmModel = null; llmPath = null; llmContextSize = 0; llmTemperature = -1f
+            whisperModel?.let { runCatching { Whisper.releaseModel(it) } }
+            whisperModel = null; whisperPath = null
+        } finally {
+            engineMutex.unlock()
+        }
+    }
+
     actual val deviceSocName: String
         get() {
             val raw = try {
@@ -143,7 +163,7 @@ actual object LocalAiEngine {
     private fun llmThreads(): Int = (devicePerfCores + 2).coerceIn(2, 6)
 
     /** Hilos para Whisper: algo más que los núcleos grandes, sin saturar los little. */
-    private fun whisperThreads(): Int = (devicePerfCores + 2).coerceIn(2, 6)
+    private fun whisperThreads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
 
     private fun modelsDir(): File = File(ctx().filesDir, "models").apply { mkdirs() }
 
@@ -251,15 +271,15 @@ actual object LocalAiEngine {
             val path = File(modelsDir(), fileName).absolutePath
             // Contexto reducido en modelos pequeños: menos RAM y menos tiempo por token.
             val contextSize = when {
-                fileName.contains("350M") -> 1536
-                fileName.contains("700M") -> 2048
-                else -> 3072
+                fileName.contains("230M") -> 1536
+                fileName.contains("350M") -> 2048
+                else -> 4096
             }
             val temp = (temperature ?: 0.3f).coerceIn(0f, 1.2f)
             val model = ensureLlama(path, contextSize, temp)
-            val safeMax = maxTokens.coerceIn(32, ((contextSize - 256) / 2).coerceAtLeast(128))
+            val wanted = maxTokens.coerceIn(32, 2400)
             // Recorta prompts que no quepan en el contexto del modelo local.
-            val maxPromptChars = ((contextSize - safeMax - 96).coerceAtLeast(192)) * 3
+            val maxPromptChars = ((contextSize - wanted - 96).coerceAtLeast(192)) * 3
             var sys = systemPrompt
             var usr = userPrompt
             if (sys.length + usr.length > maxPromptChars) {
@@ -271,6 +291,10 @@ actual object LocalAiEngine {
                     usr = usr.take(head) + "…" + if (tail > 0) usr.takeLast(tail) else ""
                 }
             }
+            // Aprovecha el contexto restante para la salida sin recortar
+            // información con un límite artificial demasiado bajo.
+            val estPromptTokens = (sys.length + usr.length) / 3 + 24
+            val safeMax = minOf(wanted, contextSize - estPromptTokens - 16).coerceAtLeast(64)
             val result = Llama.complete(model, usr, sys, safeMax)
             result.text.trim().takeIf { it.isNotEmpty() }
         }
@@ -323,6 +347,7 @@ actual object LocalAiEngine {
             // whisper-android decodifica WAV/MP3/FLAC; los audios de la app son
             // MP4/AAC, así que los pasamos a WAV 16 kHz mono con MediaCodec.
             val wav = File(ctx().cacheDir, "whisper_${System.nanoTime()}.wav")
+            LocalAiState.whisperProgress.value = 0f
             try {
                 decodeToWav16kMono(source, wav)
                 val threads = whisperThreads()
@@ -330,12 +355,88 @@ actual object LocalAiEngine {
                     language = language?.takeIf { it.isNotBlank() } ?: "auto",
                     threads = threads
                 )
-                val res = Whisper.transcribe(model, wav.absolutePath, cfg)
-                res.text.trim().takeIf { it.isNotEmpty() }
+                transcribeWavChunked(model, wav, cfg).trim().takeIf { it.isNotEmpty() }
             } finally {
+                LocalAiState.whisperProgress.value = null
                 try { wav.delete() } catch (_: Exception) {}
             }
         }
+    }
+
+    /**
+     * Transcribe un WAV 16 kHz mono por bloques de 30 s:
+     * - reporta progreso real (LocalAiState.whisperProgress),
+     * - permite cancelar entre bloques (ensureActive),
+     * - salta bloques casi silenciosos (VAD por energía) para ahorrar CPU.
+     */
+    private suspend fun transcribeWavChunked(model: WhisperModel, wav: File, cfg: WhisperConfig): String {
+        val totalBytes = wav.length() - 44L
+        if (totalBytes <= 0L) return ""
+        val chunkBytes = 16_000 * 2 * 30 // 30 s, PCM16 mono
+        val chunks = ((totalBytes + chunkBytes - 1) / chunkBytes).toInt().coerceAtLeast(1)
+        val header = ByteArray(44)
+        RandomAccessFile(wav, "r").use { raf ->
+            raf.readFully(header)
+            if (chunks == 1) {
+                LocalAiState.whisperProgress.value = 0.4f
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val res = Whisper.transcribe(model, wav.absolutePath, cfg)
+                LocalAiState.whisperProgress.value = 1f
+                return res.text.trim()
+            }
+            val texts = StringBuilder()
+            val outTmp = File(ctx().cacheDir, "whisper_chunk_${System.nanoTime()}.wav")
+            try {
+                for (i in 0 until chunks) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val start = i.toLong() * chunkBytes
+                    val len = minOf(chunkBytes.toLong(), totalBytes - start).toInt()
+                    if (len <= 1) break
+                    val pcm = ByteArray(len)
+                    raf.seek(44L + start)
+                    raf.readFully(pcm, 0, len)
+                    // VAD simple: si el bloque es casi silencio, no gastar CPU.
+                    if (rms(pcm) >= 0.0015f) {
+                        val h = header.copyOf()
+                        val bb = java.nio.ByteBuffer.wrap(h).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                        bb.putInt(4, 36 + len)
+                        bb.putInt(40, len)
+                        java.io.FileOutputStream(outTmp).use { out ->
+                            out.write(h)
+                            out.write(pcm)
+                        }
+                        val res = Whisper.transcribe(model, outTmp.absolutePath, cfg)
+                        val t = res.text.trim()
+                        if (t.isNotEmpty()) {
+                            if (texts.isNotEmpty()) texts.append(' ')
+                            texts.append(t)
+                        }
+                    }
+                    LocalAiState.whisperProgress.value = (i + 1).toFloat() / chunks.toFloat()
+                }
+            } finally {
+                try { outTmp.delete() } catch (_: Exception) {}
+            }
+            return texts.toString()
+        }
+    }
+
+    private fun rms(pcm: ByteArray): Float {
+        if (pcm.size < 4) return 0f
+        val samples = pcm.size / 2
+        val stride = (samples / 4000).coerceAtLeast(1)
+        var sum = 0.0
+        var n = 0
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val lo = pcm[i].toInt() and 0xFF
+            val hi = pcm[i + 1].toInt()
+            val s = ((hi shl 8) or lo).toShort().toDouble() / 32768.0
+            sum += s * s
+            n++
+            i += 2 * stride
+        }
+        return if (n == 0) 0f else kotlin.math.sqrt(sum / n).toFloat()
     }
 
     private suspend fun ensureWhisper(path: String): WhisperModel {

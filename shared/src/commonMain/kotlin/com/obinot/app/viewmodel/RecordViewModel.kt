@@ -246,7 +246,7 @@ class RecordViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
-                    maxOutputTokens = 24,
+                    maxOutputTokens = 36,
                     temperature = 0.2f,
                     // Dynamic: los títulos van a Groq para no gastar cuota de Gemini.
                     preferredProviderId = if (provider == 2 && apiKeys.containsKey("groq")) "groq" else null

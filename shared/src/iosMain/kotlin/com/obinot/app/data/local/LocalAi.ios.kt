@@ -8,6 +8,8 @@ actual object LocalAiEngine {
     actual val deviceCpuCores: Int = 0
     actual val devicePerfCores: Int = 0
     actual val deviceIsLowRam: Boolean = false
+    actual val deviceHasNpu: Boolean = false
+    actual fun trimMemory(releaseModels: Boolean) {}
     actual fun recommendedLlmTierIndex(): Int = LocalLlmTier.LIGHT.index
     actual fun recommendedWhisperSizeIndex(): Int = LocalWhisperSize.LOW.index
 

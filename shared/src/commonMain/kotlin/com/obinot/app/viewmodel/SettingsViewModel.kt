@@ -1,5 +1,6 @@
 package com.obinot.app.viewmodel
 
+import com.obinot.core.data.api.androidApkUrl
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -145,6 +146,12 @@ class SettingsViewModel(
         initialValue = 0
     )
 
+    val mySpaceFont: StateFlow<Int> = settingsRepository.mySpaceFontFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
     val profileAvatarPath: StateFlow<String?> = settingsRepository.profileAvatarPathFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -260,9 +267,14 @@ class SettingsViewModel(
                 listOf(
                     "ggml-whisper-tiny.bin",
                     "ggml-whisper-base.bin",
-                    "ggml-whisper-small.bin"
+                    "ggml-whisper-small.bin",
+                    "ggml-whisper-small-q5_1.bin",
+                    "LFM2-350M-Q4_0.gguf",
+                    "LFM2-700M-Q4_0.gguf",
+                    "LFM2-1.2B-Q4_K_M.gguf"
                 ).forEach { legacy ->
-                    if (com.obinot.app.data.local.LocalAiEngine.isModelDownloaded(legacy)) {
+                    if (legacy != fileName &&
+                        com.obinot.app.data.local.LocalAiEngine.isModelDownloaded(legacy)) {
                         com.obinot.app.data.local.LocalAiEngine.deleteModel(legacy)
                     }
                 }
@@ -531,6 +543,10 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveReadingFont(mode) }
     }
 
+    fun saveMySpaceFont(index: Int) {
+        viewModelScope.launch { settingsRepository.saveMySpaceFont(index) }
+    }
+
     fun saveAutoProcess(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.saveAutoProcess(enabled) }
     }
@@ -757,7 +773,7 @@ class SettingsViewModel(
                 val release = ProviderHttp.githubLatestRelease()
                 _latestVersionStr.value = release.tag_name
                 if (isVersionGreater(release.tag_name, currentVersion)) {
-                    apkDownloadUrl = release.assets?.firstOrNull()?.browser_download_url
+                    apkDownloadUrl = release.androidApkUrl()
                     if (apkDownloadUrl != null) {
                         _updateState.value = UpdateState.Available
                     } else {

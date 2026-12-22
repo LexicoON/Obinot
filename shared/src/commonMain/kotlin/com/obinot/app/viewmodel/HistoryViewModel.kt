@@ -711,18 +711,17 @@ class HistoryViewModel(
                         SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
                     } ?: "English"
 
-                    // Stage 1: un esquema corto con los temas generales (máx. 4)
-                    // leyendo solo el título + un extracto de cada nota. Así la
-                    // IA decide los temas principales ANTES de reescribir y no
-                    // se fragmenta en 20-30 notas por subtemas.
+                    // Stage 1: la IA decide los temas generales leyendo título +
+                    // extracto. Sin límite fijo: prefiere pocos temas/notas
+                    // amplios, pero puede crear más si el material lo requiere.
                     val excerptInput = notes.joinToString("\n\n---\n\n") { n ->
                         val header = n.title.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: ""
                         val body = cleanNoteText(n.summary?.takeIf { it.isNotBlank() } ?: n.rawText)
                         header + body.take(AI_OUTLINE_EXCERPT_CHARS)
                     }.take(AI_OUTLINE_MAX_CHARS)
                     val outlinePrompt = "Read these personal study notes and identify their main broad topics in $aiLanguage. " +
-                        "Group related subtopics under general subjects. Use at most $MAX_AI_TOPICS topics; " +
-                        "use fewer when the material is about fewer subjects (use 1 if it is all one subject). " +
+                        "Group related subtopics under general subjects. Prefer the FEWEST topics/notes that still organize the material " +
+                        "(usually 1 to 4; use 1 if it is all one subject), but do not merge genuinely different subjects if that would lose information. " +
                         "Titles: 2-6 words. " +
                         "If the set_topics tool is available, call it with the topics. Otherwise output ONLY lines in this exact format, " +
                         "no numbering, no preamble, no closing remarks:\n" +
@@ -732,15 +731,15 @@ class HistoryViewModel(
                         ProviderCapability.CHAT,
                         outlinePrompt,
                         excerptInput,
-                        listOf(AiPrompts.setTopicsTool(MAX_AI_TOPICS))
+                        listOf(AiPrompts.setTopicsTool())
                     )
                     val topics = outlineTool?.toolCalls?.firstOrNull { it.name == "set_topics" }
                         ?.let { call -> AiPrompts.parseTopicsArgs(call.arguments) }
                         ?.map { it.trim() }?.filter { it.isNotBlank() }
-                        ?.distinctBy { it.lowercase() }?.take(MAX_AI_TOPICS)
+                        ?.distinctBy { it.lowercase() }
                         ?.takeIf { it.isNotEmpty() }
-                        ?: generateWithAi(outlinePrompt, excerptInput, maxOutputTokens = 140, temperature = 0.15f).getOrNull()
-                            ?.let { raw -> topicRegex.findAll(raw).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(MAX_AI_TOPICS).toList() }
+                        ?: generateWithAi(outlinePrompt, excerptInput, maxOutputTokens = 240, temperature = 0.15f).getOrNull()
+                            ?.let { raw -> topicRegex.findAll(raw).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.toList() }
                             .orEmpty()
 
                     val chunks = chunkNotesForAi(notes)
@@ -769,7 +768,7 @@ class HistoryViewModel(
                                     ProviderCapability.CHAT,
                                     assignPrompt,
                                     chunkText,
-                                    listOf(AiPrompts.saveNotesTool(MAX_AI_TOPICS))
+                                    listOf(AiPrompts.saveNotesTool())
                                 )?.toolCalls?.filter { it.name == "save_notes" }
                                     ?.flatMap { AiPrompts.parseNotesArgs(it.arguments) }
                                     .orEmpty()
@@ -784,7 +783,7 @@ class HistoryViewModel(
                                 }
                                 succeededChunks++
                             } else {
-                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(assignPrompt, chunkText, maxOutputTokens = 800, temperature = 0.25f)
+                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(assignPrompt, chunkText, maxOutputTokens = 2000, temperature = 0.25f)
                                      else Result.failure(IllegalStateException("chunk limit"))
                             if (ai.isSuccess) {
                                 val parsed = parseAiSections(cleanNoteText(ai.getOrThrow()))
@@ -835,8 +834,8 @@ class HistoryViewModel(
                     if (sections.isEmpty()) {
                         val splitPrompt = "You organize personal study notes into a few BROAD topic notes in $aiLanguage. " +
                             "Group by GENERAL SUBJECT, merging subtopics, definitions, examples and consecutive explanations of the same subject into one note. " +
-                            "Prefer FEWER, more complete notes: usually 1 to $MAX_AI_TOPICS notes for the whole material; never create a separate note for each definition, list, formula or subtopic. " +
-                            "Additionally ALWAYS merge the content into the fewest general topics possible (e.g. 10 biology notes about plants, fungi, cells become 1 to $MAX_AI_TOPICS notes). " +
+                            "Prefer FEWER, more complete notes: usually 1 to 4 broad notes for the whole material (e.g. 10 biology notes about plants, fungi, cells usually become 1 to 4 notes), but create more if the material truly covers more distinct subjects. " +
+                            "Never create a separate note for each definition, list, formula or subtopic, and NEVER omit information: every fact must end up in a note. " +
                             "If the save_notes tool is available, call it once with the resulting notes (title + Markdown content). " +
                             "Otherwise output ONLY notes in this exact format, no preamble, no closing remarks:\n" +
                             "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
@@ -849,7 +848,7 @@ class HistoryViewModel(
                                     ProviderCapability.CHAT,
                                     splitPrompt,
                                     chunkText,
-                                    listOf(AiPrompts.saveNotesTool(MAX_AI_TOPICS))
+                                    listOf(AiPrompts.saveNotesTool())
                                 )?.toolCalls?.filter { it.name == "save_notes" }
                                     ?.flatMap { AiPrompts.parseNotesArgs(it.arguments) }
                                     .orEmpty()
@@ -858,7 +857,7 @@ class HistoryViewModel(
                                 sections += toolSections
                                 succeededChunks++
                             } else {
-                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText, maxOutputTokens = 900, temperature = 0.25f)
+                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText, maxOutputTokens = 2400, temperature = 0.25f)
                                      else Result.failure(IllegalStateException("chunk limit"))
                             if (ai.isSuccess) {
                                 val raw = cleanNoteText(ai.getOrThrow())
@@ -883,36 +882,6 @@ class HistoryViewModel(
                         return@withContext false
                     }
                     var cleaned = sections.map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
-                    // Última red de seguridad: si siguen saliendo más de 4 notas
-                    // y el texto cabe en una llamada, se consolidan por tema general.
-                    if (cleaned.size > MAX_AI_TOPICS) {
-                        val joined = cleaned.joinToString("\n\n") { (t, b) -> "=== NOTE: $t ===\n$b" }
-                        if (joined.length <= AI_CONSOLIDATE_MAX_CHARS) {
-                            val mergePrompt = "You merge these personal study notes into at most $MAX_AI_TOPICS BROAD topic notes in $aiLanguage. " +
-                                "Combine related subtopics into one note per general subject; keep all the information, just reorganize and merge. " +
-                                "If the save_notes tool is available, call it once with the resulting notes. " +
-                                "Otherwise output ONLY the resulting notes in this exact format, no preamble, no closing remarks:\n" +
-                                "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
-                            val mergedTool = generateToolsWithAi(
-                                ProviderCapability.CHAT,
-                                mergePrompt,
-                                joined,
-                                listOf(AiPrompts.saveNotesTool(MAX_AI_TOPICS))
-                            )?.toolCalls?.filter { it.name == "save_notes" }
-                                ?.flatMap { AiPrompts.parseNotesArgs(it.arguments) }
-                                .orEmpty()
-                            if (mergedTool.isNotEmpty()) {
-                                val parsed = mergedTool.map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
-                                if (parsed.isNotEmpty()) cleaned = parsed.take(MAX_AI_TOPICS)
-                            } else {
-                            val merged = generateWithAi(mergePrompt, joined, maxOutputTokens = 900, temperature = 0.25f)
-                            if (merged.isSuccess) {
-                                val parsed = parseAiSections(cleanNoteText(merged.getOrThrow())).map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
-                                if (parsed.isNotEmpty()) cleaned = parsed.take(MAX_AI_TOPICS)
-                            }
-                            }
-                        }
-                    }
                     val createdIds = cleaned.map { (sectionTitle, sectionBody) ->
                         repository.insert(
                             NoteEntity(
@@ -1014,7 +983,7 @@ class HistoryViewModel(
     private suspend fun generateWithAi(
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int = 500,
+        maxOutputTokens: Int = 1000,
         temperature: Float = 0.3f
     ): Result<String> {
         return runCatching {
@@ -1040,7 +1009,7 @@ class HistoryViewModel(
         systemPrompt: String,
         userPrompt: String,
         tools: List<com.obinot.app.data.providers.AiToolSpec>,
-        maxOutputTokens: Int = 900,
+        maxOutputTokens: Int = 2400,
         temperature: Float = 0.2f
     ): AiToolResponse? = runCatching {
         val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
@@ -1142,7 +1111,7 @@ class HistoryViewModel(
                     reply = if (reply != null) "$reply\n\n$createdLine" else createdLine
                 }
                 if (reply == null) {
-                    reply = generateWithAi(systemPrompt, userPrompt, maxOutputTokens = 380, temperature = 0.55f).getOrThrow().trim()
+                    reply = generateWithAi(systemPrompt, userPrompt, maxOutputTokens = 800, temperature = 0.55f).getOrThrow().trim()
                 }
                 _mySpaceChatMessages.value = _mySpaceChatMessages.value + ChatMessage("assistant", reply)
             } catch (e: Exception) {
@@ -1226,7 +1195,7 @@ class HistoryViewModel(
                 "Output ONLY the reformatted note in $aiLanguage, using short headings, short paragraphs and lists where useful. " +
                 "Keep every idea and fact from the user's text; never invent content. No preamble, no code fences around the whole answer.",
             userPrompt = text,
-            maxOutputTokens = 700,
+            maxOutputTokens = 2000,
             temperature = 0.4f
         )
     }
@@ -1249,7 +1218,7 @@ class HistoryViewModel(
                     "Keep every fact, remove duplicates and organize with short headings and lists. " +
                     "Output format: first line '# <short title>', then a blank line, then the Markdown body. No preamble and no code fences around the whole answer.",
                 userPrompt = combined,
-                maxOutputTokens = 900,
+                maxOutputTokens = 2400,
                 temperature = 0.3f
             ).getOrThrow()
             val lines = out.trim().lines()
@@ -1296,7 +1265,6 @@ class HistoryViewModel(
         /** Tamaño máx. de cada bloque enviado a la IA al separar por temas. */
         private const val AI_CHUNK_CHARS = 9000
         private const val AI_CONSOLIDATE_MAX_CHARS = 18000
-        private const val MAX_AI_TOPICS = 4
         private const val AI_OUTLINE_EXCERPT_CHARS = 700
         private const val AI_OUTLINE_MAX_CHARS = 9000
         /** Máx. de peticiones a la IA por operación (el resto se conserva sin cambios). */

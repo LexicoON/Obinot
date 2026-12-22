@@ -534,24 +534,8 @@ private fun AudioFileRow(
  *
  * Es costoso por archivo (~5-15ms), por eso se llama lazy en cada row.
  */
-private fun loadAudioArtwork(context: Context, uri: Uri): ImageBitmap? {
-    return try {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, uri)
-            val picture = retriever.embeddedPicture
-            if (picture != null && picture.isNotEmpty()) {
-                BitmapFactory.decodeByteArray(picture, 0, picture.size)?.asImageBitmap()
-            } else {
-                null
-            }
-        } finally {
-            try { retriever.release() } catch (_: Exception) {}
-        }
-    } catch (e: Exception) {
-        null
-    }
-}
+private fun loadAudioArtwork(context: Context, uri: Uri): ImageBitmap? =
+    com.obinot.app.utils.AudioArtworkCache.load(context, uri)
 
 @Composable
 private fun BinotFileRow(

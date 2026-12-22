@@ -223,6 +223,13 @@ class ResultViewModel(
         initialValue = 0
     )
 
+    /** Fuente de lectura compartida con MySpace (mismo catálogo y selector). */
+    val mySpaceFont: StateFlow<Int> = settingsRepository.mySpaceFontFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
     /** Toggle de imágenes relacionadas (Wikipedia) al final del resumen. */
     val noteImagesEnabled: StateFlow<Boolean> = settingsRepository.noteImagesEnabledFlow.stateIn(
         scope = viewModelScope,
@@ -260,6 +267,13 @@ class ResultViewModel(
     )
 
     init {
+        // Apertura instantánea: pinta la nota desde la caché de precarga antes
+        // de que termine la lectura de SQLite.
+        com.obinot.app.data.NotePreloadCache.get(noteId)?.let { cached ->
+            _note.value = cached
+            _processingAi.value = parseProviderFromMeta(cached.summary)
+            _chatMessages.value = parseChatHistory(cached.chatHistory)
+        }
         loadNote()
     }
 
@@ -342,6 +356,10 @@ class ResultViewModel(
 
     fun saveReadingFont(mode: Int) {
         viewModelScope.launch { settingsRepository.saveReadingFont(mode) }
+    }
+
+    fun saveMySpaceFont(index: Int) {
+        viewModelScope.launch { settingsRepository.saveMySpaceFont(index) }
     }
 
     /**
@@ -775,7 +793,7 @@ class ResultViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
-                    maxOutputTokens = 260,
+                    maxOutputTokens = 600,
                     temperature = 0.3f,
                     preferredProviderId = preferred
                 )
@@ -871,6 +889,18 @@ class ResultViewModel(
     // TRANSCRIBE
     // ============================================================
 
+    private var transcribeJob: Job? = null
+
+    /** Cancela la transcripción en curso (Whisper local corta entre bloques de 30 s). */
+    fun cancelLoading() {
+        transcribeJob?.cancel()
+        transcribeJob = null
+        LocalAiState.whisperProgress.value = null
+        _isLoading.value = false
+        _loadingKind.value = ""
+        _loadingMessage.value = ""
+    }
+
     private fun transcribeAudio() {
         val currentNote = _note.value ?: return
         val audioPath = currentNote.audioPath ?: return
@@ -878,7 +908,7 @@ class ResultViewModel(
         _isLoading.value = true
         _error.value = null
 
-        viewModelScope.launch(ioDispatcher) {
+        transcribeJob = viewModelScope.launch(ioDispatcher) {
             val provider = settingsRepository.aiProviderFlow.first()
             val apiKeys = buildApiKeysMap(provider)
 
@@ -1019,6 +1049,13 @@ class ResultViewModel(
                     _isLoading.value = false
                     _loadingKind.value = ""
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                launch(Dispatchers.Main) {
+                    _isLoading.value = false
+                    _loadingKind.value = ""
+                    _loadingMessage.value = ""
+                    LocalAiState.whisperProgress.value = null
+                }
             } catch (e: Exception) {
                 launch(Dispatchers.Main) {
                     _error.value = handleExceptionError(e)
@@ -1051,7 +1088,7 @@ class ResultViewModel(
             apiKeys = apiKeys,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
-            maxOutputTokens = 24,
+            maxOutputTokens = 32,
             temperature = 0.2f,
             preferredProviderId = preferred
         )
@@ -1179,9 +1216,9 @@ class ResultViewModel(
                     systemPrompt = systemPrompt,
                     userPrompt = userContent,
                     maxOutputTokens = when (task) {
-                        0 -> 480   // ordenar: el texto es más largo
-                        1 -> 260   // resumen breve (<=110 palabras)
-                        else -> 320 // análisis (<=140 palabras)
+                        0 -> 2400  // ordenar: no truncar información de audios largos
+                        1 -> 1000  // resumen (el prompt ya pide <=110 palabras)
+                        else -> 1400 // análisis (el prompt ya pide <=140 palabras)
                     },
                     temperature = 0.25f,
                     preferredProviderId = effectivePreferred,
@@ -1437,7 +1474,7 @@ class ResultViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = conversationHistory,
-                    maxOutputTokens = 360,
+                    maxOutputTokens = 900,
                     temperature = 0.55f,
                     preferredProviderId = preferred
                 )

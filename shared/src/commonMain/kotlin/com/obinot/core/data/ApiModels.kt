@@ -156,5 +156,28 @@ data class GithubRelease(
 
 @Serializable
 data class GithubAsset(
+    val name: String? = null,
+    val content_type: String? = null,
     val browser_download_url: String? = null
 )
+
+/**
+ * Elige el asset Android correcto de un release de GitHub.
+ * Los releases también adjuntan el .ipa de iOS (a veces primero): hay que
+ * filtrar por extensión/mime .apk para no descargar un IPA como si fuera APK.
+ */
+fun GithubRelease.androidApkAsset(): GithubAsset? {
+    val candidates = assets.orEmpty().filter { a ->
+        val url = a.browser_download_url ?: return@filter false
+        val name = a.name ?: url.substringAfterLast('/').substringBefore('?')
+        val lower = name.lowercase()
+        val isIos = lower.endsWith(".ipa") || lower.contains("ios") || lower.contains("-ios")
+        val isApk = lower.endsWith(".apk") ||
+            a.content_type == "application/vnd.android.package-archive"
+        isApk && !isIos
+    }
+    return candidates.firstOrNull { (it.name ?: it.browser_download_url.orEmpty()).contains("obinot", ignoreCase = true) }
+        ?: candidates.firstOrNull()
+}
+
+fun GithubRelease.androidApkUrl(): String? = androidApkAsset()?.browser_download_url

@@ -1,5 +1,7 @@
 package com.obinot.app.data.local
 
+import kotlinx.coroutines.flow.MutableStateFlow
+
 /**
  * Catálogo de modelos locales (Liquid AI LFM2 GGUF y Whisper GGML) y contrato
  * multiplataforma del motor de inferencia on-device.
@@ -20,27 +22,27 @@ enum class LocalLlmTier(
     LIGHT(
         index = 0,
         key = "light",
-        displayName = "LFM2 350M",
-        fileName = "LFM2-350M-Q4_0.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/main/LFM2-350M-Q4_0.gguf",
-        sizeMb = 219,
+        displayName = "LFM2.5 230M",
+        fileName = "LFM2.5-230M-Q4_0.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-Q4_0.gguf",
+        sizeMb = 149,
         minRamGb = 2
     ),
     BALANCED(
         index = 1,
         key = "balanced",
-        displayName = "LFM2 700M",
-        fileName = "LFM2-700M-Q4_0.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2-700M-GGUF/resolve/main/LFM2-700M-Q4_0.gguf",
-        sizeMb = 446,
-        minRamGb = 4
+        displayName = "LFM2.5 350M",
+        fileName = "LFM2.5-350M-Q4_0.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/main/LFM2.5-350M-Q4_0.gguf",
+        sizeMb = 219,
+        minRamGb = 3
     ),
     CAPABLE(
         index = 2,
         key = "capable",
-        displayName = "LFM2 1.2B",
-        fileName = "LFM2-1.2B-Q4_K_M.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/resolve/main/LFM2-1.2B-Q4_K_M.gguf",
+        displayName = "LFM2.5 1.2B",
+        fileName = "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
         sizeMb = 731,
         minRamGb = 6
     );
@@ -58,23 +60,23 @@ enum class LocalWhisperSize(
     val url: String,
     val sizeMb: Int
 ) {
-    /** Gama baja (Galaxy A0x/A1x/A2x y similares): rápido y fresco. */
+    /** Gama baja (Galaxy A0x/A1x/A2x y similares): el más rápido y fresco. */
     LOW(
         index = 0,
+        key = "tiny_q5",
+        displayName = "Whisper Tiny Q5",
+        fileName = "ggml-whisper-tiny-q5_1.bin",
+        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin",
+        sizeMb = 32
+    ),
+    /** Gama media (Galaxy A3x/A5x y similares): más preciso, aún ligero. */
+    MID(
+        index = 1,
         key = "base_q5",
         displayName = "Whisper Base Q5",
         fileName = "ggml-whisper-base-q5_1.bin",
         url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin",
         sizeMb = 60
-    ),
-    /** Gama media (Galaxy A3x/A5x y similares): más preciso sin castigar tanto la batería. */
-    MID(
-        index = 1,
-        key = "small_q5",
-        displayName = "Whisper Small Q5",
-        fileName = "ggml-whisper-small-q5_1.bin",
-        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
-        sizeMb = 190
     ),
     /** Gama alta (Galaxy S/Z y flagships): máxima precisión. */
     HIGH(
@@ -118,6 +120,9 @@ object LocalAiState {
     /** Código ISO del idioma para Whisper ("es", "en"…), o null para autodetectar. */
     var whisperLanguage: String? = null
 
+    /** Progreso 0..1 de la transcripción local (null si no hay una en curso). */
+    val whisperProgress = MutableStateFlow<Float?>(null)
+
     val selectedLlm: LocalLlmTier get() = LocalLlmTier.fromIndex(llmTier)
     val selectedWhisper: LocalWhisperSize get() = LocalWhisperSize.fromIndex(whisperSize)
 
@@ -143,6 +148,10 @@ expect object LocalAiEngine {
     val deviceCpuCores: Int
     val devicePerfCores: Int
     val deviceIsLowRam: Boolean
+    val deviceHasNpu: Boolean
+
+    /** Libera memorias pesadas (modelos/caches) cuando el sistema lo pide. */
+    fun trimMemory(releaseModels: Boolean)
 
     /** Recomendación combinando RAM + potencia de CPU/SoC (no solo RAM). */
     fun recommendedLlmTierIndex(): Int

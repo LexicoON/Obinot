@@ -800,23 +800,23 @@
     <string name="settings_theme_desert_desc">Tonos arena cálidos manteniendo Duo Mode</string>
     <string name="onboarding_photo_add">Agregar una foto (opcional)</string>
     <string name="myspace_intro_title">MySpace</string>
-    <string name="myspace_intro_body">• Toca una carpeta para filtrar; usa el chat para preguntar por sus notas.
-• Mantén presionada una nota para mezclar, mover o duplicar.</string>
+    <string name="myspace_intro_body">• Tocá una carpeta para filtrar; usá el chat para preguntar por sus notas.
+• Mantené presionada una nota para mezclarla, moverla o duplicarla.</string>
     <string name="myspace_intro_ok">Entendido</string>
     <string name="settings_processing_mode">Método de procesamiento</string>
     <string name="settings_processing_api">Nube</string>
     <string name="settings_processing_local">Local</string>
-    <string name="settings_local_llm_desc">Elige un modelo según la potencia real de tu teléfono (RAM + CPU). Se descarga una vez y funciona sin conexión.</string>
+    <string name="settings_local_llm_desc">Elegí el modelo según la potencia real de tu teléfono (RAM + CPU). Se descarga una vez y después funciona sin conexión.</string>
     <string name="settings_local_ram_detected">RAM %1$s GB · %2$s núcleos (%3$s) · recomendado: %4$s</string>
     <string name="settings_local_unavailable">La IA local solo está disponible en Android (arm64) por ahora.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Ligero · gama baja (rápido y fresco) · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">Ligero · gama baja (fluido y con menos calor) · %1$s MB</string>
     <string name="settings_local_tier_balanced_desc">Equilibrado · gama media (buen balance) · %1$s MB</string>
     <string name="settings_local_tier_capable_desc">Avanzado · gama alta (mejor calidad) · %1$s MB</string>
     <string name="local_download_failed">No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="settings_local_whisper_title">Transcripción local</string>
     <string name="settings_local_whisper_switch">Usar Whisper local</string>
-    <string name="settings_local_whisper_desc">Transcribe en el teléfono sin enviar audio. Tres niveles según tu gama: ligero, medio y alto.</string>
+    <string name="settings_local_whisper_desc">Transcribí en el teléfono sin subir el audio a ningún servidor. Tres niveles según tu gama: ligero, medio y alto.</string>
     <string name="settings_local_model_cd_download">Descargar modelo</string>
     <string name="settings_local_model_cd_delete">Eliminar modelo</string>
     <string name="myspace_chat_title">Chat con esta carpeta</string>
@@ -839,7 +839,8 @@
     <string name="error_local_model_missing">El modelo local no está descargado. Descárgalo en Ajustes → Procesamiento con IA.</string>
     <string name="result_error_local_title">No se pudo transcribir</string>
     <string name="settings_local_whisper_recommended">Recomendado para tu teléfono: %1$s</string>
-    <string name="settings_local_whisper_low_desc">Ligero · gama baja (rápido y frío) · %1$s MB</string>
+    <string name="settings_local_whisper_low_desc">Ligero · gama baja (rápido y fresco) · %1$s MB</string>
     <string name="settings_local_whisper_mid_desc">Medio · gama media (más preciso) · %1$s MB</string>
     <string name="settings_local_whisper_high_desc">Alto · gama alta (máxima precisión) · %1$s MB</string>
+    <string name="settings_local_npu_note">NPU detectada · el motor local actual usa CPU (llama.cpp); queda lista para modelos compatibles.</string>
 </resources>

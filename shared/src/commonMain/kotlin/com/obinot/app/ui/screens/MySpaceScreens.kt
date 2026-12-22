@@ -618,7 +618,7 @@ private fun buildCombinedNote(notes: List<NoteEntity>): NoteEntity {
 }
 
 @Composable
-private fun SelectionActionChip(
+fun SelectionActionChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     enabled: Boolean = true,

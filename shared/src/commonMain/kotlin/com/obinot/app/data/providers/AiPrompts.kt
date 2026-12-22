@@ -63,10 +63,12 @@ object AiPrompts {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** Tool `save_notes`: la IA entrega las notas finales como estructura, no como texto a parsear. */
-    fun saveNotesTool(maxNotes: Int = 4): AiToolSpec = AiToolSpec(
+    fun saveNotesTool(maxNotes: Int? = null): AiToolSpec = AiToolSpec(
         name = "save_notes",
         description = "Save the organized notes. Call this tool once with the final notes " +
-            "(1 to $maxNotes notes, grouped by broad topic). Each note has a short title and a Markdown body.",
+            "(grouped by broad topic; prefer fewer, more complete notes—usually 1 to 4 when the material fits—" +
+            "but create as many as needed to avoid losing information; never omit content or details). " +
+            "Each note has a short title and a Markdown body.",
         parameters = buildJsonObject {
             put("type", "OBJECT")
             putJsonObject("properties") {
@@ -97,10 +99,11 @@ object AiPrompts {
     )
 
     /** Tool `set_topics`: la IA decide cuántas notas y sus temas antes de escribir. */
-    fun setTopicsTool(maxTopics: Int = 4): AiToolSpec = AiToolSpec(
+    fun setTopicsTool(maxTopics: Int? = null): AiToolSpec = AiToolSpec(
         name = "set_topics",
-        description = "Set the broad topics for the notes. Call this tool once with 1 to $maxTopics short topic titles " +
-            "(use fewer when the material covers fewer subjects; merge subtopics into general subjects).",
+        description = "Set the broad topics for the notes. Call this tool once with short topic titles " +
+            "(prefer the fewest topics that keep the material organized—often 1 to 4; add more only when the material " +
+            "covers genuinely different subjects; merge subtopics into general subjects; never omit information).",
         parameters = buildJsonObject {
             put("type", "OBJECT")
             putJsonObject("properties") {

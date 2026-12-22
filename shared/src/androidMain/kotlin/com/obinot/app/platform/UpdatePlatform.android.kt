@@ -29,10 +29,19 @@ actual suspend fun downloadApk(
 ) {
     try {
         val request = DownloadManager.Request(Uri.parse(url))
-            .setTitle("Obinot Update $version")
-            .setDescription("Downloading latest version...")
+            .setTitle("Obinot $version")
+            .setDescription(
+                when (java.util.Locale.getDefault().language) {
+                    "es" -> "Descargando la actualización…"
+                    "de" -> "Update wird heruntergeladen…"
+                    else -> "Downloading update…"
+                }
+            )
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Obinot_$version.apk")
+            .setDestinationInExternalPublicDir(
+                Environment.DIRECTORY_DOWNLOADS,
+                "Obinot-${version.trim().removePrefix("v").replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk"
+            )
             .setMimeType("application/vnd.android.package-archive")
 
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager

@@ -63,8 +63,8 @@
     <string name="sort_oldest">Älteste</string>
     <string name="sort_modified">Zuletzt geändert</string>
     <string name="sort_created">Erstelldatum</string>
-    <string name="sort_name_asc">Name (A-Z)</string>
-    <string name="sort_name_desc">Name (Z-A)</string>
+    <string name="sort_name_asc">Name (A–Z)</string>
+    <string name="sort_name_desc">Name (Z–A)</string>
     <string name="sort_longest">Längste</string>
     <string name="sort_shortest">Kürzeste</string>
     <string name="sort_largest">Größte</string>
@@ -186,7 +186,7 @@
 
     <string name="history_sort_by">Sortieren nach</string>
     <string name="history_sort_alpha">A–Z</string>
-    <string name="history_labels_header">Labels</string>
+    <string name="history_labels_header">Etiketten</string>
     <string name="history_labels_delete_cd">Ausgewählte Labels löschen</string>
     <string name="history_labels_multiselect_cd">Mehrfachauswahl umschalten</string>
     <string name="history_all_notes">Alle Notizen</string>
@@ -252,7 +252,7 @@
     <string name="update_default_body">Leistungsverbesserungen und neue Funktionen.</string>
     <string name="update_download_button">Update herunterladen (APK)</string>
     <string name="update_view_github">Auf GitHub ansehen</string>
-    <string name="update_icon_cd">Update</string>
+    <string name="update_icon_cd">Aktualisierung</string>
     <string name="update_later">Später</string>
     <string name="update_released_on">Veröffentlicht am %1$s</string>
     <string name="update_changelog_title">Neuigkeiten</string>
@@ -358,7 +358,7 @@
     <string name="result_phone_banner_body">Das hat die Spracherkennung deines Telefons live erfasst. Schneller, aber weniger genau als die KI. Für eine sauberere Transkription lass das Audio erneut von der KI analysieren.</string>
     <string name="result_phone_banner_button">Mit KI erneut analysieren</string>
 
-    <string name="result_section_labels">Labels</string>
+    <string name="result_section_labels">Etiketten</string>
     <string name="note_emoji_add">Emoji hinzufügen</string>
     <string name="note_emoji_title">Notiz-Emoji</string>
     <string name="note_emoji_hint">Emoji tippen oder auswählen</string>
@@ -501,12 +501,12 @@
     <string name="settings_rotation_alpha_unlocked_desc">Auf 6 Schlüssel pro Anbieter erweitert.</string>
     <string name="settings_rotation_alpha_button">Freischalten</string>
 
-    <string name="settings_updates_card_title">Updates</string>
+    <string name="settings_updates_card_title">Aktualisierungen</string>
     <string name="settings_backup_card_title">Backup &amp; Wiederherstellung</string>
     <string name="settings_full_backup">Vollständiges Backup</string>
     <string name="settings_full_backup_desc">Notizen, Audio, Labels, Einstellungen.</string>
     <string name="settings_import">Importieren</string>
-    <string name="settings_backup">Backup</string>
+    <string name="settings_backup">Sicherung</string>
     <string name="settings_legacy_backup">Legacy-Backup</string>
     <string name="settings_legacy_backup_desc">Nur Notizen und Audio, für Binot 1.x-Wiederherstellung.</string>
     <string name="settings_backup_legacy_button">Legacy-Backup</string>
@@ -721,7 +721,7 @@
     <string name="myspace_title_hint">Titel</string>
     <string name="myspace_body_hint">Schreibe deine Ideen in Markdown…</string>
     <string name="myspace_save">Speichern</string>
-    <string name="myspace_cover">Cover</string>
+    <string name="myspace_cover">Titelbild</string>
     <string name="myspace_cover_customize">Cover anpassen</string>
     <string name="myspace_cover_pattern">Muster</string>
     <string name="myspace_cover_color">Farbe</string>
@@ -800,23 +800,23 @@
     <string name="settings_theme_desert_desc">Warme Sandtöne, behält den Duo-Modus bei</string>
     <string name="onboarding_photo_add">Foto hinzufügen (optional)</string>
     <string name="myspace_intro_title">MySpace</string>
-    <string name="myspace_intro_body">• Tippe auf einen Ordner zum Filtern; frage den Chat nach seinen Notizen.
-• Halte eine Notiz gedrückt, um sie zu mischen, zu verschieben oder zu duplizieren.</string>
+    <string name="myspace_intro_body">• Tippe auf einen Ordner, um zu filtern; über den Chat kannst du nach seinen Notizen fragen.
+• Halte eine Notiz gedrückt, um sie zusammenzuführen, zu verschieben oder zu duplizieren.</string>
     <string name="myspace_intro_ok">Verstanden</string>
     <string name="settings_processing_mode">Verarbeitungsmethode</string>
     <string name="settings_processing_api">Cloud</string>
     <string name="settings_processing_local">Lokal</string>
-    <string name="settings_local_llm_desc">Wähle ein Modell passend zur echten Leistung deines Telefons (RAM + CPU). Einmal geladen, offline nutzbar.</string>
+    <string name="settings_local_llm_desc">Wähle ein Modell, das zur echten Leistung deines Telefons passt (RAM + CPU). Einmal herunterladen, danach offline nutzen.</string>
     <string name="settings_local_ram_detected">RAM %1$s GB · %2$s Kerne (%3$s) · empfohlen: %4$s</string>
     <string name="settings_local_unavailable">Lokale KI ist vorerst nur unter Android (arm64) verfügbar.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Leicht · Einstiegsklasse (schnell, kühl) · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">Ausgewogen · Mittelklasse · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">Fortgeschritten · Oberklasse · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">Leicht · Einstiegsklasse (flott, kühl) · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Ausgewogen · Mittelklasse (guter Kompromiss) · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">Fortgeschritten · Oberklasse (beste Qualität) · %1$s MB</string>
     <string name="local_download_failed">Download fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="settings_local_whisper_title">Lokale Transkription</string>
     <string name="settings_local_whisper_switch">Lokales Whisper verwenden</string>
-    <string name="settings_local_whisper_desc">Transkription auf dem Gerät, ohne Audio zu senden. Drei Stufen passend zur Geräteklasse.</string>
+    <string name="settings_local_whisper_desc">Transkribiere auf dem Telefon, ohne Audio hochzuladen. Drei Stufen für deine Geräteklasse: leicht, mittel und hoch.</string>
     <string name="settings_local_model_cd_download">Modell herunterladen</string>
     <string name="settings_local_model_cd_delete">Modell löschen</string>
     <string name="myspace_chat_title">Chat mit diesem Ordner</string>
@@ -842,4 +842,5 @@
     <string name="settings_local_whisper_low_desc">Leicht · Einstiegsklasse (schnell, kühl) · %1$s MB</string>
     <string name="settings_local_whisper_mid_desc">Mittel · Mittelklasse (genauer) · %1$s MB</string>
     <string name="settings_local_whisper_high_desc">Hoch · Oberklasse (höchste Genauigkeit) · %1$s MB</string>
+    <string name="settings_local_npu_note">NPU erkannt · die lokale Engine läuft derzeit auf der CPU (llama.cpp); bereit für kompatible Modelle.</string>
 </resources>

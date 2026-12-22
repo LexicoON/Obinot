@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 
 package com.obinot.app.ui.screens
+import com.obinot.core.data.api.androidApkUrl
 import com.obinot.app.ui.components.TextExportSheet
 import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.platform.exportNoteMarkdownToUri
@@ -243,6 +244,11 @@ fun HistoryScreen(
     val moveEvent by viewModel.moveEvent.collectAsState()
     val aiAvailable by viewModel.aiAvailable.collectAsState()
     val mySpaceFont by viewModel.mySpaceFont.collectAsState()
+
+    // Motor de precarga: guarda las notas visibles y pre-renderiza sus
+    // diagramas/imágenes para que abrir una nota sea instantáneo.
+    LaunchedEffect(notes) { com.obinot.app.data.NotePreloadCache.putAll(notes) }
+    com.obinot.app.ui.components.PreloadNotesEffect(notes)
     val mySpaceChatMessages by viewModel.mySpaceChatMessages.collectAsState()
     val isMySpaceChatSending by viewModel.isMySpaceChatSending.collectAsState()
     var showMySpaceChat by remember { mutableStateOf(false) }
@@ -764,71 +770,79 @@ fun HistoryScreen(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout)
                     ) {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    stringResource(Res.string.history_selected_count, selectedNotes.size),
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            navigationIcon = {
+                        Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                            ) {
                                 BouncyIconButton(onClick = { selectionMode = false; selectedNotes = emptySet() }) {
-                                    Icon(Icons.Default.Close, stringResource(Res.string.common_cancel))
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.common_cancel))
                                 }
-                            },
-                            actions = {
-                                BouncyIconButton(onClick = { showSelectionMenu = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.common_options_cd))
-                                }
-
-                                SelectionDropdownMenu(
-                                    expanded = showSelectionMenu,
-                                    onDismissRequest = { showSelectionMenu = false },
-                                    isAllPinned = isAllPinned,
-                                    selectedCount = selectedNotes.size,
-                                    onSelectAll = {
-                                        selectedNotes = notes.map { it.id }.toSet()
-                                        showSelectionMenu = false
-                                    },
-                                    onTogglePin = {
-                                        viewModel.togglePinMultiple(selectedNotes, !isAllPinned)
-                                        selectionMode = false
-                                        selectedNotes = emptySet()
-                                        showSelectionMenu = false
-                                    },
-                                    onClone = {
-                                        viewModel.cloneMultiple(selectedNotes)
-                                        selectionMode = false
-                                        selectedNotes = emptySet()
-                                        showSelectionMenu = false
-                                    },
-                                    onShare = {
-                                        showSelectionMenu = false
-                                        showSelectionExport = true
-                                    },
-                                    onDelete = {
-                                        showDeleteDialog = true
-                                        showSelectionMenu = false
-                                    },
-                                    onMoveToMySpace = {
-                                        showSelectionMenu = false
-                                        moveFolderId = null
-                                        moveMode = HistoryViewModel.MoveMode.KEEP
-                                        showMoveDialog = true
-                                    },
-                                    onDeleteAudio = {
-                                        showSelectionMenu = false
-                                        showDeleteAudioDialog = true
-                                    }
+                                Text(
+                                    text = stringResource(Res.string.history_selected_count, selectedNotes.size),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(start = 4.dp).weight(1f)
                                 )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                                titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        )
+                                val allAudioSelected = notes.isNotEmpty() && selectedNotes.size >= notes.size
+                                BouncyIconButton(onClick = {
+                                    selectedNotes = if (allAudioSelected) emptySet() else notes.map { it.id }.toSet()
+                                    if (selectedNotes.isEmpty()) selectionMode = false
+                                }) {
+                                    Icon(
+                                        Icons.Default.SelectAll,
+                                        contentDescription = stringResource(Res.string.select_all),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (selectedNotes.size == 1) {
+                                    SelectionActionChip(
+                                        icon = Icons.Default.Share,
+                                        label = stringResource(Res.string.share)
+                                    ) { showSelectionExport = true }
+                                }
+                                SelectionActionChip(
+                                    icon = Icons.Default.PushPin,
+                                    label = stringResource(if (isAllPinned) Res.string.unpin else Res.string.pin)
+                                ) {
+                                    viewModel.togglePinMultiple(selectedNotes, !isAllPinned)
+                                    selectionMode = false; selectedNotes = emptySet()
+                                }
+                                SelectionActionChip(
+                                    icon = Icons.Default.ContentCopy,
+                                    label = stringResource(Res.string.clone)
+                                ) {
+                                    viewModel.cloneMultiple(selectedNotes)
+                                    selectionMode = false; selectedNotes = emptySet()
+                                }
+                                SelectionActionChip(
+                                    icon = Icons.AutoMirrored.Filled.StickyNote2,
+                                    label = stringResource(Res.string.myspace_move_to)
+                                ) {
+                                    moveFolderId = null
+                                    moveMode = HistoryViewModel.MoveMode.KEEP
+                                    showMoveDialog = true
+                                }
+                                SelectionActionChip(
+                                    icon = Icons.Default.Audiotrack,
+                                    label = stringResource(Res.string.delete_audio_keep_text)
+                                ) { showDeleteAudioDialog = true }
+                                SelectionActionChip(
+                                    icon = Icons.Default.Delete,
+                                    label = stringResource(Res.string.common_delete),
+                                    destructive = true
+                                ) { showDeleteDialog = true }
+                            }
+                        }
                     }
                 } else {
                     with(animatedVisibilityScope) {
@@ -1705,7 +1719,7 @@ fun HistoryScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 BouncyButton(
                     onClick = {
-                        val apkUrl = latestRelease!!.assets?.firstOrNull()?.browser_download_url ?: latestRelease!!.html_url
+                        val apkUrl = latestRelease!!.androidApkUrl() ?: latestRelease!!.html_url
                         apkUrl?.let(openUrl)
                         viewModel.dismissUpdateNotification()
                     },
