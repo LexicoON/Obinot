@@ -50,6 +50,10 @@ android {
   }
   sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/jniLibs").get().asFile)
   packaging {
+    jniLibs {
+      // llama-android y whisper-android traen ambos libc++_shared.so.
+      pickFirsts += listOf("**/libc++_shared.so")
+    }
     resources {
       excludes += setOf(
         "META-INF/AL2.0",

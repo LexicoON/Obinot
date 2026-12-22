@@ -9,6 +9,7 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.local.LocalAiState
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
 import com.obinot.app.data.providers.httpErrorBodyOrNull
@@ -676,7 +677,7 @@ class ResultViewModel(
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
 
-                if (apiKeys.isEmpty()) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) {
                     launch(Dispatchers.Main) {
                         _explainResult.value = strings.get("error_api_key_missing")
                         _isExplaining.value = false
@@ -823,7 +824,7 @@ class ResultViewModel(
             val provider = settingsRepository.aiProviderFlow.first()
             val apiKeys = buildApiKeysMap(provider)
 
-            if (apiKeys.isEmpty()) {
+            if (apiKeys.isEmpty() && !LocalAiState.whisperLocalEnabled) {
                 launch(Dispatchers.Main) {
                     _error.value = strings.get("error_api_key_required_transcribe")
                     _isLoading.value = false
@@ -849,7 +850,7 @@ class ResultViewModel(
                 val estimate = AudioCompressor.estimate(durationMs, originalSize, groqLimit, targetSizeMB)
                 val fitsGroqRaw = originalSize <= groqLimit
 
-                if (provider == 1 && !fitsGroqRaw) {
+                if (provider == 1 && !fitsGroqRaw && !LocalAiState.whisperLocalEnabled) {
                     val msgKey = when {
                         compressionMode == 0 -> "error_file_exceeds_groq"
                         !estimate.canFitLimit -> "error_audio_cannot_fit_groq"
@@ -887,7 +888,7 @@ class ResultViewModel(
                 }
 
                 // 2) Groq solo: si aun comprimido no entra, error claro.
-                if (provider == 1 && localFileSize(fileToUpload) > groqLimit) {
+                if (provider == 1 && localFileSize(fileToUpload) > groqLimit && !LocalAiState.whisperLocalEnabled) {
                     launch(Dispatchers.Main) {
                         _error.value = strings.get("error_audio_cannot_fit_groq")
                         _isLoading.value = false
@@ -961,11 +962,12 @@ class ResultViewModel(
         provider: Int
     ): NoteEntity? {
         val apiKeys = buildApiKeysMap(provider)
-        if (apiKeys.isEmpty()) return null
+        if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) return null
 
         val systemPrompt = """
-            Buat judul singkat 3-5 kata dalam bahasa yang sama dengan teks yang diberikan pengguna.
-            RULES: Hanya output judulnya saja. Tanpa tanda kutip, tanpa titik di akhir, dan tanpa penjelasan apapun.
+            You write a short title for a personal note.
+            Output ONLY the title (3-5 words) in the same language as the text.
+            No quotes, no final period, no emojis, no explanations or commentary.
         """.trimIndent()
         val userPrompt = "Teks:\n${transcript.take(500)}"
 
@@ -1009,7 +1011,7 @@ class ResultViewModel(
             try {
                 val apiKeys = buildApiKeysMap(provider)
 
-                if (apiKeys.isEmpty()) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) {
                     launch(Dispatchers.Main) {
                         _error.value = strings.get("error_api_key_required_engine")
                         _processingFailed.value = true
@@ -1019,9 +1021,9 @@ class ResultViewModel(
                 }
 
                 val taskInstruction = when (task) {
-                    0 -> "Task: TIDY UP. Fix typos, grammar, and remove filler words/false starts. Be precise. TRANSCRIPTION ERROR CORRECTION (CRITICAL): This text comes from speech-to-text, so it may contain words that the transcriber misheard — especially proper nouns, technical terms, and names. When a word looks phonetically close to a plausible real word or name, INFER the intended word from context and replace it. Only apply when the word is clearly not a real word in the target language OR when the context strongly indicates a proper noun. Example: the misheard 'clatney' should become 'Chladny' or 'Chladney'; 'open AI' should become 'OpenAI'. Do NOT flatten the speaker's voice into generic corporate or robotic prose — keep their natural tone, word choices, and register exactly as it was (casual stays casual, formal stays formal, funny stays funny). You're cleaning up how it was said, not rewriting who said it. DO NOT add outside facts. If it's a multi-sentence text, divide it logically into sections."
-                    1 -> "Task: SUMMARIZE. Extract the core information and make a concise summary. Ignore filler words. Keep it under 30% of the original length."
-                    2 -> "Task: ANALYZE. Extract the main points, underlying sentiments, and any action items or decisions."
+                    0 -> "Task: TIDY UP. Fix typos, grammar, and remove filler words/false starts. Be precise. TRANSCRIPTION ERROR CORRECTION (CRITICAL): This text comes from speech-to-text, so it may contain words that the transcriber misheard — especially proper nouns, technical terms, and names. When a word looks phonetically close to a plausible real word or name, INFER the intended word from context and replace it. Only apply when the word is clearly not a real word in the target language OR when the context strongly indicates a proper noun. Example: the misheard 'clatney' should become 'Chladny' or 'Chladney'; 'open AI' should become 'OpenAI'. Do NOT flatten the speaker's voice into generic corporate or robotic prose — keep their natural tone, word choices, and register exactly as it was (casual stays casual, formal stays formal, funny stays funny). You're cleaning up how it was said, not rewriting who said it. DO NOT add outside facts. If it's a multi-sentence text, divide it logically into sections. BREVITY: drop repetitions, tangents and filler; aim for 50-60% of the original length."
+                    1 -> "Task: SUMMARIZE. Extract ONLY the essential ideas as a short, easy-to-read summary. Ignore examples, repetitions, tangents and filler. Target length: at most 25% of the original and never more than 110 words. Use short sentences and simple vocabulary."
+                    2 -> "Task: ANALYZE. Extract the main points, the overall sentiment and any decisions or action items. Be concise: short phrases, no repetition. Target length: at most 140 words total."
                     else -> "Task: TIDY UP."
                 }
 
@@ -1071,6 +1073,7 @@ class ResultViewModel(
                     7. MERMAID ALLOWANCE: Rule #2 forbids global wrapping, but you MUST use ` ```mermaid ` blocks for diagrams. DO NOT avoid backticks for diagrams!
                     8. MERMAID ENFORCEMENT: If the text explains a system flow, login steps, conditions, or processes, YOU ARE FORCED to output a flowchart. Do not ignore logic.
                     9. STRICT MATH ISOLATION: Equations inside `${'$'}${'$'}` or `${'$'}` MUST remain in standard universal symbols (Latin/Greek/Numbers). DO NOT translate variables or put Arabic, Chinese, Korean, or any Non-Latin characters INSIDE the math blocks. Put all translated text OUTSIDE the LaTeX blocks.
+                    10. BREVITY / BREVIDAD Y LECTURA: la nota debe ser fácil de leer de un vistazo. Párrafos de 2-3 frases como máximo; cada viñeta una sola idea en una línea. No repitas lo mismo en dos secciones. No agregues datos que no estén en el texto original. Si el texto es corto, no lo infles.
                 """.trimIndent()
 
                 val userContent = "Process this text strictly into $language:\n\n${currentNote.rawText}"
@@ -1204,7 +1207,7 @@ class ResultViewModel(
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
 
-                if (apiKeys.isEmpty()) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) {
                     launch(Dispatchers.Main) {
                         _chatMessages.value = _chatMessages.value + ChatMessage(
                             "assistant",

@@ -1,0 +1,51 @@
+package com.obinot.app.data.providers
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Herramienta (tool) que la app expone al modelo al estilo MCP / function calling:
+ * el modelo decide llamarla y la app ejecuta la acción real (crear notas, etc.)
+ * sin tener que parsear un formato de texto inventado.
+ */
+data class AiToolSpec(
+    val name: String,
+    val description: String,
+    /** JSON Schema (tipo objeto) de los argumentos. */
+    val parameters: JsonObject
+)
+
+data class AiToolCall(
+    val name: String,
+    val arguments: JsonObject
+)
+
+data class AiToolResponse(
+    val text: String? = null,
+    val toolCalls: List<AiToolCall> = emptyList()
+)
+
+
+/**
+ * OpenAI/Groq exige tipos JSON Schema en minúsculas ("string", "object") y
+ * Gemini los espera en mayúsculas ("STRING", "OBJECT"). Normaliza el schema
+ * entero antes de enviarlo a cada API.
+ */
+fun JsonObject.normalizeSchemaTypes(upper: Boolean): JsonObject {
+    val out = LinkedHashMap<String, JsonElement>()
+    for ((key, value) in this) {
+        out[key] = when {
+            key == "type" && value is JsonPrimitive && value.isString -> {
+                JsonPrimitive(if (upper) value.content.uppercase() else value.content.lowercase())
+            }
+            value is JsonObject -> value.normalizeSchemaTypes(upper)
+            value is JsonArray -> JsonArray(value.map { el ->
+                if (el is JsonObject) el.normalizeSchemaTypes(upper) else el
+            })
+            else -> value
+        }
+    }
+    return JsonObject(out)
+}

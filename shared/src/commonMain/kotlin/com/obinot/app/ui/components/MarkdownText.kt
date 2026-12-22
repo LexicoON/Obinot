@@ -581,7 +581,7 @@ fun MarkdownText(
                             trimmedLine.startsWith("# ") -> {
                                 Text(
                                     text = trimmedLine.removePrefix("# ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily),
+                                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     modifier = if (compact) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier.padding(top = 32.dp, bottom = 16.dp)
                                 )
@@ -589,7 +589,7 @@ fun MarkdownText(
                             trimmedLine.startsWith("## ") -> {
                                 Text(
                                     text = trimmedLine.removePrefix("## ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily),
+                                    style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                                     modifier = if (compact) Modifier.padding(top = 6.dp, bottom = 3.dp) else Modifier.padding(top = 24.dp, bottom = 12.dp)
                                 )
@@ -597,7 +597,7 @@ fun MarkdownText(
                             trimmedLine.startsWith("### ") -> {
                                 Text(
                                     text = trimmedLine.removePrefix("### ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily),
+                                    style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
                                     color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
                                     modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)
                                 )
@@ -663,8 +663,8 @@ fun MarkdownText(
                                     Text(
                                         text = if (indentSpaces > 0) "◦" else "•",
                                         modifier = Modifier.width(24.dp),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onBackground
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isDuoMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
                                     )
                                     BasicMarkdownLine(
                                         text = trimmedLine.substring(2).trim(),
@@ -696,8 +696,8 @@ fun MarkdownText(
                                     Text(
                                         text = number,
                                         modifier = Modifier.width(32.dp),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onBackground
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onBackground
                                     )
                                     BasicMarkdownLine(
                                         text = content,
@@ -814,6 +814,7 @@ private fun TableView(
     if (rows.isEmpty()) return
     val columnCount = rows.maxOf { it.size }
     if (columnCount == 0) return
+    val isDuoMode = LocalIsDuoMode.current
 
     Column(
         modifier = Modifier
@@ -822,7 +823,8 @@ private fun TableView(
             .clip(RoundedCornerShape(12.dp))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant,
                 shape = RoundedCornerShape(12.dp)
             )
     ) {
@@ -832,8 +834,10 @@ private fun TableView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        if (isHeader) MaterialTheme.colorScheme.surfaceVariant
-                        else Color.Transparent
+                        if (isHeader) {
+                            if (isDuoMode) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        } else Color.Transparent
                     )
                     .padding(vertical = 10.dp)
             ) {
@@ -889,7 +893,14 @@ private fun BlockQuoteLine(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 6.dp)
+            .then(
+                if (isDuoMode) Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                else Modifier
+            ),
         verticalAlignment = Alignment.Top
     ) {
         Box(
@@ -967,7 +978,7 @@ fun BasicMarkdownLine(
     val isDuoMode = LocalIsDuoMode.current
     val scheme = MaterialTheme.colorScheme
     val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
-    val boldColor = scheme.primary
+    val boldColor = if (isDuoMode) scheme.onSurface else scheme.primary
     val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
     val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
     val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
@@ -1113,7 +1124,7 @@ fun BasicMarkdownLine(
 
     Text(
         text = annotatedString,
-        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, fontFamily = fontFamily),
+        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 28.sp, fontFamily = fontFamily),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier
             .onGloballyPositioned { coordinates ->
@@ -1174,7 +1185,7 @@ private fun InlineMathMarkdownLine(
     val scheme = MaterialTheme.colorScheme
     val textColor = scheme.onBackground
     val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
-    val boldColor = scheme.primary
+    val boldColor = if (isDuoMode) scheme.onSurface else scheme.primary
     val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
     val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
     val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
@@ -1296,7 +1307,7 @@ private fun InlineMathMarkdownLine(
     Text(
         text = annotatedString,
         inlineContent = inlineContent,
-        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, fontFamily = fontFamily),
+        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 28.sp, fontFamily = fontFamily),
         color = textColor,
         modifier = modifier
             .onGloballyPositioned { coordinates ->

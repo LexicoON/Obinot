@@ -799,4 +799,27 @@
     <string name="settings_theme_amoled_desc">Rein schwarzer Hintergrund auf AMOLED-Displays</string>
     <string name="settings_theme_desert_desc">Warme Sandtöne, behält den Duo-Modus bei</string>
     <string name="onboarding_photo_add">Foto hinzufügen (optional)</string>
+    <string name="myspace_intro_title">Willkommen in MySpace</string>
+    <string name="myspace_intro_body">• Tippe auf einen Ordner, um nur seine Notizen zu sehen; hinein verschobene Notizen leben in ihm.\n• Lange drücken wählt mehrere Notizen aus: zusammenführen, verschieben, duplizieren oder Cover ändern.\n• Über die Chat-Schaltfläche kannst du die KI zu allen Notizen des aktuellen Ordners (oder „Kein Ordner“) fragen.\n• Destruktive Aktionen wie das Zusammenführen lassen sich im Hinweis rückgängig machen.</string>
+    <string name="myspace_intro_ok">Verstanden</string>
+    <string name="settings_processing_mode">Verarbeitungsmethode</string>
+    <string name="settings_processing_api">Cloud-API</string>
+    <string name="settings_processing_local">Lokal (auf dem Gerät)</string>
+    <string name="settings_local_llm_desc">Führt Liquid AI LFM2 direkt auf dem Telefon aus. Wähle ein Modell passend zur Geräteleistung; es wird einmal heruntergeladen und funktioniert danach offline.</string>
+    <string name="settings_local_ram_detected">Erkannter RAM: %1$s GB · empfohlenes Modell: %2$s</string>
+    <string name="settings_local_unavailable">Lokale KI ist vorerst nur unter Android (arm64) verfügbar.</string>
+    <string name="settings_local_model_size">%1$s MB</string>
+    <string name="settings_local_tier_light_desc">Leicht · für Telefone mit wenig RAM · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Ausgewogen · beste Balance für die meisten · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">Fortgeschritten · beste Qualität auf starken Telefonen · %1$s MB</string>
+    <string name="local_download_failed">Download fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.</string>
+    <string name="settings_local_whisper_title">Lokale Transkription</string>
+    <string name="settings_local_whisper_switch">Lokales Whisper verwenden</string>
+    <string name="settings_local_whisper_desc">Transkribiert Audio auf dem Telefon, ohne es an einen Server zu senden. Funktioniert in API- und Lokal-Modus.</string>
+    <string name="settings_local_model_cd_download">Modell herunterladen</string>
+    <string name="settings_local_model_cd_delete">Modell löschen</string>
+    <string name="myspace_chat_title">Chat mit diesem Ordner</string>
+    <string name="myspace_chat_cd">Über die Notizen dieses Ordners chatten</string>
+    <string name="myspace_chat_empty">Frag die KI alles über die Notizen dieses Ordners (oder „Kein Ordner“).</string>
+    <string name="myspace_chat_no_notes">Dieser Ordner hat noch keine Notizen.</string>
 </resources>

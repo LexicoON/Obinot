@@ -1,6 +1,9 @@
 package com.obinot.core.data.api
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 object GeminiModels {
     const val FLASH_LITE = "gemini-3.5-flash-lite"
@@ -16,7 +19,26 @@ object GroqModels {
 @Serializable
 data class GenerateContentRequest(
     val contents: List<Content>,
-    val systemInstruction: Content? = null
+    val systemInstruction: Content? = null,
+    val tools: List<GeminiTool>? = null
+)
+
+@Serializable
+data class GeminiTool(
+    val functionDeclarations: List<GeminiFunctionDeclaration>
+)
+
+@Serializable
+data class GeminiFunctionDeclaration(
+    val name: String,
+    val description: String,
+    val parameters: JsonElement? = null
+)
+
+@Serializable
+data class GeminiFunctionCall(
+    val name: String,
+    val args: JsonObject? = null
 )
 
 @Serializable
@@ -27,7 +49,8 @@ data class Content(
 @Serializable
 data class Part(
     val text: String? = null,
-    val fileData: FileData? = null
+    val fileData: FileData? = null,
+    val functionCall: GeminiFunctionCall? = null
 )
 
 @Serializable
@@ -69,13 +92,41 @@ data class GeminiFile(
 @Serializable
 data class GroqChatRequest(
     val model: String,
-    val messages: List<GroqMessage>
+    val messages: List<GroqMessage>,
+    val tools: List<GroqTool>? = null
+)
+
+@Serializable
+data class GroqTool(
+    val type: String = "function",
+    val function: GroqFunctionDefinition
+)
+
+@Serializable
+data class GroqFunctionDefinition(
+    val name: String,
+    val description: String,
+    val parameters: JsonObject
 )
 
 @Serializable
 data class GroqMessage(
     val role: String,
-    val content: String
+    val content: String? = null,
+    @SerialName("tool_calls") val toolCalls: List<GroqToolCall>? = null
+)
+
+@Serializable
+data class GroqToolCall(
+    val id: String? = null,
+    val type: String? = null,
+    val function: GroqFunctionCall? = null
+)
+
+@Serializable
+data class GroqFunctionCall(
+    val name: String,
+    val arguments: String? = null
 )
 
 @Serializable

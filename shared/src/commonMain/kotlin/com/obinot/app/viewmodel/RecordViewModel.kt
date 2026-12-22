@@ -236,7 +236,7 @@ class RecordViewModel(
         viewModelScope.launch(ioDispatcher) {
             try {
                 val apiKeys = buildApiKeysMap(provider)
-                if (apiKeys.isEmpty()) return@launch
+                if (apiKeys.isEmpty() && !com.obinot.app.data.local.LocalAiState.localTextOnly) return@launch
 
                 val systemPrompt = "You are a title generator. Output ONLY a 3-5 word title in the same language as the input. No quotes, no explanation."
                 val userPrompt = "Text:\n${text.take(500)}"

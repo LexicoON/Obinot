@@ -4,6 +4,8 @@ package com.obinot.app.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
@@ -22,8 +24,12 @@ import androidx.compose.ui.unit.dp
 import com.obinot.app.platform.rememberExternalUrlOpener
 import com.obinot.app.resources.*
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.local.LocalDownloadState
+import com.obinot.app.data.local.LocalLlmTier
+import com.obinot.app.data.local.LocalWhisperSize
 import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
+import com.obinot.app.ui.components.BouncyToggleButton
 import com.obinot.app.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 
@@ -53,6 +59,13 @@ fun AiSettingsScreen(
     val aiTask by viewModel.aiTask.collectAsState()
     val aiFormat by viewModel.aiFormat.collectAsState()
     val autoProcessEnabled by viewModel.autoProcessEnabled.collectAsState()
+    val processingMode by viewModel.aiProcessingMode.collectAsState()
+    val localLlmTier by viewModel.localLlmTier.collectAsState()
+    val localWhisperEnabled by viewModel.localWhisperEnabled.collectAsState()
+    val localWhisperSize by viewModel.localWhisperSize.collectAsState()
+    val localDownloads by viewModel.localDownloads.collectAsState()
+    val localSupported = remember { viewModel.localEngineSupported }
+    val deviceRamGb = remember { viewModel.localDeviceRamGb }
 
     var tempAiLanguage by remember(aiLanguage) { mutableStateOf(aiLanguage) }
     var tempAiTask by remember(aiTask) { mutableStateOf(aiTask) }
@@ -88,6 +101,51 @@ fun AiSettingsScreen(
                 }
             }
         ) {
+            Text(
+                stringResource(Res.string.settings_processing_mode),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    BouncyToggleButton(
+                        checked = processingMode == 0,
+                        onCheckedChange = { viewModel.saveAiProcessingMode(0) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Cloud, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(Res.string.settings_processing_api),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    BouncyToggleButton(
+                        checked = processingMode == 1,
+                        onCheckedChange = { viewModel.saveAiProcessingMode(1) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(Res.string.settings_processing_local),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            if (processingMode == 0) {
             val providerOrder = listOf(1, 2, 0) // Groq (recomendado), Dinámico, Gemini
             ExpressiveToggleGroup(
                 selectedIndex = providerOrder.indexOf(tempAiProvider).coerceAtLeast(0),
@@ -223,6 +281,54 @@ fun AiSettingsScreen(
                     }
                 }
             }
+            } else {
+                LocalLlmSection(
+                    selectedTier = localLlmTier,
+                    downloads = localDownloads,
+                    supported = localSupported,
+                    deviceRamGb = deviceRamGb,
+                    onSelectTier = { viewModel.saveLocalLlmTier(it) },
+                    onDownload = { fileName, url -> viewModel.downloadLocalModel(fileName, url) },
+                    onDelete = { viewModel.deleteLocalModel(it) }
+                )
+            }
+        }
+
+        SettingsSectionCard(
+            title = stringResource(Res.string.settings_local_whisper_title),
+            icon = Icons.Default.Mic
+        ) {
+            SettingsSwitchRow(
+                title = stringResource(Res.string.settings_local_whisper_switch),
+                description = stringResource(Res.string.settings_local_whisper_desc),
+                checked = localWhisperEnabled,
+                onCheckedChange = { viewModel.saveLocalWhisperEnabled(it) }
+            )
+            if (localWhisperEnabled) {
+                SectionRowDivider()
+                if (!localSupported) {
+                    Text(
+                        stringResource(Res.string.settings_local_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LocalWhisperSize.entries.forEach { size ->
+                            val state = localDownloads[size.fileName] ?: LocalDownloadState()
+                            LocalModelRow(
+                                title = size.displayName,
+                                subtitle = stringResource(Res.string.settings_local_model_size, size.sizeMb.toString()),
+                                selected = localWhisperSize == size.index && state.downloaded,
+                                state = state,
+                                onSelect = { viewModel.saveLocalWhisperSize(size.index) },
+                                onDownload = { viewModel.downloadLocalModel(size.fileName, size.url) },
+                                onDelete = { viewModel.deleteLocalModel(size.fileName) }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
 
@@ -317,6 +423,7 @@ fun AiSettingsScreen(
         }
 
 
+        if (processingMode == 0) {
         SettingsSectionCard(
             title = stringResource(Res.string.settings_advanced),
             icon = Icons.Default.Tune
@@ -388,6 +495,7 @@ fun AiSettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -489,5 +597,135 @@ fun AiSettingsScreen(
                 showLanguageSheet = false
             }
         )
+    }
+}
+
+private fun tierDescRes(index: Int): StringResource = when (index) {
+    0 -> Res.string.settings_local_tier_light_desc
+    1 -> Res.string.settings_local_tier_balanced_desc
+    else -> Res.string.settings_local_tier_capable_desc
+}
+
+@Composable
+private fun LocalLlmSection(
+    selectedTier: Int,
+    downloads: Map<String, LocalDownloadState>,
+    supported: Boolean,
+    deviceRamGb: Float,
+    onSelectTier: (Int) -> Unit,
+    onDownload: (String, String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val recommended = when {
+        deviceRamGb >= 5.5f -> LocalLlmTier.CAPABLE.index
+        deviceRamGb >= 3.5f -> LocalLlmTier.BALANCED.index
+        else -> LocalLlmTier.LIGHT.index
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(Res.string.settings_local_llm_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (deviceRamGb > 0f) {
+            Text(
+                stringResource(
+                    Res.string.settings_local_ram_detected,
+                    deviceRamGb.toInt().toString(),
+                    LocalLlmTier.fromIndex(recommended).displayName
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        if (!supported) {
+            Text(
+                stringResource(Res.string.settings_local_unavailable),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+            return@Column
+        }
+        LocalLlmTier.entries.forEach { tier ->
+            val state = downloads[tier.fileName] ?: LocalDownloadState()
+            LocalModelRow(
+                title = tier.displayName,
+                subtitle = stringResource(tierDescRes(tier.index), tier.sizeMb.toString()),
+                selected = selectedTier == tier.index && state.downloaded,
+                state = state,
+                onSelect = { onSelectTier(tier.index) },
+                onDownload = { onDownload(tier.fileName, tier.url) },
+                onDelete = { onDelete(tier.fileName) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LocalModelRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    state: LocalDownloadState,
+    onSelect: () -> Unit,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val container = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    else MaterialTheme.colorScheme.surfaceContainerHigh
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = container,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = state.downloaded, onClick = onSelect)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                when {
+                    state.downloading -> CircularProgressIndicator(
+                        progress = { state.progress },
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 3.dp
+                    )
+                    state.downloaded -> BouncyIconButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.settings_local_model_cd_delete))
+                    }
+                    else -> BouncyIconButton(onClick = onDownload) {
+                        Icon(Icons.Default.Download, contentDescription = stringResource(Res.string.settings_local_model_cd_download))
+                    }
+                }
+            }
+            if (state.downloading) {
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { state.progress },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (state.failed) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    stringResource(Res.string.local_download_failed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
     }
 }

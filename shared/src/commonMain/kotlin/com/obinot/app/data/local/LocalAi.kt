@@ -1,0 +1,167 @@
+package com.obinot.app.data.local
+
+/**
+ * Catálogo de modelos locales (Liquid AI LFM2 GGUF y Whisper GGML) y contrato
+ * multiplataforma del motor de inferencia on-device.
+ *
+ * Android usa los AARs ligeros `llama-android` (llama.cpp) y `whisper-android`
+ * (whisper.cpp) desde Maven Central, sin NDK. iOS de momento devuelve
+ * "no soportado" (se puede conectar después con llama.xcframework).
+ */
+enum class LocalLlmTier(
+    val index: Int,
+    val key: String,
+    val displayName: String,
+    val fileName: String,
+    val url: String,
+    val sizeMb: Int,
+    val minRamGb: Int
+) {
+    LIGHT(
+        index = 0,
+        key = "light",
+        displayName = "LFM2 350M",
+        fileName = "LFM2-350M-Q4_0.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/main/LFM2-350M-Q4_0.gguf",
+        sizeMb = 219,
+        minRamGb = 2
+    ),
+    BALANCED(
+        index = 1,
+        key = "balanced",
+        displayName = "LFM2 700M",
+        fileName = "LFM2-700M-Q4_0.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2-700M-GGUF/resolve/main/LFM2-700M-Q4_0.gguf",
+        sizeMb = 446,
+        minRamGb = 3
+    ),
+    CAPABLE(
+        index = 2,
+        key = "capable",
+        displayName = "LFM2 1.2B",
+        fileName = "LFM2-1.2B-Q4_K_M.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/resolve/main/LFM2-1.2B-Q4_K_M.gguf",
+        sizeMb = 731,
+        minRamGb = 4
+    );
+
+    companion object {
+        fun fromIndex(i: Int): LocalLlmTier = entries.getOrElse(i) { BALANCED }
+    }
+}
+
+enum class LocalWhisperSize(
+    val index: Int,
+    val key: String,
+    val displayName: String,
+    val fileName: String,
+    val url: String,
+    val sizeMb: Int
+) {
+    TINY(
+        index = 0,
+        key = "tiny",
+        displayName = "Whisper Tiny",
+        fileName = "ggml-whisper-tiny.bin",
+        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+        sizeMb = 78
+    ),
+    BASE(
+        index = 1,
+        key = "base",
+        displayName = "Whisper Base",
+        fileName = "ggml-whisper-base.bin",
+        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+        sizeMb = 148
+    ),
+    SMALL(
+        index = 2,
+        key = "small",
+        displayName = "Whisper Small",
+        fileName = "ggml-whisper-small.bin",
+        url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
+        sizeMb = 488
+    );
+
+    companion object {
+        fun fromIndex(i: Int): LocalWhisperSize = entries.getOrElse(i) { BASE }
+    }
+}
+
+/** Todos los archivos que el usuario puede descargar (para la UI de Ajustes). */
+data class LocalModelFile(val fileName: String, val displayName: String, val url: String, val sizeMb: Int)
+
+val LocalLlmTier.modelFile: LocalModelFile get() = LocalModelFile(fileName, displayName, url, sizeMb)
+val LocalWhisperSize.modelFile: LocalModelFile get() = LocalModelFile(fileName, displayName, url, sizeMb)
+
+fun allLocalModelFiles(): List<LocalModelFile> =
+    LocalLlmTier.entries.map { it.modelFile } + LocalWhisperSize.entries.map { it.modelFile }
+
+/**
+ * Estado de enrutamiento de IA en runtime. Lo mantiene sincronizado la app con
+ * DataStore (MainActivity + SettingsViewModel) para que el ProviderRouter pueda
+ * decidir sin acceso a SettingsRepository.
+ */
+object LocalAiState {
+    /** true = procesamiento de texto/capacidades de IA solo en local (sin API). */
+    var localTextOnly: Boolean = false
+
+    /** Whisper local activado (independiente del modo de texto). */
+    var whisperLocalEnabled: Boolean = false
+
+    var llmTier: Int = LocalLlmTier.BALANCED.index
+    var whisperSize: Int = LocalWhisperSize.BASE.index
+
+    /** Código ISO del idioma para Whisper ("es", "en"…), o null para autodetectar. */
+    var whisperLanguage: String? = null
+
+    val selectedLlm: LocalLlmTier get() = LocalLlmTier.fromIndex(llmTier)
+    val selectedWhisper: LocalWhisperSize get() = LocalWhisperSize.fromIndex(whisperSize)
+
+    /** Nombre de idioma IA → código ISO de Whisper (solo idiomas que habla Whisper). */
+    fun isoFromLanguageName(name: String?): String? = when (name?.trim()?.lowercase()) {
+        "english" -> "en"; "spanish" -> "es"; "german" -> "de"; "french" -> "fr"
+        "portuguese" -> "pt"; "italian" -> "it"; "dutch" -> "nl"; "swedish" -> "sv"
+        "polish" -> "pl"; "russian" -> "ru"; "turkish" -> "tr"; "arabic" -> "ar"
+        "hindi" -> "hi"; "japanese" -> "ja"; "korean" -> "ko"; "chinese (simplified)" -> "zh"
+        "chinese (traditional)" -> "zh"; "vietnamese" -> "vi"; "thai" -> "th"
+        "indonesian" -> "id"; "malay" -> "ms"; "urdu" -> "ur"; "bengali" -> "bn"
+        else -> null
+    }
+}
+
+/** Motor de inferencia local. Implementado en androidMain; en iOS es no-op. */
+expect object LocalAiEngine {
+    val supported: Boolean
+    val deviceRamGb: Float
+
+    fun isModelDownloaded(fileName: String): Boolean
+    suspend fun downloadModel(url: String, fileName: String, onProgress: (Float) -> Unit): Boolean
+    fun deleteModel(fileName: String)
+
+    /**
+     * Genera texto con el GGUF indicado. `systemPrompt` y `userPrompt` viajan
+     * con la plantilla de chat del propio modelo.
+     */
+    suspend fun generateLlm(
+        fileName: String,
+        systemPrompt: String,
+        userPrompt: String,
+        maxTokens: Int
+    ): String?
+
+    /** Transcribe un archivo de audio local con Whisper GGML. Devuelve null si no hay audio/vacío. */
+    suspend fun transcribeAudio(
+        fileName: String,
+        audioPath: String,
+        language: String?
+    ): String?
+}
+
+/** Estado UI de descarga de un archivo de modelo local. */
+data class LocalDownloadState(
+    val downloaded: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+    val failed: Boolean = false
+)

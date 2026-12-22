@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
@@ -241,6 +242,8 @@ object NoteImagesRepository {
             cacheGet(noteKey(lang, plan))?.let { return it }
         }
         cacheGet(noteKey("openverse", plan))?.let { return it }
+        cacheGet(noteKey("commons", plan))?.let { return it }
+        cacheGet(noteKey("artic", plan))?.let { return it }
         return null
     }
 
@@ -296,8 +299,120 @@ object NoteImagesRepository {
         val openverseKey = noteKey("openverse", plan)
         cacheGet(openverseKey)?.let { return it }
         val extra = searchOpenverse(plan)
-        if (extra.isNotEmpty()) cachePut(openverseKey, extra)
-        return extra
+        if (extra.isNotEmpty()) {
+            cachePut(openverseKey, extra)
+            return extra
+        }
+        // Proveedor extra 2: búsqueda directa en Wikimedia Commons (archivos de todos los wikis).
+        val commonsKey = noteKey("commons", plan)
+        cacheGet(commonsKey)?.let { return it }
+        val commons = searchCommons(plan)
+        if (commons.isNotEmpty()) {
+            cachePut(commonsKey, commons)
+            return commons
+        }
+        // Proveedor extra 3: Art Institute of Chicago (obras en dominio público, CC0).
+        val articKey = noteKey("artic", plan)
+        cacheGet(articKey)?.let { return it }
+        val artic = searchArtInstitute(plan)
+        if (artic.isNotEmpty()) cachePut(articKey, artic)
+        return artic
+    }
+
+    private fun providerQuery(plan: SearchPlan): String? =
+        plan.keywords.take(3).joinToString(" ").takeIf { it.isNotBlank() }
+            ?: plan.keywordQuery ?: plan.exactTitle
+
+    /** Wikimedia Commons: búsqueda de archivos bitmap con filtro por términos de la nota. */
+    private suspend fun searchCommons(plan: SearchPlan): List<NoteImage> {
+        val query = providerQuery(plan) ?: return emptyList()
+        val terms = planTerms(plan)
+        val body = try {
+            val response = client.get("https://commons.wikimedia.org/w/api.php") {
+                header("User-Agent", USER_AGENT)
+                header("Accept", "application/json")
+                parameter("action", "query")
+                parameter("format", "json")
+                parameter("generator", "search")
+                parameter("gsrnamespace", "6")
+                parameter("gsrsearch", "$query filetype:bitmap")
+                parameter("gsrlimit", (MAX_RESULTS_PER_KEYWORD + 6).toString())
+                parameter("prop", "imageinfo")
+                parameter("iiprop", "url|extmetadata|mime|size")
+                parameter("iiurlwidth", "1280")
+            }
+            if (!response.status.isSuccess()) {
+                providerLogWarn(TAG, "Commons HTTP ${response.status.value} q=\"$query\"")
+                return emptyList()
+            }
+            response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            providerLogWarn(TAG, "Commons failed q=\"$query\": ${e.message}")
+            return emptyList()
+        }
+        val parsed = parseWikipediaResponse(body)
+            .filter { image -> terms.isEmpty() || imageMatchesTerms(image, terms) }
+            .take(MAX_RESULTS)
+        providerLogDebug(TAG, "Commons q=\"$query\" -> ${parsed.size}")
+        return parsed
+    }
+
+    /** Art Institute of Chicago: obras en dominio público (CC0) con imagen IIIF. */
+    private suspend fun searchArtInstitute(plan: SearchPlan): List<NoteImage> {
+        val query = providerQuery(plan) ?: return emptyList()
+        val terms = planTerms(plan)
+        val body = try {
+            val response = client.get("https://api.artic.edu/api/v1/artworks/search") {
+                header("User-Agent", USER_AGENT)
+                header("Accept", "application/json")
+                parameter("q", query)
+                parameter("limit", "12")
+                parameter("fields", "id,title,image_id,artist_title,is_public_domain,term_titles")
+            }
+            if (!response.status.isSuccess()) {
+                providerLogWarn(TAG, "AIC HTTP ${response.status.value} q=\"$query\"")
+                return emptyList()
+            }
+            response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            providerLogWarn(TAG, "AIC failed q=\"$query\": ${e.message}")
+            return emptyList()
+        }
+        val root = parseJsonObjectOrNull(body) ?: return emptyList()
+        val data = root["data"] as? JsonArray ?: return emptyList()
+        val out = mutableListOf<NoteImage>()
+        for (el in data) {
+            val item = el as? JsonObject ?: continue
+            if ((item["is_public_domain"] as? JsonPrimitive)?.booleanOrNull != true) continue
+            val imageId = item["image_id"].asString()
+            if (imageId.isBlank()) continue
+            val title = item["title"].asString()
+            val artist = item["artist_title"].asString()
+            val tags = (item["term_titles"] as? JsonArray)?.joinToString(" ") { it.asString() }.orEmpty()
+            if (terms.isNotEmpty()) {
+                val haystack = termsFromText("$title $artist $tags", minLen = 3).toSet()
+                if (haystack.none { it in terms }) continue
+            }
+            val id = item["id"].asString().ifBlank { imageId }
+            out += NoteImage(
+                id = "artic:$id",
+                thumbUrl = "https://www.artic.edu/iiif/2/$imageId/full/843,/0/default.jpg",
+                fullUrl = "https://www.artic.edu/iiif/2/$imageId/full/1686,/0/default.jpg",
+                pageUrl = "https://www.artic.edu/artworks/$id",
+                caption = title.ifBlank { "Art Institute of Chicago" },
+                author = artist,
+                license = "CC0",
+                width = 843,
+                height = 843
+            )
+            if (out.size >= MAX_RESULTS) break
+        }
+        providerLogDebug(TAG, "AIC q=\"$query\" -> ${out.size}")
+        return out
     }
 
     /**

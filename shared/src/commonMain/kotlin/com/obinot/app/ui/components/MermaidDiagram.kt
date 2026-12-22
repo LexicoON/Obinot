@@ -104,7 +104,8 @@ fun MermaidDiagram(
         is DiagramResult.Success -> {
             val svgBuffer = remember(current.svg) { svgByteBuffer(current.svg) }
             val request = remember(svgBuffer, context) {
-                ImageRequest.Builder(context).data(svgBuffer).build()
+                // Preview nítido: rasterizar a 1400 px (antes usaba el tamaño de la vista).
+                ImageRequest.Builder(context).data(svgBuffer).size(1400).build()
             }
             val painter = rememberAsyncImagePainter(model = request)
             // Coil 3: AsyncImagePainter.state is a StateFlow<State>.
@@ -185,7 +186,8 @@ private fun DiagramFullscreenDialog(
     val context = LocalPlatformContext.current
     val svgBuffer = remember(svg) { svgByteBuffer(svg) }
     val request = remember(svgBuffer, context) {
-        ImageRequest.Builder(context).data(svgBuffer).build()
+        // Zoom hasta 8x: rasterizar a alta resolución para que no se pixele el texto.
+        ImageRequest.Builder(context).data(svgBuffer).size(2560).build()
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }

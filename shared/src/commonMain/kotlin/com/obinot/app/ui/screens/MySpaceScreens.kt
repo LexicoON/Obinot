@@ -84,6 +84,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.scale
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -101,6 +105,7 @@ import com.obinot.app.platform.rememberTextSharer
 import com.obinot.app.resources.Res
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
+import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalBottomBarInset
@@ -125,6 +130,31 @@ private fun coverTitleFor(note: NoteEntity): String {
 // MySpace tab content (folder rail + cover grid + selection)
 // ============================================================
 
+
+@Composable
+fun MySpaceIntroDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                Icons.AutoMirrored.Filled.StickyNote2,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = { Text(stringResource(Res.string.myspace_intro_title)) },
+        text = {
+            Text(
+                stringResource(Res.string.myspace_intro_body),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.myspace_intro_ok)) }
+        }
+    )
+}
+
 @Composable
 fun MySpaceTabContent(
     notes: List<NoteEntity>,
@@ -140,6 +170,8 @@ fun MySpaceTabContent(
     onDuplicateNotes: suspend (Set<Int>) -> Unit,
     onMoveNotesToFolder: suspend (Set<Int>, Long?) -> Unit,
     onMergeNotesAi: suspend (Set<Int>) -> Result<Int>,
+    onMergeDone: (() -> Unit)? = null,
+    onOpenChat: () -> Unit = {},
     onSetCover: suspend (Int, String) -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -290,10 +322,14 @@ fun MySpaceTabContent(
                 }
             }
         } else {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
+            ) {
+            LazyRow(
+                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 item(key = "unfiled") {
                     FolderTile(
@@ -324,6 +360,21 @@ fun MySpaceTabContent(
                         onClick = { showNewFolderDialog = true }
                     )
                 }
+            }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.padding(end = 12.dp).size(44.dp)
+            ) {
+                BouncyIconButton(onClick = onOpenChat, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        Icons.Default.AutoAwesome,
+                        contentDescription = stringResource(Res.string.myspace_chat_cd),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
             }
         }
 
@@ -515,7 +566,7 @@ fun MySpaceTabContent(
                         merging = false
                         if (result.isSuccess) {
                             selectedIds = emptySet()
-                            onShowMessage(mergeDoneMsg)
+                            if (onMergeDone != null) onMergeDone() else onShowMessage(mergeDoneMsg)
                         } else {
                             onShowMessage(mergeFailedMsg)
                         }
@@ -562,7 +613,7 @@ private fun SelectionActionChip(
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = if (enabled) container else container.copy(alpha = 0.4f),
-        modifier = Modifier.combinedClickable(enabled = enabled, onClick = onClick)
+        modifier = Modifier.bouncyClickable(enabled = enabled, onClick = onClick)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -589,12 +640,21 @@ private fun FolderTile(
     if (compact) {
         val chipBg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
         val chipFg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        val pressSource = remember { MutableInteractionSource() }
+        val pressed by pressSource.collectIsPressedAsState()
+        val pressScale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "folder_chip_scale")
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
+                .scale(pressScale)
                 .clip(RoundedCornerShape(16.dp))
                 .background(chipBg)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .combinedClickable(
+                    interactionSource = pressSource,
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Icon(
@@ -846,7 +906,9 @@ fun MySpaceReaderScreen(
                         .fillMaxWidth()
                         .padding(top = headerHeight)
                         .graphicsLayer {
-                            translationY = -scrollState.value.coerceAtMost(coverHeightPx).toFloat()
+                            // Desliza con el scroll real (antes se topaba en coverHeight y
+                            // dejaba una franja de portada asomando bajo el header oculto).
+                            translationY = -scrollState.value.toFloat()
                         }
                 ) {
                     MySpaceCoverArt(

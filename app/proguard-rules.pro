@@ -89,3 +89,9 @@
     public static int v(...);
     public static int d(...);
 }
+
+# ---------- IA local (llama.cpp / whisper.cpp AARs) ----------
+-keep class dev.ffmpegkit.llama.** { *; }
+-keep class dev.ffmpegkit.whisper.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-dontwarn dev.ffmpegkit.**

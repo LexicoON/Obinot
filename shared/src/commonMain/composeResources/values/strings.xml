@@ -799,4 +799,27 @@
     <string name="settings_theme_amoled_desc">Pure black backgrounds on AMOLED screens</string>
     <string name="settings_theme_desert_desc">Warm sand tones while keeping Duo Mode</string>
     <string name="onboarding_photo_add">Add a photo (optional)</string>
+    <string name="myspace_intro_title">Welcome to MySpace</string>
+    <string name="myspace_intro_body">• Tap a folder to see only its notes; notes you move into a folder live inside it.\n• Long-press to select several notes: merge, move, duplicate or change their cover.\n• Use the chat button to ask the AI about every note in the current folder (or in “No folder”).\n• Destructive actions like merging notes can be undone from the pop-up.</string>
+    <string name="myspace_intro_ok">Got it</string>
+    <string name="settings_processing_mode">Processing method</string>
+    <string name="settings_processing_api">Cloud API</string>
+    <string name="settings_processing_local">Local (on device)</string>
+    <string name="settings_local_llm_desc">Run Liquid AI LFM2 inside your phone. Pick a model based on your device power; it downloads once, then works completely offline.</string>
+    <string name="settings_local_ram_detected">Detected RAM: %1$s GB · recommended model: %2$s</string>
+    <string name="settings_local_unavailable">Local AI is only available on Android (arm64) for now.</string>
+    <string name="settings_local_model_size">%1$s MB</string>
+    <string name="settings_local_tier_light_desc">Light · for phones with less RAM · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Balanced · best balance for most phones · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">Advanced · best quality on powerful phones · %1$s MB</string>
+    <string name="local_download_failed">Could not download. Check your connection and try again.</string>
+    <string name="settings_local_whisper_title">Local transcription</string>
+    <string name="settings_local_whisper_switch">Use local Whisper</string>
+    <string name="settings_local_whisper_desc">Transcribe audio on the phone without sending it to any server. Works whether text processing uses API or Local mode.</string>
+    <string name="settings_local_model_cd_download">Download model</string>
+    <string name="settings_local_model_cd_delete">Delete model</string>
+    <string name="myspace_chat_title">Chat with this folder</string>
+    <string name="myspace_chat_cd">Chat about the notes in this folder</string>
+    <string name="myspace_chat_empty">Ask the AI anything about the notes in this folder (or in “No folder”).</string>
+    <string name="myspace_chat_no_notes">This folder has no notes yet.</string>
 </resources>

@@ -1,8 +1,12 @@
 package com.obinot.app.data.providers
 
 import com.obinot.core.data.api.GroqChatRequest
+import com.obinot.core.data.api.GroqFunctionDefinition
 import com.obinot.core.data.api.GroqMessage
+import com.obinot.core.data.api.GroqTool
 import com.obinot.core.data.providers.ProviderCapability
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import com.obinot.core.data.providers.ProviderModel
 import okio.Path
 
@@ -24,6 +28,8 @@ import okio.Path
  * procesamiento caigan ahí; el 20B queda para títulos y chat.
  */
 class GroqProvider : AiProvider() {
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     override val id: String = PROVIDER_ID
     override val displayName: String = "Groq AI"
@@ -67,12 +73,46 @@ class GroqProvider : AiProvider() {
         val request = GroqChatRequest(
             model = model.id,
             messages = listOf(
-                GroqMessage(role = "system", content = systemPrompt),
+                GroqMessage(role = "system", content = AiPrompts.forProvider(id, systemPrompt)),
                 GroqMessage(role = "user", content = userPrompt)
             )
         )
         val response = ProviderHttp.groqChatCompletion(apiKey = apiKey, request = request)
         return response.choices?.firstOrNull()?.message?.content?.trim()
+    }
+
+    override suspend fun generateWithTools(
+        apiKey: String,
+        model: ProviderModel,
+        systemPrompt: String,
+        userPrompt: String,
+        tools: List<AiToolSpec>,
+        maxOutputTokens: Int?
+    ): AiToolResponse? {
+        val request = GroqChatRequest(
+            model = model.id,
+            messages = listOf(
+                GroqMessage(role = "system", content = AiPrompts.forProvider(id, systemPrompt)),
+                GroqMessage(role = "user", content = userPrompt)
+            ),
+            tools = tools.map { t ->
+                GroqTool(function = GroqFunctionDefinition(t.name, t.description, t.parameters.normalizeSchemaTypes(upper = false)))
+            }
+        )
+        val response = ProviderHttp.groqChatCompletion(apiKey = apiKey, request = request)
+        val msg = response.choices?.firstOrNull()?.message ?: return null
+        val calls = msg.toolCalls.orEmpty().mapNotNull { tc ->
+            val fn = tc.function ?: return@mapNotNull null
+            val args = try {
+                json.parseToJsonElement(fn.arguments ?: "{}") as? JsonObject ?: JsonObject(emptyMap())
+            } catch (_: Exception) {
+                JsonObject(emptyMap())
+            }
+            AiToolCall(fn.name, args)
+        }
+        val text = msg.content?.trim()?.ifBlank { null }
+        if (calls.isEmpty() && text == null) return null
+        return AiToolResponse(text = text, toolCalls = calls)
     }
 
     override suspend fun transcribe(

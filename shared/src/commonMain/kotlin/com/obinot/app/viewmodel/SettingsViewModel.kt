@@ -10,6 +10,10 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.local.LocalAiEngine
+import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.local.LocalDownloadState
+import com.obinot.app.data.local.allLocalModelFiles
 import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.platform.PlatformContext
 import com.obinot.app.platform.PlatformUri
@@ -176,6 +180,101 @@ class SettingsViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
     )
+
+    val aiProcessingMode: StateFlow<Int> = settingsRepository.aiProcessingModeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    val localLlmTier: StateFlow<Int> = settingsRepository.localLlmTierFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 1
+    )
+
+    val localWhisperEnabled: StateFlow<Boolean> = settingsRepository.localWhisperEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val localWhisperSize: StateFlow<Int> = settingsRepository.localWhisperSizeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 1
+    )
+
+    private val _localDownloads = MutableStateFlow<Map<String, LocalDownloadState>>(emptyMap())
+    val localDownloads: StateFlow<Map<String, LocalDownloadState>> = _localDownloads.asStateFlow()
+
+    /** RAM total del dispositivo (0 si no se puede leer; iOS no soporta local aún). */
+    val localDeviceRamGb: Float get() = LocalAiEngine.deviceRamGb
+    val localEngineSupported: Boolean get() = LocalAiEngine.supported
+
+    init {
+        refreshLocalModels()
+    }
+
+    fun refreshLocalModels() {
+        val current = _localDownloads.value
+        val updated = mutableMapOf<String, LocalDownloadState>()
+        allLocalModelFiles().forEach { file ->
+            val existing = current[file.fileName]
+            updated[file.fileName] = if (existing?.downloading == true) existing
+                else LocalDownloadState(downloaded = LocalAiEngine.isModelDownloaded(file.fileName))
+        }
+        _localDownloads.value = updated
+    }
+
+    fun downloadLocalModel(fileName: String, url: String) {
+        val current = _localDownloads.value[fileName]
+        if (current?.downloading == true) return
+        if (!LocalAiEngine.supported) {
+            _localDownloads.value = _localDownloads.value + (fileName to LocalDownloadState(failed = true))
+            return
+        }
+        viewModelScope.launch {
+            _localDownloads.value = _localDownloads.value + (fileName to LocalDownloadState(downloading = true))
+            val ok = runCatching {
+                LocalAiEngine.downloadModel(url, fileName) { progress ->
+                    val st = _localDownloads.value[fileName] ?: LocalDownloadState(downloading = true)
+                    _localDownloads.value = _localDownloads.value + (fileName to st.copy(progress = progress))
+                }
+            }.getOrDefault(false)
+            _localDownloads.value = _localDownloads.value + (
+                fileName to if (ok) LocalDownloadState(downloaded = true)
+                else LocalDownloadState(failed = true)
+            )
+        }
+    }
+
+    fun deleteLocalModel(fileName: String) {
+        viewModelScope.launch {
+            LocalAiEngine.deleteModel(fileName)
+            refreshLocalModels()
+        }
+    }
+
+    fun saveAiProcessingMode(mode: Int) {
+        LocalAiState.localTextOnly = mode == 1
+        viewModelScope.launch { settingsRepository.saveAiProcessingMode(mode) }
+    }
+
+    fun saveLocalLlmTier(tier: Int) {
+        LocalAiState.llmTier = tier.coerceIn(0, 2)
+        viewModelScope.launch { settingsRepository.saveLocalLlmTier(tier) }
+    }
+
+    fun saveLocalWhisperEnabled(enabled: Boolean) {
+        LocalAiState.whisperLocalEnabled = enabled
+        viewModelScope.launch { settingsRepository.saveLocalWhisperEnabled(enabled) }
+    }
+
+    fun saveLocalWhisperSize(size: Int) {
+        LocalAiState.whisperSize = size.coerceIn(0, 2)
+        viewModelScope.launch { settingsRepository.saveLocalWhisperSize(size) }
+    }
 
     val aiLanguage: StateFlow<String> = settingsRepository.aiLanguageFlow.stateIn(
         scope = viewModelScope,

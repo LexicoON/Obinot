@@ -36,6 +36,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val RECORD_MODE_KEY = intPreferencesKey("record_mode")
         val AI_PROVIDER_KEY = intPreferencesKey("ai_provider")
 
+        // --- IA local (on-device): 0 = API, 1 = modelos locales ---
+        val AI_PROCESSING_MODE_KEY = intPreferencesKey("ai_processing_mode") // 0 API, 1 Local
+        val LOCAL_LLM_TIER_KEY = intPreferencesKey("local_llm_tier") // 0 350M, 1 700M, 2 1.2B
+        val LOCAL_WHISPER_ENABLED_KEY = booleanPreferencesKey("local_whisper_enabled")
+        val LOCAL_WHISPER_SIZE_KEY = intPreferencesKey("local_whisper_size") // 0 tiny, 1 base, 2 small
+
         val AI_LANGUAGE_KEY = stringPreferencesKey("ai_language")
         val AI_TASK_KEY = intPreferencesKey("ai_task")
         val AI_FORMAT_KEY = intPreferencesKey("ai_format")
@@ -76,6 +82,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val MYSPACE_FONT_KEY = intPreferencesKey("myspace_font")
 
         val AI_CHAT_TOOLTIP_SHOWN_KEY = booleanPreferencesKey("ai_chat_tooltip_shown")
+
+        val MYSPACE_INTRO_SEEN_KEY = booleanPreferencesKey("myspace_intro_seen")
 
         val BINOT_TAB_PERMISSION_PROMPTED_KEY = booleanPreferencesKey("binot_tab_permission_prompted")
 
@@ -194,6 +202,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val aiProviderFlow: Flow<Int> = dataStore.data.map {
         when (val p = it[AI_PROVIDER_KEY] ?: 1) { 2, 3 -> 2; else -> p.coerceIn(0, 2) }
     }
+    /** 0 = procesar con API (Gemini/Groq/Dinámico), 1 = procesar local con Liquid AI LFM2. */
+    val aiProcessingModeFlow: Flow<Int> = dataStore.data.map { it[AI_PROCESSING_MODE_KEY]?.coerceIn(0, 1) ?: 0 }
+    val localLlmTierFlow: Flow<Int> = dataStore.data.map { it[LOCAL_LLM_TIER_KEY]?.coerceIn(0, 2) ?: 1 }
+    val localWhisperEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_WHISPER_ENABLED_KEY] ?: false }
+    val localWhisperSizeFlow: Flow<Int> = dataStore.data.map { it[LOCAL_WHISPER_SIZE_KEY]?.coerceIn(0, 2) ?: 1 }
     val backgroundRecordingFlow: Flow<Boolean> = dataStore.data.map { it[BACKGROUND_RECORDING_KEY] ?: false }
     val liveTranscriptFlow: Flow<Boolean> = dataStore.data.map { it[LIVE_TRANSCRIPT_KEY] ?: false }
 
@@ -210,6 +223,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val appLanguageFlow: Flow<String> = dataStore.data.map { it[APP_LANGUAGE_KEY] ?: "device" }
     val autoProcessFlow: Flow<Boolean> = dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
     val noteImagesEnabledFlow: Flow<Boolean> = dataStore.data.map { it[NOTE_IMAGES_ENABLED_KEY] ?: false }
+    val mySpaceIntroSeenFlow: Flow<Boolean> = dataStore.data.map { it[MYSPACE_INTRO_SEEN_KEY] ?: false }
     val readingFontFlow: Flow<Int> = dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
     val mySpaceFontFlow: Flow<Int> = dataStore.data.map { it[MYSPACE_FONT_KEY] ?: 0 }
     val profileAvatarPathFlow: Flow<String?> = dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
@@ -321,6 +335,22 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveAiProvider(provider: Int) {
         dataStore.edit { it[AI_PROVIDER_KEY] = provider.coerceIn(0, 2) }
+    }
+
+    suspend fun saveAiProcessingMode(mode: Int) {
+        dataStore.edit { it[AI_PROCESSING_MODE_KEY] = mode.coerceIn(0, 1) }
+    }
+
+    suspend fun saveLocalLlmTier(tier: Int) {
+        dataStore.edit { it[LOCAL_LLM_TIER_KEY] = tier.coerceIn(0, 2) }
+    }
+
+    suspend fun saveLocalWhisperEnabled(enabled: Boolean) {
+        dataStore.edit { it[LOCAL_WHISPER_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun saveLocalWhisperSize(size: Int) {
+        dataStore.edit { it[LOCAL_WHISPER_SIZE_KEY] = size.coerceIn(0, 2) }
     }
 
     suspend fun saveAiLanguage(language: String) {
@@ -447,6 +477,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveMySpaceFont(index: Int) {
         dataStore.edit { it[MYSPACE_FONT_KEY] = index.coerceIn(0, 6) }
+    }
+
+    suspend fun saveMySpaceIntroSeen(seen: Boolean) {
+        dataStore.edit { it[MYSPACE_INTRO_SEEN_KEY] = seen }
     }
 
     suspend fun saveAiChatTooltipShown(shown: Boolean) {

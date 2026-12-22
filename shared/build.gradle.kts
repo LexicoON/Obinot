@@ -32,6 +32,13 @@ kotlin {
                 minorApiLevel = 1
             }
         }
+        packaging {
+            jniLibs {
+                // llama-android y whisper-android traen ambos libc++_shared.so.
+                pickFirsts += listOf("**/libc++_shared.so")
+            }
+        }
+
         minSdk = 24
 
         // All Android app code, UI and resources live in androidMain of this module.
@@ -137,6 +144,9 @@ kotlin {
             // Pins navigationevent to 1.2.0 (fixes predictive-back crash when a popup closes mid-gesture).
             implementation(libs.androidx.navigationevent)
             implementation(libs.androidx.navigationevent.compose)
+            // IA local: llama.cpp y whisper.cpp precompilados (arm64-v8a, sin NDK).
+            implementation("dev.ffmpegkit-maintained:llama-android:0.1.1")
+            implementation("dev.ffmpegkit-maintained:whisper-android:1.0.0")
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

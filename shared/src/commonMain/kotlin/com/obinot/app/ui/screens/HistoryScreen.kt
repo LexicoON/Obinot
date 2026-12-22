@@ -17,6 +17,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 
 import com.obinot.app.ui.components.FrostedModalBottomSheet
+import com.obinot.app.ui.components.MySpaceChatSheet
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.togetherWith
@@ -34,6 +35,8 @@ import androidx.compose.animation.core.animateDpAsState
 import com.obinot.app.ui.components.spring
 import com.obinot.app.ui.components.tween
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -240,6 +243,9 @@ fun HistoryScreen(
     val moveEvent by viewModel.moveEvent.collectAsState()
     val aiAvailable by viewModel.aiAvailable.collectAsState()
     val mySpaceFont by viewModel.mySpaceFont.collectAsState()
+    val mySpaceChatMessages by viewModel.mySpaceChatMessages.collectAsState()
+    val isMySpaceChatSending by viewModel.isMySpaceChatSending.collectAsState()
+    var showMySpaceChat by remember { mutableStateOf(false) }
     val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
     val reduceMotion = LocalReduceMotion.current
@@ -969,6 +975,10 @@ fun HistoryScreen(
                 val isMySpaceTab = space == NoteEntity.SPACE_MYSPACE && !selectionMode
                 Box(modifier = Modifier.fillMaxSize()) {
                 if (isMySpaceTab) {
+                    val mySpaceIntroSeen by viewModel.mySpaceIntroSeen.collectAsState()
+                    if (!mySpaceIntroSeen) {
+                        MySpaceIntroDialog(onDismiss = { viewModel.dismissMySpaceIntro() })
+                    }
                     MySpaceTabContent(
                         notes = notes,
                         folders = folders,
@@ -983,12 +993,33 @@ fun HistoryScreen(
                         onDuplicateNotes = { ids -> viewModel.duplicateNotes(ids, dupSuffix) },
                         onMoveNotesToFolder = { ids, folderId -> viewModel.moveMySpaceNotesToFolder(ids, folderId) },
                         onMergeNotesAi = { ids -> viewModel.mergeMySpaceNotesWithAi(ids) },
+                        onMergeDone = {
+                            coroutineScope.launch {
+                                val res = snackbarHostState.showSnackbar(
+                                    message = getString(Res.string.myspace_merge_ai_done),
+                                    actionLabel = getString(Res.string.common_undo),
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (res == SnackbarResult.ActionPerformed) viewModel.undoLastMove()
+                            }
+                        },
+                        onOpenChat = { showMySpaceChat = true },
                         onSetCover = { id, json ->
                             notes.firstOrNull { it.id == id }?.let { viewModel.setNoteCover(it, json) }
                         },
                         onShowMessage = { msg -> coroutineScope.launch { snackbarHostState.showSnackbar(msg) } },
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (showMySpaceChat) {
+                        MySpaceChatSheet(
+                            messages = mySpaceChatMessages,
+                            isSending = isMySpaceChatSending,
+                            hasNotes = notes.any { it.folderId == selectedFolderId },
+                            onSend = { text -> viewModel.sendMySpaceChat(text, selectedFolderId) },
+                            onClear = { viewModel.clearMySpaceChat() },
+                            onDismiss = { showMySpaceChat = false }
+                        )
+                    }
                 } else if (notes.isEmpty()) {
                     if (isFiltered) {
                         HistoryEmptyState(
@@ -2229,13 +2260,22 @@ fun NotesTopBar(
             .fillMaxWidth()
             .padding(top = safeTopMargin + 8.dp, bottom = 6.dp)
     ) {
+    AnimatedContent(
+        targetState = isSearchOpen,
+        transitionSpec = {
+            (fadeIn(tween(180)) + slideInHorizontally { it / 5 })
+                .togetherWith(fadeOut(tween(120)) + slideOutHorizontally { -it / 5 })
+        },
+        label = "topbar_search",
+        modifier = Modifier.fillMaxWidth()
+    ) { searchOpenNow ->
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
     ) {
-        if (!isSearchOpen) {
+        if (!searchOpenNow) {
             GlassIconButton(onClick = onMenuClick) {
                 Icon(Icons.Default.Menu, stringResource(Res.string.history_menu_cd), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -2299,8 +2339,13 @@ fun NotesTopBar(
             }
         }
     }
+    }
 
-    if (!isSearchOpen) {
+    AnimatedVisibility(
+        visible = !isSearchOpen,
+        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+        exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+    ) {
         val backdrop = LocalFrostedBackdrop.current
         val shape = RoundedCornerShape(26.dp)
         val containerModifier = if (backdrop != null) {

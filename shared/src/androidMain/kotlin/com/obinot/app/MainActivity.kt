@@ -80,6 +80,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -138,6 +139,41 @@ class MainActivity : AppCompatActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        com.obinot.app.platform.AndroidAppContext.appContext = applicationContext
+
+        // Mantener sincronizado el estado de enrutamiento de IA local
+        // (usa DataStore de forma continua) para que ProviderRouter decida
+        // entre API y modelos locales sin conocer SettingsRepository.
+        lifecycleScope.launch {
+            val settings = (application as BinotApplication).container.settingsRepository
+            launch {
+                settings.aiProcessingModeFlow.collect { mode ->
+                    com.obinot.app.data.local.LocalAiState.localTextOnly = (mode == 1)
+                }
+            }
+            launch {
+                settings.localWhisperEnabledFlow.collect { enabled ->
+                    com.obinot.app.data.local.LocalAiState.whisperLocalEnabled = enabled
+                }
+            }
+            launch {
+                settings.localLlmTierFlow.collect { tier ->
+                    com.obinot.app.data.local.LocalAiState.llmTier = tier
+                }
+            }
+            launch {
+                settings.localWhisperSizeFlow.collect { size ->
+                    com.obinot.app.data.local.LocalAiState.whisperSize = size
+                }
+            }
+            launch {
+                settings.aiLanguageFlow.collect { lang ->
+                    val resolved = com.obinot.app.data.SettingsRepository.resolveAiLanguage(lang)
+                    com.obinot.app.data.local.LocalAiState.whisperLanguage =
+                        com.obinot.app.data.local.LocalAiState.isoFromLanguageName(resolved)
+                }
+            }
+        }
 
         // Aplicar idioma ANTES de setContent. Idempotente con el LaunchedEffect
         // de BinotApp — acá solo cubrimos el arranque limpio.

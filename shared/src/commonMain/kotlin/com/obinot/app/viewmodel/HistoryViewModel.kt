@@ -13,6 +13,8 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.providers.AiPrompts
+import com.obinot.app.data.providers.AiToolResponse
 import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.data.providers.ProviderRouter
 import com.obinot.core.data.TextChunker
@@ -34,6 +36,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.platform.deleteLocalFile
 import com.obinot.app.platform.PlatformContext
@@ -69,8 +73,13 @@ class HistoryViewModel(
     /** True cuando hay al menos una clave de IA configurada. */
     val aiAvailable: StateFlow<Boolean> =
         (settingsRepository?.let { settings ->
-            combine(settings.geminiApiKeysFlow, settings.groqApiKeysFlow) { gemini, groq ->
-                gemini.any { it.isNotBlank() } || groq.any { it.isNotBlank() }
+            combine(
+                settings.geminiApiKeysFlow,
+                settings.groqApiKeysFlow,
+                settings.aiProcessingModeFlow,
+                settings.localWhisperEnabledFlow
+            ) { gemini, groq, mode, whisperLocal ->
+                mode == 1 || whisperLocal || gemini.any { it.isNotBlank() } || groq.any { it.isNotBlank() }
             }
         } ?: flowOf(false))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -541,6 +550,14 @@ class HistoryViewModel(
         (settingsRepository?.noteImagesEnabledFlow ?: flowOf(false))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val mySpaceIntroSeen: StateFlow<Boolean> =
+        (settingsRepository?.mySpaceIntroSeenFlow ?: flowOf(true))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    fun dismissMySpaceIntro() {
+        viewModelScope.launch { settingsRepository?.saveMySpaceIntroSeen(true) }
+    }
+
     val appLanguage: StateFlow<String> =
         (settingsRepository?.appLanguageFlow ?: flowOf("device"))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "device")
@@ -704,15 +721,27 @@ class HistoryViewModel(
                         header + body.take(AI_OUTLINE_EXCERPT_CHARS)
                     }.take(AI_OUTLINE_MAX_CHARS)
                     val outlinePrompt = "Read these personal study notes and identify their main broad topics in $aiLanguage. " +
-                        "Group related subtopics under general subjects. Output AT MOST $MAX_AI_TOPICS topics; " +
+                        "Group related subtopics under general subjects. Use at most $MAX_AI_TOPICS topics; " +
                         "use fewer when the material is about fewer subjects (use 1 if it is all one subject). " +
-                        "Titles: 2-6 words. Output ONLY lines in this exact format, no numbering, no preamble, no closing remarks:\n" +
+                        "Titles: 2-6 words. " +
+                        "If the set_topics tool is available, call it with the topics. Otherwise output ONLY lines in this exact format, " +
+                        "no numbering, no preamble, no closing remarks:\n" +
                         "=== TOPIC: <topic title> ==="
                     val topicRegex = Regex("(?im)^\\s*={2,}\\s*TOPIC:\\s*(.+?)\\s*={2,}\\s*$")
-                    val outlineRaw = generateWithAi(outlinePrompt, excerptInput).getOrNull()
-                    val topics = outlineRaw
-                        ?.let { raw -> topicRegex.findAll(raw).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(MAX_AI_TOPICS).toList() }
-                        .orEmpty()
+                    val outlineTool = generateToolsWithAi(
+                        ProviderCapability.CHAT,
+                        outlinePrompt,
+                        excerptInput,
+                        listOf(AiPrompts.setTopicsTool(MAX_AI_TOPICS))
+                    )
+                    val topics = outlineTool?.toolCalls?.firstOrNull { it.name == "set_topics" }
+                        ?.let { call -> AiPrompts.parseTopicsArgs(call.arguments) }
+                        ?.map { it.trim() }?.filter { it.isNotBlank() }
+                        ?.distinctBy { it.lowercase() }?.take(MAX_AI_TOPICS)
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: generateWithAi(outlinePrompt, excerptInput).getOrNull()
+                            ?.let { raw -> topicRegex.findAll(raw).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(MAX_AI_TOPICS).toList() }
+                            .orEmpty()
 
                     val chunks = chunkNotesForAi(notes)
                     val sections = mutableListOf<Pair<String, String>>()
@@ -726,7 +755,8 @@ class HistoryViewModel(
                             "Rewrite the user's content as Markdown section(s) under the SAME topic titles (copy each title EXACTLY as listed). " +
                             "Merge all subtopics, definitions, examples and details into the corresponding broad topic; keep every fact and write clean Markdown with short headings and lists. " +
                             "If the content covers several topics, split it accordingly. Do not invent new topic titles and do not omit content. " +
-                            "Output ONLY sections in this exact format, no preamble, no closing remarks:\n" +
+                            "If the save_notes tool is available, call it once with one entry per topic (title + Markdown content). " +
+                            "Otherwise output ONLY sections in this exact format, no preamble, no closing remarks:\n" +
                             "=== NOTE: <exact topic title> ===\n<Markdown body>"
                         val bodiesByTopic = LinkedHashMap<String, MutableList<String>>()
                         var totalSections = 0
@@ -734,6 +764,26 @@ class HistoryViewModel(
                             val chunkText = chunk.joinToString("\n\n---\n\n") { (t, body) ->
                                 (t.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: "") + cleanNoteText(body)
                             }
+                            val toolSections = if (index < MAX_AI_CHUNKS) {
+                                generateToolsWithAi(
+                                    ProviderCapability.CHAT,
+                                    assignPrompt,
+                                    chunkText,
+                                    listOf(AiPrompts.saveNotesTool(MAX_AI_TOPICS))
+                                )?.toolCalls?.filter { it.name == "save_notes" }
+                                    ?.flatMap { AiPrompts.parseNotesArgs(it.arguments) }
+                                    .orEmpty()
+                            } else emptyList()
+                            if (toolSections.isNotEmpty()) {
+                                toolSections.forEach { section ->
+                                    val canonical = topics.firstOrNull { it.equals(section.first.trim(), ignoreCase = true) }
+                                        ?: closestTopic(topics, section.first)
+                                        ?: topics.first()
+                                    bodiesByTopic.getOrPut(canonical) { mutableListOf() }.add(section.second.trim())
+                                    totalSections++
+                                }
+                                succeededChunks++
+                            } else {
                             val ai = if (index < MAX_AI_CHUNKS) generateWithAi(assignPrompt, chunkText)
                                      else Result.failure(IllegalStateException("chunk limit"))
                             if (ai.isSuccess) {
@@ -768,6 +818,7 @@ class HistoryViewModel(
                                     }
                                 }
                             }
+                            }
                             if (index + 1 < chunks.size && index + 1 < MAX_AI_CHUNKS) delay(350)
                         }
                         if (totalSections > 0) {
@@ -786,12 +837,27 @@ class HistoryViewModel(
                             "Group by GENERAL SUBJECT, merging subtopics, definitions, examples and consecutive explanations of the same subject into one note. " +
                             "Prefer FEWER, more complete notes: usually 1 to $MAX_AI_TOPICS notes for the whole material; never create a separate note for each definition, list, formula or subtopic. " +
                             "Additionally ALWAYS merge the content into the fewest general topics possible (e.g. 10 biology notes about plants, fungi, cells become 1 to $MAX_AI_TOPICS notes). " +
-                            "Output ONLY notes in this exact format, no preamble, no closing remarks:\n" +
+                            "If the save_notes tool is available, call it once with the resulting notes (title + Markdown content). " +
+                            "Otherwise output ONLY notes in this exact format, no preamble, no closing remarks:\n" +
                             "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
                         chunks.forEachIndexed { index, chunk ->
                             val chunkText = chunk.joinToString("\n\n---\n\n") { (t, body) ->
                                 (t.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: "") + cleanNoteText(body)
                             }
+                            val toolSections = if (index < MAX_AI_CHUNKS) {
+                                generateToolsWithAi(
+                                    ProviderCapability.CHAT,
+                                    splitPrompt,
+                                    chunkText,
+                                    listOf(AiPrompts.saveNotesTool(MAX_AI_TOPICS))
+                                )?.toolCalls?.filter { it.name == "save_notes" }
+                                    ?.flatMap { AiPrompts.parseNotesArgs(it.arguments) }
+                                    .orEmpty()
+                            } else emptyList()
+                            if (toolSections.isNotEmpty()) {
+                                sections += toolSections
+                                succeededChunks++
+                            } else {
                             val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText)
                                      else Result.failure(IllegalStateException("chunk limit"))
                             if (ai.isSuccess) {
@@ -806,6 +872,7 @@ class HistoryViewModel(
                                 succeededChunks++
                             } else {
                                 chunk.forEach { (t, body) -> sections += t.ifBlank { "MySpace" } to cleanNoteText(body) }
+                            }
                             }
                             if (index + 1 < chunks.size && index + 1 < MAX_AI_CHUNKS) delay(350)
                         }
@@ -823,12 +890,26 @@ class HistoryViewModel(
                         if (joined.length <= AI_CONSOLIDATE_MAX_CHARS) {
                             val mergePrompt = "You merge these personal study notes into at most $MAX_AI_TOPICS BROAD topic notes in $aiLanguage. " +
                                 "Combine related subtopics into one note per general subject; keep all the information, just reorganize and merge. " +
-                                "Output ONLY the resulting notes in this exact format, no preamble, no closing remarks:\n" +
+                                "If the save_notes tool is available, call it once with the resulting notes. " +
+                                "Otherwise output ONLY the resulting notes in this exact format, no preamble, no closing remarks:\n" +
                                 "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
+                            val mergedTool = generateToolsWithAi(
+                                ProviderCapability.CHAT,
+                                mergePrompt,
+                                joined,
+                                listOf(AiPrompts.saveNotesTool(MAX_AI_TOPICS))
+                            )?.toolCalls?.filter { it.name == "save_notes" }
+                                ?.flatMap { AiPrompts.parseNotesArgs(it.arguments) }
+                                .orEmpty()
+                            if (mergedTool.isNotEmpty()) {
+                                val parsed = mergedTool.map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
+                                if (parsed.isNotEmpty()) cleaned = parsed.take(MAX_AI_TOPICS)
+                            } else {
                             val merged = generateWithAi(mergePrompt, joined)
                             if (merged.isSuccess) {
                                 val parsed = parseAiSections(cleanNoteText(merged.getOrThrow())).map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
                                 if (parsed.isNotEmpty()) cleaned = parsed.take(MAX_AI_TOPICS)
+                            }
                             }
                         }
                     }
@@ -907,35 +988,158 @@ class HistoryViewModel(
         }
     }
 
+    private suspend fun apiKeysFor(provider: Int): Map<String, List<String>> {
+        val settings = settingsRepository ?: error("no settings")
+        val geminiKeys = settings.geminiApiKeysFlow.first().filter { it.isNotBlank() }
+        val groqKeys = settings.groqApiKeysFlow.first().filter { it.isNotBlank() }
+        val map = mutableMapOf<String, List<String>>()
+        when (provider) {
+            0 -> if (geminiKeys.isNotEmpty()) map["gemini"] = geminiKeys
+            1 -> if (groqKeys.isNotEmpty()) map["groq"] = groqKeys
+            else -> {
+                if (geminiKeys.isNotEmpty()) map["gemini"] = geminiKeys
+                if (groqKeys.isNotEmpty()) map["groq"] = groqKeys
+            }
+        }
+        return map
+    }
+
+    private fun preferredFor(provider: Int): String? = when (provider) {
+        0 -> "gemini"
+        1 -> "groq"
+        else -> null
+    }
+
     /** Llama al proveedor de IA configurado con el prompt dado. */
     private suspend fun generateWithAi(systemPrompt: String, userPrompt: String): Result<String> {
         return runCatching {
-            val settings = settingsRepository ?: error("no settings")
-            val provider = settings.aiProviderFlow.first()
-            val map = mutableMapOf<String, List<String>>()
-            val geminiKeys = settings.geminiApiKeysFlow.first().filter { it.isNotBlank() }
-            val groqKeys = settings.groqApiKeysFlow.first().filter { it.isNotBlank() }
-            when (provider) {
-                0 -> if (geminiKeys.isNotEmpty()) map["gemini"] = geminiKeys
-                1 -> if (groqKeys.isNotEmpty()) map["groq"] = groqKeys
-                else -> {
-                    if (geminiKeys.isNotEmpty()) map["gemini"] = geminiKeys
-                    if (groqKeys.isNotEmpty()) map["groq"] = groqKeys
-                }
-            }
-            if (map.isEmpty()) error("no api key")
+            val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
+            val map = apiKeysFor(provider)
+            if (map.isEmpty() && !com.obinot.app.data.local.LocalAiState.localTextOnly) error("no api key")
             val out = ProviderRouter.default().generateTextWithFallback(
                 capability = ProviderCapability.CHAT,
                 apiKeys = map,
                 systemPrompt = systemPrompt,
                 userPrompt = userPrompt,
-                preferredProviderId = when (provider) {
-                    0 -> "gemini"
-                    1 -> "groq"
-                    else -> null
-                }
+                preferredProviderId = preferredFor(provider)
             )
             out?.trim()?.takeIf { it.isNotBlank() } ?: error("empty response")
+        }
+    }
+
+    /** Llamada con tools (function calling / estilo MCP). null si el modelo no soporta tools. */
+    private suspend fun generateToolsWithAi(
+        capability: ProviderCapability,
+        systemPrompt: String,
+        userPrompt: String,
+        tools: List<com.obinot.app.data.providers.AiToolSpec>
+    ): AiToolResponse? = runCatching {
+        val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
+        val map = apiKeysFor(provider)
+        if (map.isEmpty() && !com.obinot.app.data.local.LocalAiState.localTextOnly) return@runCatching null
+        ProviderRouter.default().generateWithToolsWithFallback(
+            capability = capability,
+            apiKeys = map,
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            tools = tools,
+            preferredProviderId = preferredFor(provider)
+        )
+    }.getOrNull()
+
+    // ============================================================
+    // CHAT DE MYSPACE (todas las notas de la carpeta actual)
+    // ============================================================
+
+    private val _mySpaceChatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val mySpaceChatMessages: StateFlow<List<ChatMessage>> = _mySpaceChatMessages.asStateFlow()
+
+    private val _mySpaceChatSending = MutableStateFlow(false)
+    val isMySpaceChatSending: StateFlow<Boolean> = _mySpaceChatSending.asStateFlow()
+
+    fun clearMySpaceChat() {
+        _mySpaceChatMessages.value = emptyList()
+    }
+
+    fun sendMySpaceChat(question: String, folderId: Long?) {
+        val trimmed = question.trim()
+        if (trimmed.isEmpty() || _mySpaceChatSending.value) return
+        _mySpaceChatMessages.value = _mySpaceChatMessages.value + ChatMessage("user", trimmed)
+        _mySpaceChatSending.value = true
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val notes = repository.getAllNotesSync()
+                    .filter { !it.isTrashed && it.space == NoteEntity.SPACE_MYSPACE && it.folderId == folderId }
+                val aiLanguage = settingsRepository?.let {
+                    SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
+                } ?: "English"
+                val contextText = buildString {
+                    if (notes.isEmpty()) {
+                        appendLine("(This folder has no notes yet.)")
+                    } else {
+                        notes.take(40).forEach { n ->
+                            appendLine("## ${n.title.ifBlank { "Untitled" }}")
+                            appendLine(cleanNoteText(n.rawText).take(2600))
+                            appendLine()
+                        }
+                    }
+                }.take(18000)
+                val history = _mySpaceChatMessages.value.dropLast(1).takeLast(8)
+                    .joinToString("\n") { m -> (if (m.role == "user") "User: " else "Assistant: ") + m.content.take(1200) }
+                    .take(6000)
+                val systemPrompt = """
+                    You are the AI assistant inside a folder of personal notes in Obinot.
+                    Answer in $aiLanguage. Base your answers ONLY on the notes below; if something is not there, say so.
+                    If the user explicitly asks you to create/save/write a note, call the create_note tool with a short title and the full Markdown content.
+                    Be concise: short paragraphs or bullet lists. Use Markdown. Do not add a preamble.
+                    You cannot delete, move or edit existing notes; if asked, explain that only creating notes is available.
+
+                    --- NOTES IN THIS FOLDER ---
+                    $contextText
+                    --- END OF NOTES ---
+                """.trimIndent()
+                val userPrompt = if (history.isNotBlank()) "Conversation so far:\n$history\n\nUser: $trimmed" else trimmed
+                val toolResponse = generateToolsWithAi(
+                    capability = ProviderCapability.CHAT,
+                    systemPrompt = systemPrompt,
+                    userPrompt = userPrompt,
+                    tools = listOf(AiPrompts.createNoteTool())
+                )
+                val createdTitles = mutableListOf<String>()
+                toolResponse?.toolCalls?.forEach { call ->
+                    if (call.name == "create_note") {
+                        val title = (call.arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        val content = (call.arguments["content"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        if (content.isNotBlank()) {
+                            repository.insert(
+                                NoteEntity(
+                                    title = title.ifBlank { "Nota IA" }.take(120),
+                                    rawText = content,
+                                    summary = null,
+                                    label = null,
+                                    space = NoteEntity.SPACE_MYSPACE,
+                                    folderId = folderId
+                                )
+                            )
+                            createdTitles += title.ifBlank { "Nota IA" }
+                        }
+                    }
+                }
+                var reply = toolResponse?.text?.trim()?.takeIf { it.isNotBlank() }
+                if (createdTitles.isNotEmpty()) {
+                    val createdLine = "✅ " + createdTitles.joinToString(", ")
+                    reply = if (reply != null) "$reply\n\n$createdLine" else createdLine
+                }
+                if (reply == null) {
+                    reply = generateWithAi(systemPrompt, userPrompt).getOrThrow().trim()
+                }
+                _mySpaceChatMessages.value = _mySpaceChatMessages.value + ChatMessage("assistant", reply)
+            } catch (e: Exception) {
+                _mySpaceChatMessages.value = _mySpaceChatMessages.value +
+                    ChatMessage("assistant", "⚠️ " + (e.message ?: "Error"))
+            } finally {
+                _mySpaceChatSending.value = false
+            }
         }
     }
 
@@ -1053,6 +1257,9 @@ class HistoryViewModel(
                 )
             ).toInt()
             notes.forEach { repository.update(it.copy(isTrashed = true)) }
+            // Mezclar es destructivo (las originales van a la papelera): se
+            // deja un punto de deshacer para el aviso con "Deshacer".
+            pendingUndo = MoveUndo(originals = notes, createdIds = listOf(newId), audioPaths = emptyList())
             newId
         }
     }
