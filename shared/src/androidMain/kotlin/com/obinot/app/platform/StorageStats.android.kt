@@ -27,6 +27,7 @@ actual suspend fun platformStorageStats(context: PlatformContext): StorageStats 
         )
     }
 
-actual suspend fun platformClearCache(context: PlatformContext) = withContext(Dispatchers.IO) {
+actual suspend fun platformClearCache(context: PlatformContext): Unit = withContext(Dispatchers.IO) {
     context.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+    Unit
 }

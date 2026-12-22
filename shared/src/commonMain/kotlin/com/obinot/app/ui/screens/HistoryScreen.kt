@@ -1,11 +1,11 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.SnackbarDuration
-import com.obinot.app.ui.components.frostedSurface
-import com.obinot.app.ui.components.LocalFrostedBackdrop
-import androidx.compose.material.icons.filled.Folder
 package com.obinot.app.ui.screens
+import androidx.compose.material.icons.filled.Folder
+import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.frostedSurface
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import androidx.compose.animation.AnimatedContent
