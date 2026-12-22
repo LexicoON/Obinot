@@ -255,6 +255,17 @@ class SettingsViewModel(
                 com.obinot.app.data.local.LocalLlmTier.entries
                     .firstOrNull { it.fileName == fileName }
                     ?.let { saveLocalLlmTier(it.index) }
+                // Los modelos Whisper de la versión anterior ya no se usan:
+                // se liberan al descargar el nuevo nivel cuantizado.
+                listOf(
+                    "ggml-whisper-tiny.bin",
+                    "ggml-whisper-base.bin",
+                    "ggml-whisper-small.bin"
+                ).forEach { legacy ->
+                    if (com.obinot.app.data.local.LocalAiEngine.isModelDownloaded(legacy)) {
+                        com.obinot.app.data.local.LocalAiEngine.deleteModel(legacy)
+                    }
+                }
             }
         }
     }
