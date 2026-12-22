@@ -13,8 +13,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -363,7 +364,12 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
     val tabFadeSpec = spring<Float>(dampingRatio = 1.0f, stiffness = 1600f)
 
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
-    val reduceMotion by settingsViewModel.reduceMotion.collectAsState()
+    val reduceMotionSetting by settingsViewModel.reduceMotion.collectAsState()
+    val systemReduceMotion = com.obinot.app.platform.rememberSystemReduceMotion()
+    val reduceMotion = reduceMotionSetting || systemReduceMotion
+    SideEffect {
+        com.obinot.app.ui.components.ReduceMotionOverride.enabled = reduceMotion
+    }
     val useFrostedBar = blurEnabled && isLiveBlurSupported
     val frostedBackdrop = rememberFrostedBackdrop()
 

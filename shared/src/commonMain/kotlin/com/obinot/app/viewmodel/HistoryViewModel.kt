@@ -537,6 +537,14 @@ class HistoryViewModel(
         _moveFailed.value = false
     }
 
+    val noteImagesEnabled: StateFlow<Boolean> =
+        (settingsRepository?.noteImagesEnabledFlow ?: flowOf(false))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val appLanguage: StateFlow<String> =
+        (settingsRepository?.appLanguageFlow ?: flowOf("device"))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "device")
+
     /** Fuente elegida para leer y editar notas de MySpace (índice de MYSPACE_READING_FONT_NAMES). */
     val mySpaceFont: StateFlow<Int> =
         (settingsRepository?.mySpaceFontFlow ?: flowOf(0))
@@ -631,6 +639,36 @@ class HistoryViewModel(
         count
     }
 
+    // Limpieza de artefactos que a veces devuelve la IA o que vienen del
+    // resumen de audio (p. ej. "<!--BINOT_META:...-->" o "<binot ...>").
+    private val AI_META_COMMENT_REGEX = Regex("(?is)<!--.*?-->")
+    private val AI_BINOT_TAG_REGEX = Regex("(?i)<\\s*/?\\s*binot[^>]*>")
+    private val AI_TOPIC_MARKER_REGEX = Regex("(?i)\\s*={2,}\\s*NOTE:\\s*.+?\\s*={2,}\\s*$")
+
+    internal fun cleanNoteText(raw: String): String = raw
+        .replace(AI_META_COMMENT_REGEX, " ")
+        .replace(AI_BINOT_TAG_REGEX, " ")
+        .replace("[[BINOT_SYSTEM_LABELS]]", " ")
+        .lines()
+        .joinToString("\n") { it.trimEnd() }
+        .trim()
+        .trim('-')
+        .trim()
+
+    private fun cleanAiSection(section: Pair<String, String>): Pair<String, String> =
+        cleanNoteText(section.first).takeIf { it.isNotBlank() }?.let { title ->
+            cleanNoteText(section.second).takeIf { it.isNotBlank() }?.let { body -> title to body }
+        } ?: ("" to "")
+
+    private fun closestTopic(topics: List<String>, candidate: String): String? {
+        val words = candidate.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 4 }.toSet()
+        if (words.isEmpty()) return topics.firstOrNull()
+        return topics.maxByOrNull { topic ->
+            val topicWords = topic.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotBlank() }
+            topicWords.count { it in words || words.any { w -> w.startsWith(it.take(4)) && it.length >= 4 } }
+        }
+    }
+
     /**
      * Mueve notas de Audio a MySpace según [mode]:
      *  - KEEP: cada nota pasa sin cambios.
@@ -647,7 +685,7 @@ class HistoryViewModel(
 
             fun buildSourceText(): String = notes.joinToString("\n\n---\n\n") { n ->
                 val header = n.title.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: ""
-                header + (n.summary?.takeIf { it.isNotBlank() } ?: n.rawText)
+                header + cleanNoteText(n.summary?.takeIf { it.isNotBlank() } ?: n.rawText)
             }
 
             when {
@@ -655,57 +693,142 @@ class HistoryViewModel(
                     val aiLanguage = settingsRepository?.let {
                         SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
                     } ?: "English"
-                    val splitPrompt = "You organize personal study notes into a few BROAD topic notes in $aiLanguage. " +
-                        "Group by GENERAL SUBJECT, merging subtopics, definitions, examples and consecutive explanations of the same subject into one note. " +
-                        "Prefer FEWER, more complete notes: usually 1 to 4 notes for the whole material; never create a separate note for each definition, list, formula or subtopic. " +
-                        "Only create an additional note when the general subject clearly changes (e.g. a different unit or a different class topic). " +
-                        "Format EXACTLY like this for every note, with no text before the first marker and no closing remarks:\n" +
-                        "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
-                    // Se procesa por bloques pequeños para no exceder los límites por
-                    // minuto de los proveedores gratuitos cuando hay muchas notas.
+
+                    // Stage 1: un esquema corto con los temas generales (máx. 4)
+                    // leyendo solo el título + un extracto de cada nota. Así la
+                    // IA decide los temas principales ANTES de reescribir y no
+                    // se fragmenta en 20-30 notas por subtemas.
+                    val excerptInput = notes.joinToString("\n\n---\n\n") { n ->
+                        val header = n.title.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: ""
+                        val body = cleanNoteText(n.summary?.takeIf { it.isNotBlank() } ?: n.rawText)
+                        header + body.take(AI_OUTLINE_EXCERPT_CHARS)
+                    }.take(AI_OUTLINE_MAX_CHARS)
+                    val outlinePrompt = "Read these personal study notes and identify their main broad topics in $aiLanguage. " +
+                        "Group related subtopics under general subjects. Output AT MOST $MAX_AI_TOPICS topics; " +
+                        "use fewer when the material is about fewer subjects (use 1 if it is all one subject). " +
+                        "Titles: 2-6 words. Output ONLY lines in this exact format, no numbering, no preamble, no closing remarks:\n" +
+                        "=== TOPIC: <topic title> ==="
+                    val topicRegex = Regex("(?im)^\\s*={2,}\\s*TOPIC:\\s*(.+?)\\s*={2,}\\s*$")
+                    val outlineRaw = generateWithAi(outlinePrompt, excerptInput).getOrNull()
+                    val topics = outlineRaw
+                        ?.let { raw -> topicRegex.findAll(raw).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(MAX_AI_TOPICS).toList() }
+                        .orEmpty()
+
                     val chunks = chunkNotesForAi(notes)
                     val sections = mutableListOf<Pair<String, String>>()
                     var succeededChunks = 0
-                    chunks.forEachIndexed { index, chunk ->
-                        val chunkText = chunk.joinToString("\n\n---\n\n") { (t, body) ->
-                            (t.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: "") + body
-                        }
-                        val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText)
-                                 else Result.failure(IllegalStateException("chunk limit"))
-                        if (ai.isSuccess) {
-                            val raw = ai.getOrThrow()
-                            val parsed = parseAiSections(raw)
-                            if (parsed.isNotEmpty()) {
-                                sections += parsed
-                            } else {
-                                val firstTitle = chunk.firstOrNull()?.first?.takeIf { it.isNotBlank() } ?: "MySpace"
-                                sections += firstTitle to raw.trim()
+
+                    if (topics.isNotEmpty()) {
+                        // Stage 2: cada bloque se reescribe como secciones con los
+                        // títulos EXACTOS del esquema; luego se concatenan por tema.
+                        val topicList = topics.mapIndexed { i, t -> "${i + 1}. $t" }.joinToString("\n")
+                        val assignPrompt = "You organize personal study notes into these fixed broad topics in $aiLanguage:\n$topicList\n\n" +
+                            "Rewrite the user's content as Markdown section(s) under the SAME topic titles (copy each title EXACTLY as listed). " +
+                            "Merge all subtopics, definitions, examples and details into the corresponding broad topic; keep every fact and write clean Markdown with short headings and lists. " +
+                            "If the content covers several topics, split it accordingly. Do not invent new topic titles and do not omit content. " +
+                            "Output ONLY sections in this exact format, no preamble, no closing remarks:\n" +
+                            "=== NOTE: <exact topic title> ===\n<Markdown body>"
+                        val bodiesByTopic = LinkedHashMap<String, MutableList<String>>()
+                        var totalSections = 0
+                        chunks.forEachIndexed { index, chunk ->
+                            val chunkText = chunk.joinToString("\n\n---\n\n") { (t, body) ->
+                                (t.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: "") + cleanNoteText(body)
                             }
-                            succeededChunks++
-                        } else {
-                            // Bloque no analizable (límite/cuota): se conserva tal cual.
-                            chunk.forEach { (t, body) -> sections += t.ifBlank { "MySpace" } to body }
+                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(assignPrompt, chunkText)
+                                     else Result.failure(IllegalStateException("chunk limit"))
+                            if (ai.isSuccess) {
+                                val parsed = parseAiSections(cleanNoteText(ai.getOrThrow()))
+                                if (parsed.isNotEmpty()) {
+                                    parsed.forEach { section ->
+                                        val canonical = topics.firstOrNull { it.equals(section.first.trim(), ignoreCase = true) }
+                                            ?: closestTopic(topics, section.first)
+                                            ?: topics.first()
+                                        bodiesByTopic.getOrPut(canonical) { mutableListOf() }.add(section.second.trim())
+                                        totalSections++
+                                    }
+                                    succeededChunks++
+                                } else {
+                                    val body = cleanNoteText(ai.getOrThrow())
+                                    if (body.isNotBlank()) {
+                                        val target = closestTopic(topics, chunk.firstOrNull()?.first.orEmpty()) ?: topics.first()
+                                        bodiesByTopic.getOrPut(target) { mutableListOf() }.add(body)
+                                        totalSections++
+                                        succeededChunks++
+                                    }
+                                }
+                            } else {
+                                // Bloque que falló (cuota/límite): se conserva su texto
+                                // asignándolo al tema más cercano por título/contenido.
+                                chunk.forEach { (t, body) ->
+                                    val target = closestTopic(topics, t) ?: topics.first()
+                                    val piece = cleanNoteText(body)
+                                    if (piece.isNotBlank()) {
+                                        bodiesByTopic.getOrPut(target) { mutableListOf() }.add("# ${t.ifBlank { target }}\n\n$piece")
+                                        totalSections++
+                                    }
+                                }
+                            }
+                            if (index + 1 < chunks.size && index + 1 < MAX_AI_CHUNKS) delay(350)
                         }
-                        if (index + 1 < chunks.size && index + 1 < MAX_AI_CHUNKS) delay(350)
+                        if (totalSections > 0) {
+                            topics.forEach { topic ->
+                                bodiesByTopic[topic]?.takeIf { it.isNotEmpty() }?.let { bodies ->
+                                    sections += topic to bodies.joinToString("\n\n").trim()
+                                }
+                            }
+                        }
                     }
-                    if (succeededChunks == 0) {
+
+                    // Fallback: si el esquema falló o ningún bloque produjo nada,
+                    // se usa el prompt clásico por bloques.
+                    if (sections.isEmpty()) {
+                        val splitPrompt = "You organize personal study notes into a few BROAD topic notes in $aiLanguage. " +
+                            "Group by GENERAL SUBJECT, merging subtopics, definitions, examples and consecutive explanations of the same subject into one note. " +
+                            "Prefer FEWER, more complete notes: usually 1 to $MAX_AI_TOPICS notes for the whole material; never create a separate note for each definition, list, formula or subtopic. " +
+                            "Additionally ALWAYS merge the content into the fewest general topics possible (e.g. 10 biology notes about plants, fungi, cells become 1 to $MAX_AI_TOPICS notes). " +
+                            "Output ONLY notes in this exact format, no preamble, no closing remarks:\n" +
+                            "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
+                        chunks.forEachIndexed { index, chunk ->
+                            val chunkText = chunk.joinToString("\n\n---\n\n") { (t, body) ->
+                                (t.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: "") + cleanNoteText(body)
+                            }
+                            val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText)
+                                     else Result.failure(IllegalStateException("chunk limit"))
+                            if (ai.isSuccess) {
+                                val raw = cleanNoteText(ai.getOrThrow())
+                                val parsed = parseAiSections(raw)
+                                if (parsed.isNotEmpty()) {
+                                    sections += parsed
+                                } else {
+                                    val firstTitle = chunk.firstOrNull()?.first?.takeIf { it.isNotBlank() } ?: "MySpace"
+                                    sections += firstTitle to raw
+                                }
+                                succeededChunks++
+                            } else {
+                                chunk.forEach { (t, body) -> sections += t.ifBlank { "MySpace" } to cleanNoteText(body) }
+                            }
+                            if (index + 1 < chunks.size && index + 1 < MAX_AI_CHUNKS) delay(350)
+                        }
+                    }
+
+                    if (succeededChunks == 0 && sections.isEmpty()) {
                         _moveFailed.value = true
                         return@withContext false
                     }
-                    var cleaned = sections.filter { it.second.isNotBlank() }
-                    // Si los bloques generaron demasiadas notas, una pasada final
-                    // las agrupa por tema general (evita 20-30 notas por subtemas).
-                    if (cleaned.size > 4) {
+                    var cleaned = sections.map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
+                    // Última red de seguridad: si siguen saliendo más de 4 notas
+                    // y el texto cabe en una llamada, se consolidan por tema general.
+                    if (cleaned.size > MAX_AI_TOPICS) {
                         val joined = cleaned.joinToString("\n\n") { (t, b) -> "=== NOTE: $t ===\n$b" }
                         if (joined.length <= AI_CONSOLIDATE_MAX_CHARS) {
-                            val mergePrompt = "You merge these personal study notes into at most 4 BROAD topic notes in $aiLanguage. " +
+                            val mergePrompt = "You merge these personal study notes into at most $MAX_AI_TOPICS BROAD topic notes in $aiLanguage. " +
                                 "Combine related subtopics into one note per general subject; keep all the information, just reorganize and merge. " +
                                 "Output ONLY the resulting notes in this exact format, no preamble, no closing remarks:\n" +
                                 "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
                             val merged = generateWithAi(mergePrompt, joined)
                             if (merged.isSuccess) {
-                                val parsed = parseAiSections(merged.getOrThrow()).filter { it.second.isNotBlank() }
-                                if (parsed.isNotEmpty()) cleaned = parsed
+                                val parsed = parseAiSections(cleanNoteText(merged.getOrThrow())).map { cleanAiSection(it) }.filter { it.second.isNotBlank() }
+                                if (parsed.isNotEmpty()) cleaned = parsed.take(MAX_AI_TOPICS)
                             }
                         }
                     }
@@ -729,7 +852,7 @@ class HistoryViewModel(
                     val newId = repository.insert(
                         NoteEntity(
                             title = first.title,
-                            rawText = buildSourceText(),
+                            rawText = cleanNoteText(buildSourceText()),
                             summary = null,
                             label = first.label,
                             space = NoteEntity.SPACE_MYSPACE,
@@ -742,13 +865,22 @@ class HistoryViewModel(
                 }
                 else -> {
                     notes.forEach { n ->
+                        // La nota de MySpace recibe el ANÁLISIS (summary) si existe;
+                        // si no, la transcripción. Antes solo pasaba rawText y el
+                        // análisis se perdía.
+                        val analysis = n.summary?.takeIf { it.isNotBlank() }
+                        val body = cleanNoteText(analysis ?: n.rawText)
                         repository.update(
                             n.copy(
+                                rawText = body,
+                                summary = null,
+                                originalRawText = if (analysis != null) n.rawText else n.originalRawText,
                                 space = NoteEntity.SPACE_MYSPACE,
                                 folderId = folderId,
                                 coverJson = n.coverJson,
                                 audioPath = null,
-                                emoji = null
+                                emoji = null,
+                                highlightsInfo = null
                             )
                         )
                     }
@@ -816,7 +948,7 @@ class HistoryViewModel(
         val items = mutableListOf<Pair<String, String>>()
         notes.forEach { n ->
             val title = n.title
-            val body = (n.summary?.takeIf { it.isNotBlank() } ?: n.rawText).trim()
+            val body = cleanNoteText(n.summary?.takeIf { it.isNotBlank() } ?: n.rawText)
             if (body.length <= maxChars) {
                 items += title to body
             } else {
@@ -941,7 +1073,10 @@ class HistoryViewModel(
     companion object {
         /** Tamaño máx. de cada bloque enviado a la IA al separar por temas. */
         private const val AI_CHUNK_CHARS = 9000
-        private const val AI_CONSOLIDATE_MAX_CHARS = 16000
+        private const val AI_CONSOLIDATE_MAX_CHARS = 18000
+        private const val MAX_AI_TOPICS = 4
+        private const val AI_OUTLINE_EXCERPT_CHARS = 700
+        private const val AI_OUTLINE_MAX_CHARS = 9000
         /** Máx. de peticiones a la IA por operación (el resto se conserva sin cambios). */
         private const val MAX_AI_CHUNKS = 10
         fun provideFactory(

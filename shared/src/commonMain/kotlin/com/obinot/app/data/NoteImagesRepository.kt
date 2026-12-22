@@ -240,6 +240,7 @@ object NoteImagesRepository {
         for (lang in candidateLanguages(language)) {
             cacheGet(noteKey(lang, plan))?.let { return it }
         }
+        cacheGet(noteKey("openverse", plan))?.let { return it }
         return null
     }
 
@@ -290,7 +291,89 @@ object NoteImagesRepository {
                 return images
             }
         }
-        return emptyList()
+        // Proveedor extra: Openverse (imágenes CC de múltiples fuentes) cuando
+        // Wikipedia/Wikimedia no tienen nada relevante.
+        val openverseKey = noteKey("openverse", plan)
+        cacheGet(openverseKey)?.let { return it }
+        val extra = searchOpenverse(plan)
+        if (extra.isNotEmpty()) cachePut(openverseKey, extra)
+        return extra
+    }
+
+    /**
+     * Búsqueda en la API pública de Openverse (WordPress) como fuente extra de
+     * imágenes con licencia CC. Se filtra por términos de la nota para evitar
+     * resultados sin relación.
+     */
+    private suspend fun searchOpenverse(plan: SearchPlan): List<NoteImage> {
+        val query = plan.keywords.take(3).joinToString(" ").takeIf { it.isNotBlank() }
+            ?: plan.keywordQuery ?: plan.exactTitle ?: return emptyList()
+        val terms = planTerms(plan)
+        val body = try {
+            val response = client.get("https://api.openverse.org/v1/images/") {
+                header("User-Agent", USER_AGENT)
+                header("Accept", "application/json")
+                parameter("q", query)
+                parameter("page_size", "12")
+                parameter("license_type", "all-cc")
+                parameter("mature", "false")
+            }
+            if (!response.status.isSuccess()) {
+                providerLogWarn(TAG, "Openverse HTTP ${response.status.value} q=\"$query\"")
+                return emptyList()
+            }
+            response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            providerLogWarn(TAG, "Openverse failed q=\"$query\": ${e.message}")
+            return emptyList()
+        }
+        val parsed = parseOpenverseResponse(body, terms).take(MAX_RESULTS)
+        providerLogDebug(TAG, "Openverse q=\"$query\" -> ${parsed.size}")
+        return parsed
+    }
+
+    internal fun parseOpenverseResponse(rawJson: String, terms: List<String> = emptyList()): List<NoteImage> {
+        val root = parseJsonObjectOrNull(rawJson) ?: return emptyList()
+        val results = root["results"] as? JsonArray ?: return emptyList()
+        val out = mutableListOf<NoteImage>()
+        for (element in results) {
+            val item = element as? JsonObject ?: continue
+            val title = item["title"].asString()
+            val thumb = item["thumbnail"].asString().ifBlank { item["url"].asString() }
+            val full = item["url"].asString().ifBlank { thumb }
+            val pageUrl = item["foreign_landing_url"].asString().ifBlank { full }
+            if (thumb.isBlank() || pageUrl.isBlank()) continue
+            val width = item["width"].asIntOrNull() ?: 0
+            val height = item["height"].asIntOrNull() ?: 0
+            if (width > 0 && width < MIN_WIDTH) continue
+            if (height > 0 && height < MIN_HEIGHT) continue
+            val titleLower = title.lowercase()
+            if (UNWANTED_TITLE_KEYWORDS.any { titleLower.contains(it) }) continue
+            if (terms.isNotEmpty()) {
+                val tags = (item["tags"] as? JsonArray)?.joinToString(" ") { tag ->
+                    ((tag as? JsonObject)?.get("name")).asString()
+                }.orEmpty()
+                val haystack = termsFromText("$title $tags", minLen = 3).toSet()
+                if (haystack.none { it in terms }) continue
+            }
+            val id = item["id"].asString().ifBlank { pageUrl }
+            val license = listOf(item["license"].asString(), item["license_version"].asString())
+                .filter { it.isNotBlank() }.joinToString(" ").uppercase()
+            out += NoteImage(
+                id = "openverse:$id",
+                thumbUrl = thumb,
+                fullUrl = full,
+                pageUrl = pageUrl,
+                caption = title.ifBlank { "Openverse" },
+                author = item["creator"].asString(),
+                license = license,
+                width = width,
+                height = height
+            )
+        }
+        return out.distinctBy { it.pageUrl }
     }
 
     private suspend fun searchLanguage(lang: String, plan: SearchPlan): List<NoteImage> {

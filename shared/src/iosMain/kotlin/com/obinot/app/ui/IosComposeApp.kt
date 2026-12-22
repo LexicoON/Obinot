@@ -5,7 +5,7 @@ package com.obinot.app.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -95,7 +95,12 @@ fun IosComposeApp() {
     val desertEnabled by settingsViewModel.desertEnabled.collectAsState()
     val storedColorStyle by settingsViewModel.colorStyle.collectAsState()
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
-    val reduceMotion by settingsViewModel.reduceMotion.collectAsState()
+    val reduceMotionSetting by settingsViewModel.reduceMotion.collectAsState()
+    val systemReduceMotion = com.obinot.app.platform.rememberSystemReduceMotion()
+    val reduceMotion = reduceMotionSetting || systemReduceMotion
+    androidx.compose.runtime.SideEffect {
+        com.obinot.app.ui.components.ReduceMotionOverride.enabled = reduceMotion
+    }
     val colorStyle = if (storedColorStyle == ColorStyle.DUO_MODE.ordinal) {
         ColorStyle.DUO_MODE
     } else {

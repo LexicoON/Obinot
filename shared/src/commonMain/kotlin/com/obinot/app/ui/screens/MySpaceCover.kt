@@ -42,6 +42,7 @@ import com.obinot.app.resources.fraunces_regular
 import com.obinot.app.resources.fraunces_semibold
 import com.obinot.app.resources.gabarito_bold
 import com.obinot.app.resources.gabarito_regular
+import com.obinot.app.resources.instrument_serif
 import com.obinot.app.resources.jetbrains_mono_bold
 import com.obinot.app.resources.jetbrains_mono_regular
 import com.obinot.app.resources.lexend_bold
@@ -83,7 +84,10 @@ const val COVER_PATTERN_COUNT = 6
 /** Cantidad de paletas disponibles. */
 const val COVER_PALETTE_COUNT = 6
 /** Nombres de fuentes para el selector de portada. */
-val COVER_FONT_NAMES = listOf("Fraunces", "Bricolage", "Gabarito", "Story Script", "JetBrains Mono", "Press Start 2P", "VT323")
+val COVER_FONT_NAMES = listOf(
+    "Fraunces", "Instrument Serif", "Bricolage", "Gabarito",
+    "Story Script", "JetBrains Mono", "Press Start 2P", "VT323"
+)
 
 data class CoverPalette(
     val top: Color,
@@ -155,12 +159,13 @@ fun mySpaceReadingFontFamily(fontId: Int): FontFamily {
 @Composable
 fun coverFontFamily(fontId: Int): FontFamily {
     val font = when (fontId) {
-        1 -> Font(Res.font.bricolage_grotesque_bold, FontWeight.Normal)
-        2 -> Font(Res.font.gabarito_bold, FontWeight.Normal)
-        3 -> Font(Res.font.story_script, FontWeight.Normal)
-        4 -> Font(Res.font.jetbrains_mono_bold, FontWeight.Normal)
-        5 -> Font(Res.font.press_start_2p, FontWeight.Normal)
-        6 -> Font(Res.font.vt323, FontWeight.Normal)
+        1 -> Font(Res.font.instrument_serif, FontWeight.Normal)
+        2 -> Font(Res.font.bricolage_grotesque_bold, FontWeight.Normal)
+        3 -> Font(Res.font.gabarito_bold, FontWeight.Normal)
+        4 -> Font(Res.font.story_script, FontWeight.Normal)
+        5 -> Font(Res.font.jetbrains_mono_bold, FontWeight.Normal)
+        6 -> Font(Res.font.press_start_2p, FontWeight.Normal)
+        7 -> Font(Res.font.vt323, FontWeight.Normal)
         else -> Font(Res.font.fraunces_bold, FontWeight.Normal)
     }
     return remember(fontId, font) { FontFamily(font) }

@@ -798,4 +798,5 @@
     <string name="myspace_folder_create">Crear</string>
     <string name="settings_theme_amoled_desc">Fondos negros puros en pantallas AMOLED</string>
     <string name="settings_theme_desert_desc">Tonos arena cálidos manteniendo Duo Mode</string>
+    <string name="onboarding_photo_add">Agregar una foto (opcional)</string>
 </resources>

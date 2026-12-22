@@ -10,10 +10,14 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
+import com.obinot.app.platform.rememberDocumentPicker
+import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.ui.components.ProfileAvatar
+import com.obinot.app.ui.components.bouncyClickable
+import com.obinot.app.ui.components.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -133,6 +137,9 @@ fun OnboardingScreen(
 
     val appLanguage by settingsViewModel.appLanguage.collectAsState()
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
+    val profileAvatarPath by settingsViewModel.profileAvatarPath.collectAsState()
+    val platformContext = rememberPlatformContext()
+    val avatarPicker = rememberDocumentPicker(arrayOf("image/*"))
 
     var nameInput by rememberSaveable { mutableStateOf("") }
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
@@ -311,7 +318,15 @@ fun OnboardingScreen(
                                 },
                                 topPadding = safeTopMargin
                             )
-                            1 -> NamePage(nameInput) { nameInput = it; mood = MOOD_ACTIVE }
+                            1 -> NamePage(
+                                value = nameInput,
+                                avatarPath = profileAvatarPath,
+                                onPickPhoto = {
+                                    avatarPicker.launch { uri ->
+                                        if (uri != null) settingsViewModel.saveProfileAvatar(platformContext, uri)
+                                    }
+                                }
+                            ) { nameInput = it; mood = MOOD_ACTIVE }
                             2 -> TaskFormatPage(
                                 aiTask = aiTask,
                                 aiFormat = aiFormat,
@@ -893,9 +908,31 @@ private fun PreflightPage(
 }
 
 @Composable
-private fun NamePage(value: String, onValueChange: (String) -> Unit) {
-    FloatingIcon(Icons.Default.Person)
-    Spacer(modifier = Modifier.height(24.dp))
+private fun NamePage(
+    value: String,
+    avatarPath: String?,
+    onPickPhoto: () -> Unit,
+    onValueChange: (String) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .bouncyClickable(pressedScale = 0.94f) { onPickPhoto() }
+    ) {
+        ProfileAvatar(
+            imagePath = avatarPath,
+            userName = value.ifBlank { "?" },
+            size = 92.dp
+        )
+    }
+    TextButton(onClick = onPickPhoto) {
+        Text(
+            text = stringResource(Res.string.onboarding_photo_add),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    Spacer(modifier = Modifier.height(8.dp))
     Text(
         text = stringResource(Res.string.onboarding_name_title),
         style = MaterialTheme.typography.headlineMedium,

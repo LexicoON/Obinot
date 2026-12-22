@@ -42,6 +42,10 @@ interface FileCreateLauncher {
     fun launch(suggestedName: String, onPicked: (PlatformUri?) -> Unit)
 }
 
+/** True si el sistema tiene desactivadas las animaciones / "reducir movimiento". */
+@Composable
+expect fun rememberSystemReduceMotion(): Boolean
+
 @Composable
 expect fun rememberDocumentPicker(mimeTypes: Array<String>): DocumentPicker
 

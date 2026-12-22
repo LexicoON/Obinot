@@ -31,8 +31,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -240,6 +240,8 @@ fun HistoryScreen(
     val moveEvent by viewModel.moveEvent.collectAsState()
     val aiAvailable by viewModel.aiAvailable.collectAsState()
     val mySpaceFont by viewModel.mySpaceFont.collectAsState()
+    val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
+    val appLanguage by viewModel.appLanguage.collectAsState()
     val reduceMotion = LocalReduceMotion.current
     val clipboardManager = LocalClipboardManager.current
     val textSharer = rememberTextSharer()
@@ -1237,6 +1239,9 @@ fun HistoryScreen(
                                         coroutineScope.launch { viewModel.setNoteCover(readingNote, json) }
                                     },
                                     onShowMessage = { msg -> coroutineScope.launch { snackbarHostState.showSnackbar(msg) } },
+                                    snackbarHostState = snackbarHostState,
+                                    noteImagesEnabled = noteImagesEnabled,
+                                    appLanguage = appLanguage,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }

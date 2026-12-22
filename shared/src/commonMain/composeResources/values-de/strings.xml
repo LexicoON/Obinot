@@ -798,4 +798,5 @@
     <string name="myspace_folder_create">Erstellen</string>
     <string name="settings_theme_amoled_desc">Rein schwarzer Hintergrund auf AMOLED-Displays</string>
     <string name="settings_theme_desert_desc">Warme Sandtöne, behält den Duo-Modus bei</string>
+    <string name="onboarding_photo_add">Foto hinzufügen (optional)</string>
 </resources>

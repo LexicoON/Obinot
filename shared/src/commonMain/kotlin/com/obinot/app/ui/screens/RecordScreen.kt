@@ -2,6 +2,9 @@ package com.obinot.app.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import com.obinot.app.ui.components.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.infiniteRepeatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background

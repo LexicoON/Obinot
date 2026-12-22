@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -53,8 +54,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -65,6 +66,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -81,6 +83,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.filled.SelectAll
+import com.obinot.app.ui.components.tween
 import com.obinot.app.data.FolderEntity
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.formatMillis
@@ -95,6 +104,7 @@ import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalBottomBarInset
+import com.obinot.app.ui.components.NoteImagesSection
 import com.obinot.app.ui.components.LocalFrostedBackdrop
 import com.obinot.app.ui.components.frostedSurface
 import com.obinot.app.ui.components.MarkdownText
@@ -193,6 +203,16 @@ fun MySpaceTabContent(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(start = 4.dp).weight(1f)
                 )
+                val allSelected = visibleNotes.isNotEmpty() && selectedIds.size >= visibleNotes.size
+                BouncyIconButton(onClick = {
+                    selectedIds = if (allSelected) emptySet() else visibleNotes.map { it.id }.toSet()
+                }) {
+                    Icon(
+                        Icons.Default.SelectAll,
+                        contentDescription = stringResource(Res.string.select_all),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
             Row(
                 modifier = Modifier
@@ -280,7 +300,8 @@ fun MySpaceTabContent(
                         label = stringResource(Res.string.myspace_folder_none),
                         count = unfiledNotes.size,
                         selected = selectedFolderId == null,
-                        onClick = { onFolderSelected(null) }
+                        onClick = { onFolderSelected(null) },
+                        compact = true
                     )
                 }
                 rowItems(folders, key = { it.id }) { folder ->
@@ -562,8 +583,53 @@ private fun FolderTile(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     icon: Boolean = false,
-    previewCovers: List<MySpaceCover> = emptyList()
+    previewCovers: List<MySpaceCover> = emptyList(),
+    compact: Boolean = false
 ) {
+    if (compact) {
+        val chipBg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+        val chipFg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(chipBg)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                Icons.Default.Folder,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = chipFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (count != null) {
+                Spacer(Modifier.width(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f)
+                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                ) {
+                    Text(
+                        text = count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+        }
+        return
+    }
     val backdrop = LocalFrostedBackdrop.current
     val shape = RoundedCornerShape(22.dp)
     val fallback = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
@@ -685,6 +751,9 @@ fun MySpaceReaderScreen(
     onEdit: () -> Unit,
     onCoverChange: (String) -> Unit,
     onShowMessage: (String) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    noteImagesEnabled: Boolean = false,
+    appLanguage: String = "device",
     modifier: Modifier = Modifier
 ) {
     val context = rememberPlatformContext()
@@ -709,65 +778,73 @@ fun MySpaceReaderScreen(
 
     val coverHeight = 148.dp
     val coverHeightPx = with(density) { coverHeight.roundToPx() }
+    val headerHeight = 56.dp
+    val headerHeightPx = with(density) { headerHeight.roundToPx() }
     val bodyFont = mySpaceReadingFontFamily(fontIndex)
 
+    // Header que se oculta al bajar y reaparece al subir (igual que la nota de audio).
+    var headerVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(scrollState) {
+        var previous = 0
+        snapshotFlow { scrollState.value }.collect { value ->
+            headerVisible = when {
+                value <= 24 -> true
+                value > previous + 6 -> false
+                previous - value > 12 -> true
+                else -> headerVisible
+            }
+            previous = value
+        }
+    }
+
     val copiedMsg = stringResource(Res.string.result_text_copied)
+    val noteLabels = remember(note.label) {
+        note.label?.split("|")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+    }
 
     Surface(modifier = modifier.fillMaxSize(), color = readerBackgroundColor()) {
-        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                BouncyIconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.common_back))
-                }
-                Spacer(Modifier.weight(1f))
-                BouncyIconButton(onClick = { showFontSheet = true }) {
-                    Text(
-                        text = "Aa",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                BouncyIconButton(onClick = onEdit) {
-                    Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.result_edit))
-                }
-                BouncyIconButton(onClick = { showExportSheet = true }) {
-                    Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.result_export))
-                }
-            }
-
+        Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
             Box(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).clipToBounds()) {
-                MarkdownText(
-                    text = note.rawText,
-                    scrollState = scrollState,
-                    fontFamily = bodyFont,
-                    topPadding = coverHeight + 12.dp,
-                    modifier = Modifier.fillMaxSize(),
-                    footer = {
-                        Column(modifier = Modifier.padding(top = 16.dp, bottom = LocalBottomBarInset.current + 32.dp)) {
-                            Text(
-                                text = "$dateText · $wordCount",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (exportMessage != null) {
-                                Spacer(Modifier.height(8.dp))
+                SelectionContainer {
+                    MarkdownText(
+                        text = note.rawText,
+                        scrollState = scrollState,
+                        fontFamily = bodyFont,
+                        topPadding = headerHeight + coverHeight + 12.dp,
+                        modifier = Modifier.fillMaxSize(),
+                        footer = {
+                            Column(modifier = Modifier.padding(top = 16.dp, bottom = LocalBottomBarInset.current + 32.dp)) {
+                                if (noteImagesEnabled) {
+                                    NoteImagesSection(
+                                        title = note.title,
+                                        labels = noteLabels,
+                                        language = appLanguage,
+                                        snackbarHostState = snackbarHostState,
+                                        summary = note.rawText
+                                    )
+                                }
                                 Text(
-                                    text = exportMessage ?: "",
+                                    text = "$dateText · $wordCount",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (exportMessage != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = exportMessage ?: "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
                 // Portada que se desliza con el texto, como el reproductor en notas de audio.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(top = headerHeight)
                         .graphicsLayer {
                             translationY = -scrollState.value.coerceAtMost(coverHeightPx).toFloat()
                         }
@@ -779,6 +856,39 @@ fun MySpaceReaderScreen(
                         onClick = { showCoverSheet = true },
                         onClickLabel = stringResource(Res.string.myspace_cover_edit_hint)
                     )
+                }
+            }
+            AnimatedVisibility(
+                visible = headerVisible,
+                enter = fadeIn(tween(120)) + slideInVertically { -it / 2 },
+                exit = fadeOut(tween(120)) + slideOutVertically { -it / 2 },
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(readerBackgroundColor())
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    BouncyIconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.common_back))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    BouncyIconButton(onClick = { showFontSheet = true }) {
+                        Text(
+                            text = "Aa",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    BouncyIconButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.result_edit))
+                    }
+                    BouncyIconButton(onClick = { showExportSheet = true }) {
+                        Icon(Icons.Default.Share, contentDescription = stringResource(Res.string.result_export))
+                    }
                 }
             }
         }
