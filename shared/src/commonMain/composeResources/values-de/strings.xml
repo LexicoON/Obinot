@@ -793,4 +793,5 @@
     <string name="myspace_move_ai_working">Themen werden analysiert…</string>
     <string name="myspace_cover_edit_hint">Cover anpassen</string>
     <string name="myspace_font_cd">Schriftart der Notiz ändern</string>
+    <string name="settings_theme_desert">Wüste</string>
 </resources>

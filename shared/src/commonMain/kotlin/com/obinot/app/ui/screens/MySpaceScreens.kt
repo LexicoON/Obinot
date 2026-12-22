@@ -96,6 +96,7 @@ import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.MarkdownText
 import com.obinot.app.ui.components.TextExportSheet
+import com.obinot.app.ui.theme.readerBackgroundColor
 import com.obinot.app.viewmodel.HistoryViewModel
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
@@ -198,6 +199,14 @@ fun MySpaceTabContent(
                     label = stringResource(Res.string.share)
                 ) {
                     showExportSheet = true
+                }
+                if (selectedIds.size == 1) {
+                    SelectionActionChip(
+                        icon = Icons.Default.Palette,
+                        label = stringResource(Res.string.myspace_cover)
+                    ) {
+                        coverEditingId = selectedIds.firstOrNull()
+                    }
                 }
                 SelectionActionChip(
                     icon = Icons.Default.ContentCopy,
@@ -352,26 +361,6 @@ fun MySpaceTabContent(
                                 selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
                             }
                         )
-                        if (!selectionActive) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                                    .size(34.dp)
-                                    .combinedClickable(onClick = { coverEditingId = note.id })
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.Palette,
-                                        contentDescription = stringResource(Res.string.myspace_cover_edit_hint),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -693,7 +682,7 @@ fun MySpaceReaderScreen(
 
     val copiedMsg = stringResource(Res.string.result_text_copied)
 
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(modifier = modifier.fillMaxSize(), color = readerBackgroundColor()) {
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -702,16 +691,7 @@ fun MySpaceReaderScreen(
                 BouncyIconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.common_back))
                 }
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = title.ifBlank { stringResource(Res.string.myspace_note_title_fallback) },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Spacer(Modifier.weight(1f))
                 BouncyIconButton(onClick = { showFontSheet = true }) {
                     Text(
                         text = "Aa",

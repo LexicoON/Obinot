@@ -793,4 +793,5 @@
     <string name="myspace_move_ai_working">Analizando temas…</string>
     <string name="myspace_cover_edit_hint">Personalizar portada</string>
     <string name="myspace_font_cd">Cambiar fuente de la nota</string>
+    <string name="settings_theme_desert">Desértico</string>
 </resources>

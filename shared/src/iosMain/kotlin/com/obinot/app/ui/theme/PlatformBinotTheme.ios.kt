@@ -227,17 +227,36 @@ actual fun PlatformBinotTheme(
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
+    val isDesert = themeMode == 4
     val isDark = when (themeMode) {
-        1 -> false
+        1, 4 -> false
         2, 3 -> true
         else -> isSystemDark
     }
     val isAmoled = themeMode == 3
     IosStatusBarAppearance(darkIcons = !isDark)
 
+    if (isDesert) {
+        CompositionLocalProvider(
+            LocalIsDuoMode provides false,
+            LocalIsAmoled provides false
+        ) {
+            MaterialTheme(
+                colorScheme = DesertLightColorScheme,
+                shapes = ExpressiveShapes,
+                typography = obinotTypography(),
+                content = content
+            )
+        }
+        return
+    }
+
     if (colorStyle == ColorStyle.DUO_MODE) {
         val duoScheme = if (isDark) DuoDarkColorScheme else DuoLightColorScheme
-        CompositionLocalProvider(LocalIsDuoMode provides true) {
+        CompositionLocalProvider(
+            LocalIsDuoMode provides true,
+            LocalIsAmoled provides isAmoled
+        ) {
             MaterialTheme(
                 colorScheme = duoScheme,
                 shapes = ExpressiveShapes,
@@ -249,7 +268,10 @@ actual fun PlatformBinotTheme(
     }
 
     val scheme = if (isDark) materialDarkColorScheme(isAmoled) else MaterialLightColorScheme
-    CompositionLocalProvider(LocalIsDuoMode provides false) {
+    CompositionLocalProvider(
+        LocalIsDuoMode provides false,
+        LocalIsAmoled provides isAmoled
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             shapes = ExpressiveShapes,

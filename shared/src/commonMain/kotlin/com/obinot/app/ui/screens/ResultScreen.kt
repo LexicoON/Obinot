@@ -148,6 +148,7 @@ import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.BouncyCapsule
 import com.obinot.app.ui.components.BouncyChip
+import com.obinot.app.ui.theme.readerBackgroundColor
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.BouncySegmentedRow
 import com.obinot.app.ui.components.ChatSheet
@@ -847,6 +848,7 @@ fun ResultScreen(
     // ============================================================
     // MAIN LAYOUT
     // ============================================================
+    val readerBg = readerBackgroundColor()
     with(sharedTransitionScope) {
         Scaffold(
             snackbarHost = {
@@ -855,7 +857,7 @@ fun ResultScreen(
         modifier = Modifier.padding(bottom = com.obinot.app.ui.components.LocalBottomBarInset.current)
     )
 },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = readerBg,
             modifier = Modifier
                 .graphicsLayer {
                     val p = predictiveBackProgress
@@ -869,8 +871,8 @@ fun ResultScreen(
                 TopAppBar(
                     windowInsets = WindowInsets(top = safeTopMargin),
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface
+                        containerColor = readerBg,
+                        scrolledContainerColor = readerBg
                     ),
                     title = {
                         if (note != null && showContent) {

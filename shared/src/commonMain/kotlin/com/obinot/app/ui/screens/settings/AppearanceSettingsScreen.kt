@@ -3,6 +3,7 @@
 package com.obinot.app.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -169,20 +171,42 @@ fun AppearanceSettingsScreen(
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(10.dp))
+            // El cuarto modo depende del contexto: AMOLED en oscuro, Desértico en claro.
+            val systemDark = isSystemInDarkTheme()
+            val effectiveDark = when (themeMode) {
+                1, 4 -> false
+                2, 3 -> true
+                else -> systemDark
+            }
+            val themeToggleIndex = when (themeMode) {
+                3, 4 -> 3
+                else -> themeMode.coerceIn(0, 2)
+            }
             ExpressiveToggleGroup(
-                selectedIndex = themeMode,
-                onSelect = { viewModel.saveThemeMode(it) },
+                selectedIndex = themeToggleIndex,
+                onSelect = { index ->
+                    viewModel.saveThemeMode(
+                        if (index == 3) {
+                            if (effectiveDark) 3 else 4
+                        } else {
+                            index
+                        }
+                    )
+                },
                 labels = listOf(
                     stringResource(Res.string.settings_theme_auto),
                     stringResource(Res.string.settings_theme_light),
                     stringResource(Res.string.settings_theme_dark),
-                    stringResource(Res.string.settings_theme_amoled)
+                    stringResource(
+                        if (effectiveDark) Res.string.settings_theme_amoled
+                        else Res.string.settings_theme_desert
+                    )
                 ),
                 icons = listOf(
                     Icons.Default.PhoneAndroid,
                     Icons.Default.LightMode,
                     Icons.Default.DarkMode,
-                    Icons.Default.Contrast
+                    if (effectiveDark) Icons.Default.Contrast else Icons.Default.WbSunny
                 ),
                 modifier = Modifier.fillMaxWidth()
             )

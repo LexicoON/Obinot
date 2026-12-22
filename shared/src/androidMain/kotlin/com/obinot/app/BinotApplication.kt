@@ -5,6 +5,7 @@ import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import com.obinot.app.data.AppDatabase
@@ -47,6 +48,13 @@ class BinotApplication : Application(), SingletonImageLoader.Factory {
             .components {
                 add(SvgDecoder.Factory())
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+            }
+            // 12% de la RAM máxima (Coil usa 25% por defecto): suficiente para
+            // las imágenes de notas y deja más heap para las pantallas pesadas.
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.12)
+                    .build()
             }
             .build()
     }

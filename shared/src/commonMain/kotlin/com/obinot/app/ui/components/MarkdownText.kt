@@ -287,8 +287,11 @@ private fun estimateInlineMathSize(latex: String): Pair<Float, Float> {
  */
 private object MarkdownParseCache {
     private const val MAX_ENTRIES = 12
+    // Tope de memoria aproximado (caracteres de texto original retenidos).
+    private const val MAX_TOTAL_CHARS = 1_500_000
     private val lock = com.obinot.app.data.providers.PlatformLock()
     private val cache = LinkedHashMap<String, List<MarkdownItem>>()
+    private var totalChars = 0
 
     fun get(text: String): List<MarkdownItem>? {
         lock.lock()
@@ -304,11 +307,15 @@ private object MarkdownParseCache {
     fun put(text: String, items: List<MarkdownItem>) {
         lock.lock()
         try {
-            cache.remove(text)
+            if (cache.remove(text) != null) totalChars -= text.length
             cache[text] = items
-            while (cache.size > MAX_ENTRIES) {
-                cache.remove(cache.keys.first())
+            totalChars += text.length
+            while (cache.size > MAX_ENTRIES || (totalChars > MAX_TOTAL_CHARS && cache.size > 1)) {
+                val eldest = cache.keys.first()
+                cache.remove(eldest)
+                totalChars -= eldest.length
             }
+            if (totalChars < 0) totalChars = 0
         } finally {
             lock.unlock()
         }

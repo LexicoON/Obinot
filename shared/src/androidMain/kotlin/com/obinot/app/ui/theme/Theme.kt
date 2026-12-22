@@ -144,23 +144,43 @@ private val DuoDarkColorScheme = darkColorScheme(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BinotTheme(
-    themeMode: Int, // 0 = System, 1 = Light, 2 = Dark, 3 = Amoled
+    themeMode: Int, // 0 = System, 1 = Light, 2 = Dark, 3 = Amoled, 4 = Desert (light cálido)
     colorStyle: ColorStyle = ColorStyle.DUO_MODE,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
+    val isDesert = themeMode == 4
     val isDark = when (themeMode) {
-        1 -> false
+        1, 4 -> false
         2, 3 -> true
         else -> isSystemDark
     }
     val isAmoled = themeMode == 3
 
+    // Modo desértico: paleta clara cálida (arena) para lectura prolongada.
+    if (isDesert) {
+        CompositionLocalProvider(
+            LocalIsDuoMode provides false,
+            LocalIsAmoled provides false
+        ) {
+            MaterialTheme(
+                colorScheme = DesertLightColorScheme,
+                shapes = ExpressiveShapes,
+                typography = obinotTypography(),
+                content = content
+            )
+        }
+        return
+    }
+
     // Duo Mode: paleta propia blanco/negro que no depende del wallpaper.
     if (colorStyle == ColorStyle.DUO_MODE) {
         val duoScheme = if (isDark) DuoDarkColorScheme else DuoLightColorScheme
-        CompositionLocalProvider(LocalIsDuoMode provides true) {
+        CompositionLocalProvider(
+            LocalIsDuoMode provides true,
+            LocalIsAmoled provides isAmoled
+        ) {
             MaterialTheme(
                 colorScheme = duoScheme,
                 shapes = ExpressiveShapes,
@@ -229,7 +249,10 @@ fun BinotTheme(
             baseScheme
         }
 
-        CompositionLocalProvider(LocalIsDuoMode provides false) {
+        CompositionLocalProvider(
+            LocalIsDuoMode provides false,
+            LocalIsAmoled provides isAmoled
+        ) {
             MaterialTheme(
                 colorScheme = tintedScheme,
                 shapes = ExpressiveShapes,

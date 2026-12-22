@@ -232,6 +232,15 @@ fun HistoryScreen(
     val aiAvailable by viewModel.aiAvailable.collectAsState()
     val mySpaceFont by viewModel.mySpaceFont.collectAsState()
     val reduceMotion = LocalReduceMotion.current
+    val tabContentAlpha = remember { Animatable(1f) }
+    LaunchedEffect(space) {
+        if (reduceMotion) {
+            tabContentAlpha.snapTo(1f)
+        } else {
+            tabContentAlpha.snapTo(0f)
+            tabContentAlpha.animateTo(1f, tween(170))
+        }
+    }
     val clipboardManager = LocalClipboardManager.current
     val textSharer = rememberTextSharer()
     val exportMdLauncher = rememberFileCreateLauncher("text/markdown")
@@ -362,9 +371,11 @@ fun HistoryScreen(
         viewModel.consumeMoveEvent()
     }
 
-    BackHandler(enabled = searchOpen || isSearchFocused || searchQuery.isNotEmpty() || selectionMode || drawerState.isOpen) {
+    BackHandler(enabled = overlayOpen || searchOpen || isSearchFocused || searchQuery.isNotEmpty() || selectionMode || drawerState.isOpen) {
         if (drawerState.isOpen) {
             coroutineScope.launch { drawerState.close() }
+        } else if (overlayOpen) {
+            mySpaceOverlay = MySpaceOverlay.None
         } else if (selectionMode) {
             selectionMode = false; selectedNotes = emptySet()
         } else if (searchOpen) {
@@ -941,22 +952,12 @@ fun HistoryScreen(
             ) {
                 val isFiltered = searchQuery.isNotEmpty() || selectedLabels.isNotEmpty()
 
-                AnimatedContent(
-                    targetState = space == NoteEntity.SPACE_MYSPACE && !selectionMode,
-                    transitionSpec = {
-                        if (reduceMotion) {
-                            fadeIn(tween(140)) togetherWith fadeOut(tween(140))
-                        } else {
-                            val dir = if (targetState) 1 else -1
-                            (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { dir * it / 5 }) togetherWith
-                                (fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { -dir * it / 6 })
-                        }
-                    },
-                    contentAlignment = Alignment.TopStart,
-                    modifier = Modifier.fillMaxSize(),
-                    label = "notes_space"
-                ) { isMySpace ->
-                if (isMySpace) {
+                // Cambio de pestaña con un fade rápido de la nueva vista: evita el
+                // cruce de composiciones (antes se veían notas de Audio con la UI
+                // de MySpace durante la transición).
+                val isMySpaceTab = space == NoteEntity.SPACE_MYSPACE && !selectionMode
+                Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = tabContentAlpha.value }) {
+                if (isMySpaceTab) {
                     MySpaceTabContent(
                         notes = notes,
                         folders = folders,

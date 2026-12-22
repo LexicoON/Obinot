@@ -793,4 +793,5 @@
     <string name="myspace_move_ai_working">Analyzing topics…</string>
     <string name="myspace_cover_edit_hint">Customize cover</string>
     <string name="myspace_font_cd">Change note font</string>
+    <string name="settings_theme_desert">Desert</string>
 </resources>

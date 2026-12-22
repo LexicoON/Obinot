@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.obinot.app.data.formatMillis
 import com.obinot.app.data.platformCurrentDateParts
 import com.obinot.app.data.platformDefaultLanguage
@@ -568,7 +569,8 @@ fun RecordScreen(
                                                 ) {
                                                     Text(
                                                         text = displayTitle,
-                                                        style = MaterialTheme.typography.titleMedium,
+                                                        style = if (showLiveBox) MaterialTheme.typography.titleMedium
+                                                        else MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 24.sp),
                                                         color = noteCardTitleColor,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 2,

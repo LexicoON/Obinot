@@ -646,29 +646,51 @@ class HistoryViewModel(
             }
 
             when {
-                mode == MoveMode.AI_SPLIT && notes.size >= 1 -> {
+                mode == MoveMode.AI_SPLIT -> {
                     val aiLanguage = settingsRepository?.let {
                         SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
                     } ?: "English"
-                    val result = generateWithAi(
-                        systemPrompt = "You split personal notes into topic-based notes. " +
-                            "Read the content, detect where one topic ends and another begins (even inside a single recording), " +
-                            "and output one note per topic in $aiLanguage. " +
-                            "Format EXACTLY like this for every note, with no text before the first marker and no closing remarks:\n" +
-                            "=== NOTE: <short title> ===\n<Markdown body>\n\n=== NOTE: <next title> ===\n<Markdown body>",
-                        userPrompt = buildSourceText()
-                    )
-                    val raw = result.getOrElse {
+                    val splitPrompt = "You split personal notes into topic-based notes. " +
+                        "Read the content, detect where one topic ends and another begins (even inside a single recording), " +
+                        "and output one note per topic in $aiLanguage. " +
+                        "Format EXACTLY like this for every note, with no text before the first marker and no closing remarks:\n" +
+                        "=== NOTE: <short title> ===\n<Markdown body>\n\n=== NOTE: <next title> ===\n<Markdown body>"
+                    // Se procesa por bloques pequeños para no exceder los límites por
+                    // minuto de los proveedores gratuitos cuando hay muchas notas.
+                    val chunks = chunkNotesForAi(notes)
+                    val sections = mutableListOf<Pair<String, String>>()
+                    var succeededChunks = 0
+                    chunks.forEachIndexed { index, chunk ->
+                        val chunkText = chunk.joinToString("\n\n---\n\n") { (t, body) ->
+                            (t.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: "") + body
+                        }
+                        val ai = if (index < MAX_AI_CHUNKS) generateWithAi(splitPrompt, chunkText)
+                                 else Result.failure(IllegalStateException("chunk limit"))
+                        if (ai.isSuccess) {
+                            val raw = ai.getOrThrow()
+                            val parsed = parseAiSections(raw)
+                            if (parsed.isNotEmpty()) {
+                                sections += parsed
+                            } else {
+                                val firstTitle = chunk.firstOrNull()?.first?.takeIf { it.isNotBlank() } ?: "MySpace"
+                                sections += firstTitle to raw.trim()
+                            }
+                            succeededChunks++
+                        } else {
+                            // Bloque no analizable (límite/cuota): se conserva tal cual.
+                            chunk.forEach { (t, body) -> sections += t.ifBlank { "MySpace" } to body }
+                        }
+                        if (index + 1 < chunks.size && index + 1 < MAX_AI_CHUNKS) delay(350)
+                    }
+                    if (succeededChunks == 0) {
                         _moveFailed.value = true
                         return@withContext false
                     }
-                    val sections = parseAiSections(raw).ifEmpty {
-                        listOf(first.title.ifBlank { "MySpace" } to raw.trim())
-                    }
-                    val createdIds = sections.map { (sectionTitle, sectionBody) ->
+                    val cleaned = sections.filter { it.second.isNotBlank() }
+                    val createdIds = cleaned.map { (sectionTitle, sectionBody) ->
                         repository.insert(
                             NoteEntity(
-                                title = sectionTitle.ifBlank { first.title.ifBlank { "MySpace" } },
+                                title = sectionTitle.ifBlank { first.title.ifBlank { "MySpace" } }.take(120),
                                 rawText = sectionBody,
                                 summary = null,
                                 label = first.label,
@@ -763,6 +785,53 @@ class HistoryViewModel(
         }
     }
 
+    /**
+     * Parte las notas en bloques de tamaño seguro para el proveedor de IA.
+     * Las notas largas se cortan por línea en trozos de [AI_CHUNK_CHARS].
+     */
+    private fun chunkNotesForAi(notes: List<NoteEntity>): List<List<Pair<String, String>>> {
+        val maxChars = AI_CHUNK_CHARS
+        val items = mutableListOf<Pair<String, String>>()
+        notes.forEach { n ->
+            val title = n.title
+            val body = (n.summary?.takeIf { it.isNotBlank() } ?: n.rawText).trim()
+            if (body.length <= maxChars) {
+                items += title to body
+            } else {
+                var start = 0
+                var part = 0
+                while (start < body.length) {
+                    var end = (start + maxChars).coerceAtMost(body.length)
+                    if (end < body.length) {
+                        val cut = body.lastIndexOf('\n', end)
+                        if (cut > start + maxChars / 2) end = cut
+                    }
+                    val piece = body.substring(start, end).trim()
+                    if (piece.isNotEmpty()) {
+                        items += (if (part == 0) title else "$title (${part + 1})") to piece
+                    }
+                    part++
+                    start = end
+                }
+            }
+        }
+        val chunks = mutableListOf<List<Pair<String, String>>>()
+        var current = mutableListOf<Pair<String, String>>()
+        var currentChars = 0
+        items.forEach { item ->
+            val itemChars = item.first.length + item.second.length + 16
+            if (current.isNotEmpty() && currentChars + itemChars > maxChars) {
+                chunks += current
+                current = mutableListOf()
+                currentChars = 0
+            }
+            current += item
+            currentChars += itemChars
+        }
+        if (current.isNotEmpty()) chunks += current
+        return chunks.ifEmpty { listOf(listOf("MySpace" to "")) }
+    }
+
     private fun parseAiSections(raw: String): List<Pair<String, String>> {
         val marker = Regex("""(?m)^\s*={2,}\s*NOTE:\s*(.+?)\s*={2,}\s*$""")
         val matches = marker.findAll(raw).toList()
@@ -848,6 +917,10 @@ class HistoryViewModel(
     }
 
     companion object {
+        /** Tamaño máx. de cada bloque enviado a la IA al separar por temas. */
+        private const val AI_CHUNK_CHARS = 4500
+        /** Máx. de peticiones a la IA por operación (el resto se conserva sin cambios). */
+        private const val MAX_AI_CHUNKS = 10
         fun provideFactory(
             repository: NoteRepository,
             labelRepository: LabelRepository,
