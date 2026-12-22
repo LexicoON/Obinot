@@ -169,11 +169,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     val userNameFlow: Flow<String> = dataStore.data.map { it[USER_NAME_KEY] ?: "" }
     val themeModeFlow: Flow<Int> = dataStore.data.map { it[THEME_MODE_KEY] ?: 0 }
-    val recordModeFlow: Flow<Int> = dataStore.data.map { it[RECORD_MODE_KEY] ?: 0 }
-    // 0 = Gemini, 1 = Groq, 2 = Dynamic. Migración: el viejo 2 (NVIDIA) y el
-    // viejo 3 (Dynamic) pasan a 2.
+    // 1 = Accurate (preciso) por defecto; 0 = Fast solo si el usuario lo elige.
+    val recordModeFlow: Flow<Int> = dataStore.data.map { it[RECORD_MODE_KEY] ?: 1 }
+    // 0 = Gemini, 1 = Groq, 2 = Dynamic. Groq es el default recomendado.
+    // Migración: el viejo 2 (NVIDIA) y el viejo 3 (Dynamic) pasan a 2.
     val aiProviderFlow: Flow<Int> = dataStore.data.map {
-        when (val p = it[AI_PROVIDER_KEY] ?: 0) { 2, 3 -> 2; else -> p.coerceIn(0, 2) }
+        when (val p = it[AI_PROVIDER_KEY] ?: 1) { 2, 3 -> 2; else -> p.coerceIn(0, 2) }
     }
     val backgroundRecordingFlow: Flow<Boolean> = dataStore.data.map { it[BACKGROUND_RECORDING_KEY] ?: false }
     val liveTranscriptFlow: Flow<Boolean> = dataStore.data.map { it[LIVE_TRANSCRIPT_KEY] ?: false }

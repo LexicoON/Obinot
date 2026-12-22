@@ -241,7 +241,7 @@ actual fun PlatformBinotTheme(
             MaterialTheme(
                 colorScheme = duoScheme,
                 shapes = ExpressiveShapes,
-                typography = Typography,
+                typography = obinotTypography(),
                 content = content
             )
         }
@@ -253,7 +253,7 @@ actual fun PlatformBinotTheme(
         MaterialTheme(
             colorScheme = scheme,
             shapes = ExpressiveShapes,
-            typography = Typography,
+            typography = obinotTypography(),
             content = content
         )
     }

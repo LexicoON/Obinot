@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -122,7 +123,7 @@ private val AI_LANGUAGES: List<String> = listOf(
 @Composable
 fun OnboardingScreen(
     settingsViewModel: SettingsViewModel,
-    onComplete: (name: String, provider: Int, key: String, task: Int, format: Int, autoCompression: Int, aiLanguage: String) -> Unit
+    onComplete: (name: String, provider: Int, key: String, task: Int, format: Int, autoCompression: Int, aiLanguage: String, recordMode: Int) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { 8 })
     val coroutineScope = rememberCoroutineScope()
@@ -139,6 +140,7 @@ fun OnboardingScreen(
     var aiTask by rememberSaveable { mutableStateOf(0) }
     var aiFormat by rememberSaveable { mutableStateOf(0) }
     var autoCompression by rememberSaveable { mutableStateOf(1) }
+    var recordMode by rememberSaveable { mutableStateOf(1) }
 
     var aiLanguage by rememberSaveable { mutableStateOf(SettingsRepository.AI_LANGUAGE_SYSTEM) }
     var showAiLanguageSheet by rememberSaveable { mutableStateOf(false) }
@@ -335,7 +337,9 @@ fun OnboardingScreen(
                             )
                             5 -> CompressionPage(
                                 autoCompression = autoCompression,
-                                onCompressionChange = { autoCompression = it; mood = MOOD_ACTIVE }
+                                onCompressionChange = { autoCompression = it; mood = MOOD_ACTIVE },
+                                recordMode = recordMode,
+                                onRecordModeChange = { recordMode = it; mood = MOOD_ACTIVE }
                             )
                             6 -> VerificationPage(
                                 keyState = keyState,
@@ -368,7 +372,8 @@ fun OnboardingScreen(
                                         aiTask,
                                         aiFormat,
                                         autoCompression,
-                                        aiLanguage
+                                        aiLanguage,
+                                        recordMode
                                     )
                                 }
                             )
@@ -1078,19 +1083,19 @@ private fun ProviderPage(
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-            onClick = { onProviderChange(0) },
-            selected = aiProvider == 0
-        ) { Text(stringResource(Res.string.onboarding_provider_gemini), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        SegmentedButton(
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
             onClick = { onProviderChange(1) },
             selected = aiProvider == 1
         ) { Text(stringResource(Res.string.onboarding_provider_groq), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         SegmentedButton(
-            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
             onClick = { onProviderChange(2) },
             selected = aiProvider == 2
         ) { Text(stringResource(Res.string.onboarding_provider_dynamic), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        SegmentedButton(
+            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            onClick = { onProviderChange(0) },
+            selected = aiProvider == 0
+        ) { Text(stringResource(Res.string.onboarding_provider_gemini), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -1120,7 +1125,17 @@ private fun ProviderPage(
         }
     }
 
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(12.dp))
+
+    Text(
+        text = stringResource(Res.string.onboarding_provider_privacy),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 8.dp)
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
 
     BouncyButton(
         onClick = onOpenConsole,
@@ -1159,7 +1174,9 @@ private fun ProviderPage(
 @Composable
 private fun CompressionPage(
     autoCompression: Int,
-    onCompressionChange: (Int) -> Unit
+    onCompressionChange: (Int) -> Unit,
+    recordMode: Int,
+    onRecordModeChange: (Int) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
 
@@ -1179,7 +1196,76 @@ private fun CompressionPage(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
     )
-    Spacer(modifier = Modifier.height(32.dp))
+    Spacer(modifier = Modifier.height(24.dp))
+
+    // ---------- Modo de grabación (Preciso por defecto) ----------
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+    ) {
+        Icon(
+            Icons.Default.Mic,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(Res.string.onboarding_mode_label),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(expressiveSegmentedSpacing)
+    ) {
+        BouncyToggleButton(
+            checked = recordMode == 1,
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onRecordModeChange(1)
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = stringResource(Res.string.onboarding_mode_accurate),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (recordMode == 1) FontWeight.Bold else FontWeight.Normal
+            )
+        }
+        BouncyToggleButton(
+            checked = recordMode == 0,
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onRecordModeChange(0)
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = stringResource(Res.string.onboarding_mode_fast),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (recordMode == 0) FontWeight.Bold else FontWeight.Normal
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    AnimatedContent(targetState = recordMode, label = "record_mode_desc") { mode ->
+        Text(
+            text = if (mode == 1) stringResource(Res.string.onboarding_mode_accurate_desc)
+                   else stringResource(Res.string.onboarding_mode_fast_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+        )
+    }
+
+    Spacer(modifier = Modifier.height(24.dp))
 
     Row(
         verticalAlignment = Alignment.CenterVertically,

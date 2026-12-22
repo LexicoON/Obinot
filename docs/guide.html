@@ -96,10 +96,10 @@ d.setAttribute('data-theme',t);})();
 <section class="g-section" id="why-key">
   <div class="container narrow">
     <h2 class="reveal" data-i18n="guide.key.title">3. What is an API key, and why do I need one?</h2>
-    <p class="reveal" data-i18n="guide.key.body" data-i18n-html>Obinot doesn't run its own servers. To turn speech into text and structure it, it asks an AI service — Groq or Google Gemini — directly from your phone. An <b>API key</b> is a long password that tells that service the request is yours. Both offer free tiers that are plenty for personal use.</p>
+    <p class="reveal" data-i18n="guide.key.body" data-i18n-html>Obinot doesn’t run its own servers. To turn speech into text and structure it, it asks an AI service — Groq or Google Gemini — directly from your phone. An <b>API key</b> is a long password that tells that service the request is yours. Groq is the recommended default: it’s fast, doesn’t train on your content and doesn’t retain requests by default. Gemini is worth it only for very long recordings; its free tier may use your content to improve Google products and has stricter limits.</p>
     <div class="choose reveal">
-      <div class="card"><h3>Groq</h3><p data-i18n="guide.groq.desc">Very fast. Great for everyday notes and short or medium recordings. Has a 25 MB file limit (Obinot can compress audio to fit).</p></div>
-      <div class="card"><h3>Gemini</h3><p data-i18n="guide.gemini.desc">Handles very long recordings, like a full lecture or meeting. Slightly slower (not recommended for free API).</p></div>
+      <div class="card"><h3>Groq</h3><p data-i18n="guide.groq.desc">Recommended. Very fast and privacy-friendly: Groq doesn’t train on your content or keep your requests by default. Great for everyday notes. 25 MB file limit (Obinot can compress audio to fit).</p></div>
+      <div class="card"><h3>Gemini</h3><p data-i18n="guide.gemini.desc">Only for very long recordings, like a full lecture or meeting. Its free tier may use what you send to improve Google products; limits are stricter.</p></div>
       <div class="card"><h3>Dynamic</h3><p data-i18n="guide.dynamic.desc">Add both keys and Obinot picks the best provider for each task, saving your free quota.</p></div>
     </div>
     <div class="callout warn reveal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12.65 10A5.99 5.99 0 0 0 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6a5.99 5.99 0 0 0 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg><p><span data-i18n="guide.key.warn" data-i18n-html><b>Treat your key like a password.</b> Don't post it in screenshots, chats or public forums. Obinot stores it on your device only.</span></p></div>
@@ -119,7 +119,7 @@ d.setAttribute('data-theme',t);})();
 </section>
 <section class="g-section" id="gemini">
   <div class="container narrow">
-    <div class="g-badge alt reveal"><span data-i18n="guide.gemini.badge">Best for long recordings</span></div>
+    <div class="g-badge alt reveal"><span data-i18n="guide.gemini.badge">Only for long recordings</span></div>
     <h2 class="reveal" data-i18n="guide.gemini.title">4b. Get a free Gemini key</h2>
     <ol class="g-steps">
       <li class="g-step reveal"><span class="sn">1</span><div><h3 data-i18n="guide.gemini.1.t">Open Google AI Studio</h3><p data-i18n="guide.gemini.1.b" data-i18n-html>Go to <a href="https://aistudio.google.com/app/apikey" rel="noopener">aistudio.google.com/app/apikey</a> and sign in with your Google account.</p></div></li>
@@ -135,7 +135,7 @@ d.setAttribute('data-theme',t);})();
     <h2 class="reveal" data-i18n="guide.first.title">5. Record your first note</h2>
     <ol class="g-steps">
       <li class="g-step reveal"><span class="sn">1</span><div><h3 data-i18n="guide.first.1.t">Press Record</h3><p data-i18n="guide.first.1.b" data-i18n-html>On the first tab, tap <b>Record</b> and talk. Pause or stop with the buttons. Already have audio? Use the music-note button to import it; on Android you can also share audio from another app straight to Obinot.</p></div></li>
-      <li class="g-step reveal"><span class="sn">2</span><div><h3 data-i18n="guide.first.2.t">Open the note</h3><p data-i18n="guide.first.2.b" data-i18n-html>Go to <b>History</b> and open it. Obinot transcribes and structures it, then shows the <b>Summary</b> and the <b>Transcript</b>.</p></div></li>
+      <li class="g-step reveal"><span class="sn">2</span><div><h3 data-i18n="guide.first.2.t">Open the note</h3><p data-i18n="guide.first.2.b" data-i18n-html>Go to <b>Notes</b> and open it. Obinot transcribes and structures it, and shows the <b>Summary</b> and the <b>Transcript</b>.</p></div></li>
       <li class="g-step reveal"><span class="sn">3</span><div><h3 data-i18n="guide.first.3.t">Ask, edit, organize</h3><p data-i18n="guide.first.3.b" data-i18n-html>Long-press the options button to chat about the note, or tap it for labels, editing, export and more.</p></div></li>
     </ol>
   </div>

@@ -10,9 +10,6 @@
     <string name="mode_fast">Rápido (Google)</string>
     <string name="mode_accurate">Preciso (Gemini)</string>
     <string name="mode_info_title">Modos de grabación</string>
-    <string name="mode_info_desc">Rápido (Google):\nMás veloz, eficiente en batería, precisión moderada. Transcripción en tiempo real.\n\nPreciso (Gemini):\nMayor precisión, requiere internet. La transcripción se procesa después, cuando abrís la nota. La transcripción en vivo está desactivada.</string>
-    <string name="direct_record_live_text">El modo de grabación directa está activo.\nLa transcripción en vivo está desactivada.</string>
-    <string name="pending_transcription_text">Transcripción pendiente</string>
 
     <!-- ============================================================ -->
     <!-- Common                                                        -->
@@ -134,17 +131,17 @@
     <string name="onboarding_format_paragraphs">Párrafos</string>
     <string name="onboarding_format_bullets">Puntos</string>
     <string name="onboarding_provider_title">Conectá el cerebro.</string>
-    <string name="onboarding_provider_body">Elegí un proveedor de IA. Todos tienen capa gratis.</string>
+    <string name="onboarding_provider_body">Elegí un proveedor de IA. Groq es el recomendado por defecto.</string>
     <string name="onboarding_provider_gemini">Gemini</string>
     <string name="onboarding_provider_groq">Groq</string>
     <string name="onboarding_provider_dynamic">Dinámico</string>
-    <string name="onboarding_provider_groq_hint">Recomendado por su velocidad excepcional.</string>
-    <string name="onboarding_provider_gemini_hint">Ideal para grabaciones de audio muy largas.</string>
-    <string name="onboarding_provider_dynamic_hint">Varios proveedores trabajando juntos. Agregá más claves después desde Ajustes.</string>
+    <string name="onboarding_provider_groq_hint">Recomendado: rápido y amigable con tu privacidad. Groq no entrena con tu contenido ni guarda tus solicitudes por defecto.</string>
+    <string name="onboarding_provider_gemini_hint">Para grabaciones muy largas. Su plan gratuito puede usar lo que enviás para mejorar productos de Google.</string>
+    <string name="onboarding_provider_dynamic_hint">Groq primero; Gemini solo para audio o texto muy largos. Rota claves cuando una llega a su límite.</string>
     <string name="onboarding_get_api_key">Obtener clave API gratis</string>
     <string name="onboarding_api_key_hint">Pegá tu clave API acá</string>
-    <string name="onboarding_last_thing_title">Una última cosa.</string>
-    <string name="onboarding_last_thing_body">Obinot puede achicar grabaciones largas para que entren en el límite.</string>
+    <string name="onboarding_last_thing_title">Ajustá tu audio.</string>
+    <string name="onboarding_last_thing_body">Elegí cómo escucha Obinot y si las grabaciones largas se comprimen.</string>
     <string name="onboarding_ai_language_title">Hablame a tu manera.</string>
     <string name="onboarding_ai_language_body">La IA responderá en este idioma. Dejalo en el idioma del dispositivo para que coincida con tu sistema automáticamente.</string>
     <string name="onboarding_blur_toggle_title">Elegí tu estilo.</string>
@@ -506,7 +503,6 @@
 
     <string name="settings_updates_card_title">Actualizaciones</string>
     <string name="settings_backup_card_title">Respaldo y restauración</string>
-    <string name="settings_data_system">Datos y sistema</string>
     <string name="settings_full_backup">Respaldo completo</string>
     <string name="settings_full_backup_desc">Notas, audio, etiquetas, preferencias.</string>
     <string name="settings_import">Importar</string>
@@ -543,11 +539,11 @@
 
     <string name="settings_dialog_providers">Proveedores de IA</string>
     <string name="settings_dialog_gemini_title">Google Gemini</string>
-    <string name="settings_dialog_gemini_body">Ideal para contenido complejo: matemática, química y diagramas de Mermaid. Maneja audios muy largos sin límite de tamaño. Capa gratuita generosa.</string>
+    <string name="settings_dialog_gemini_body">Solo si necesitás grabaciones muy largas. Su plan gratuito puede usar tu contenido para mejorar productos de Google, con revisión humana posible, y sus límites son más estrictos que los de Groq. Los planes pagos cambian estas condiciones.</string>
     <string name="settings_dialog_groq_title">Groq AI</string>
-    <string name="settings_dialog_groq_body">Extremadamente rápido, ideal para el uso diario. Funciona con modelos de código abierto. Las cargas de audio están limitadas a 25 MB por archivo.</string>
+    <string name="settings_dialog_groq_body">Recomendado. Extremadamente rápido, ideal para el uso diario. Groq no entrena con tu contenido ni retiene tus solicitudes por defecto (puede guardar registros hasta 30 días por seguridad). Los audios se limitan a 25 MB por archivo.</string>
     <string name="settings_dialog_dynamic_title">Dinámico</string>
-    <string name="settings_dialog_dynamic_body">Elige el mejor proveedor para cada tarea con Gemini + Groq. Gemini se protege para audio largo y texto largo; lo demás va primero a Groq. Las claves rotan solas cuando una llega a su límite.</string>
+    <string name="settings_dialog_dynamic_body">Usa Groq primero y reserva Gemini solo para audio o texto muy largos. Rota las claves automáticamente cuando una llega a su límite.</string>
 
     <string name="settings_dialog_tasks">Tareas de procesamiento</string>
     <string name="settings_dialog_tidy_title">Ordenar</string>
@@ -665,7 +661,7 @@
     <!-- ============================================================ -->
 
     <string name="nav_record">Grabar</string>
-    <string name="nav_history">Historial</string>
+    <string name="nav_history">Notas</string>
     <string name="nav_settings">Ajustes</string>
     <string name="main_import_failed">No se pudo importar la nota.</string>
     <string name="main_unpacking">Descomprimiendo Obinot…</string>
@@ -704,4 +700,18 @@
     <string name="diagram_expand">Ampliar diagrama</string>
     <string name="diagram_close">Cerrar diagrama</string>
     <string name="diagram_render_error">No se pudo mostrar el diagrama</string>
+    <string name="onboarding_provider_privacy">Tu audio y tu texto viajan directo de tu dispositivo al proveedor que elijas, con tu propia clave. Obinot nunca los ve ni los guarda.</string>
+    <string name="onboarding_mode_label">Modo de grabación</string>
+    <string name="onboarding_mode_accurate">Preciso</string>
+    <string name="onboarding_mode_fast">Rápido</string>
+    <string name="onboarding_mode_accurate_desc">Graba el audio completo y lo transcribe con IA al abrir la nota. El más preciso, recomendado.</string>
+    <string name="onboarding_mode_fast_desc">Usa el reconocimiento de voz del teléfono. Más rápido y liviano, pero la precisión varía según el dispositivo.</string>
+    <string name="result_export">Exportar</string>
+    <string name="result_export_title">Exportar nota</string>
+    <string name="result_export_copy">Copiar texto</string>
+    <string name="result_export_share">Compartir .binot</string>
+    <string name="result_section_view">Vista</string>
+    <string name="history_view_section">Vista</string>
+    <string name="history_view_grid">Cuadrícula</string>
+    <string name="history_view_list">Lista</string>
 </resources>

@@ -236,7 +236,7 @@ private fun IosNavigationHost(
                     when (target) {
                         IosScreen.Onboarding -> OnboardingScreen(
                             settingsViewModel = settingsViewModel,
-                            onComplete = { name, provider, key, task, format, compression, aiLanguage ->
+                            onComplete = { name, provider, key, task, format, compression, aiLanguage, recordMode ->
                                 settingsViewModel.completeOnboardingUserName(name)
                                 settingsViewModel.saveAiProvider(provider)
                                 if (provider == 0) settingsViewModel.saveApiKey(key)
@@ -245,6 +245,7 @@ private fun IosNavigationHost(
                                 settingsViewModel.saveAiFormat(format)
                                 settingsViewModel.saveAutoCompressionMode(compression)
                                 settingsViewModel.saveAiLanguage(aiLanguage)
+                                settingsViewModel.saveRecordMode(recordMode)
                                 stack = listOf(IosScreen.Record)
                             }
                         )

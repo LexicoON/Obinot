@@ -88,15 +88,18 @@ fun AiSettingsScreen(
                 }
             }
         ) {
+            val providerOrder = listOf(1, 2, 0) // Groq (recomendado), Dinámico, Gemini
             ExpressiveToggleGroup(
-                selectedIndex = tempAiProvider,
-                onSelect = { tempAiProvider = it },
-                labels = listOf(
-                    stringResource(Res.string.settings_provider_gemini),
-                    stringResource(Res.string.settings_provider_groq),
-                    stringResource(Res.string.settings_provider_dynamic)
-                ),
-                icons = listOf(Icons.Default.AutoAwesome, Icons.Default.Bolt, Icons.Default.Shuffle),
+                selectedIndex = providerOrder.indexOf(tempAiProvider).coerceAtLeast(0),
+                onSelect = { tempAiProvider = providerOrder[it] },
+                labels = providerOrder.map { id ->
+                    when (id) {
+                        1 -> stringResource(Res.string.settings_provider_groq)
+                        2 -> stringResource(Res.string.settings_provider_dynamic)
+                        else -> stringResource(Res.string.settings_provider_gemini)
+                    }
+                },
+                icons = listOf(Icons.Default.Bolt, Icons.Default.Shuffle, Icons.Default.AutoAwesome),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(16.dp))

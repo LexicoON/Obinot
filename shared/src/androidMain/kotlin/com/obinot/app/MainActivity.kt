@@ -51,7 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -433,7 +433,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                 composable("onboarding") {
                     OnboardingScreen(
                         settingsViewModel = settingsViewModel,
-                        onComplete = { name, provider, key, task, format, compression, aiLanguage ->
+                        onComplete = { name, provider, key, task, format, compression, aiLanguage, recordMode ->
                             settingsViewModel.completeOnboardingUserName(name)
                             settingsViewModel.saveAiProvider(provider)
                             if (provider == 0) settingsViewModel.saveApiKey(key) else settingsViewModel.saveGroqApiKey(key)
@@ -441,6 +441,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                             settingsViewModel.saveAiFormat(format)
                             settingsViewModel.saveAutoCompressionMode(compression)
                             settingsViewModel.saveAiLanguage(aiLanguage)
+                            settingsViewModel.saveRecordMode(recordMode)
                             navController.navigate("record") { popUpTo("onboarding") { inclusive = true } }
                         }
                     )
@@ -663,7 +664,7 @@ private fun FloatingPillNavBar(
                           else MaterialTheme.colorScheme.onPrimaryContainer
     val items = listOf(
         Triple("record", Icons.Default.Mic, R.string.nav_record),
-        Triple("history", Icons.Default.History, R.string.nav_history),
+        Triple("history", Icons.Default.StickyNote2, R.string.nav_history),
         Triple("settings", Icons.Default.Settings, R.string.nav_settings)
     )
 

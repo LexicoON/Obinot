@@ -164,7 +164,7 @@ fun BinotTheme(
             MaterialTheme(
                 colorScheme = duoScheme,
                 shapes = ExpressiveShapes,
-                typography = Typography,
+                typography = obinotTypography(),
                 content = content
             )
         }
@@ -207,7 +207,7 @@ fun BinotTheme(
         isAmoled = isAmoled,
         style = paletteStyle,
         shapes = ExpressiveShapes,
-        typography = Typography
+        typography = obinotTypography()
     ) {
         // Dark mode rework: MaterialKolor (y Material 3 en general) producen
         // tokens de superficie "gris puro" en modo oscuro. Es técnicamente
@@ -233,7 +233,7 @@ fun BinotTheme(
             MaterialTheme(
                 colorScheme = tintedScheme,
                 shapes = ExpressiveShapes,
-                typography = Typography,
+                typography = obinotTypography(),
                 content = content
             )
         }

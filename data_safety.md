@@ -16,8 +16,13 @@ Justificación:
 - Los datos de las notas viven exclusivamente en el dispositivo.
 
 Cuando el usuario **decide usar una feature de IA**, los datos (audio y/o
-texto) se envían directamente desde su dispositivo a Google Gemini o Groq,
+texto) se envían directamente desde su dispositivo a Groq o Google Gemini,
 usando la API key personal del usuario. Obinot no ve ni almacena esos datos.
+Tené en cuenta que el tratamiento que hace cada proveedor se rige por sus
+propias políticas: Groq no entrena con los datos ni los retiene por defecto
+(registros de abuso hasta 30 días); el plan gratuito de Gemini puede usarlos
+para mejorar productos de Google y admite revisión humana. Conviene reflejar
+esa transmisión a terceros en las notas para revisores.
 Como el envío es iniciado por el usuario y va directo a un tercero con quien
 él tiene su propia relación (la API key es suya), **no cuenta como
 "collection" del desarrollador**.

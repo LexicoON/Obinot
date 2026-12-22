@@ -40,7 +40,7 @@ Obinot is distributed as a **completely independent app** (`com.obinot.app`) so 
 ## Features
 
 - 🎙️ **Voice capture** — Fast mode (on-device) or Accurate mode (full audio + AI transcription). Background recording, live waveform, optional live transcript.
-- 🤖 **Multi-provider AI** — Bring your own Gemini or Groq API key, or use Dynamic mode to route tasks automatically and stretch free quotas.
+- 🤖 **Multi-provider AI** — Bring your own API key. Groq is the recommended default: it’s fast, doesn’t train on your content and doesn’t retain requests by default. Dynamic mode sends only very long audio or text to Gemini and everything else to Groq, and stretches free quotas by rotating keys.
 - 🔁 **API key rotation (Alpha)** — Add up to 3 keys per provider and Obinot rotates through them automatically when one hits a rate limit. The Alpha unlock raises the ceiling to 6. Supported on both Gemini and Groq.
 - 🧭 **Capability-based routing** — Providers declare what they can do, so a task is never sent somewhere that can't handle it.
 - 🧠 **Tidy · Summary · Analyze** — Clean up rough transcripts, extract key points, or identify sentiments and action items. 23 output languages.
@@ -129,9 +129,13 @@ Android builds with `assembleRelease`/`assembleDebug`; iOS builds and tests run 
 
 ## Privacy
 
-Obinot has no servers, no accounts, and no telemetry. All notes, audio, and settings stay on your device. AI features send data directly from your device to your chosen provider using your own API key. Crash logs are saved locally and only shared if you explicitly tap "Share".
+Obinot has no servers, no accounts, and no telemetry. Notes, audio and settings stay on your device — except when you use an AI feature: then the audio or text goes directly from your device to the provider you configured, with your own API key. Obinot never sees or stores that traffic.
 
-Full policy: [privacy_policy.md](privacy_policy.md). Play Store data safety notes: [data_safety.md](data_safety.md).
+- **Groq (recommended):** doesn't train on your content and doesn't retain inference requests by default (it may keep logs up to 30 days for reliability and abuse monitoring).
+- **Google Gemini:** the free tier may use what you send to improve Google products, and human reviewers may read it; paid plans aren't used for product improvement. Best kept for very long recordings.
+- **Other requests:** related images (optional) are fetched from Wikipedia / Wikimedia using the note title, update checks contact GitHub, and crash logs stay local unless you tap "Share".
+
+Read the providers' policies before sending sensitive content. Full policy: [privacy_policy.md](privacy_policy.md). Play Store data safety notes: [data_safety.md](data_safety.md).
 
 ## License & Attribution
 

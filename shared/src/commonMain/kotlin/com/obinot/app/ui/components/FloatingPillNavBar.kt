@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -56,7 +56,7 @@ fun FloatingPillNavBar(
     else MaterialTheme.colorScheme.onPrimaryContainer
     val items = listOf(
         Triple("record", Icons.Default.Mic, Res.string.nav_record),
-        Triple("history", Icons.Default.History, Res.string.nav_history),
+        Triple("history", Icons.Default.StickyNote2, Res.string.nav_history),
         Triple("settings", Icons.Default.Settings, Res.string.nav_settings)
     )
 

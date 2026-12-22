@@ -176,7 +176,7 @@ d.setAttribute('data-theme',t);})();
       <article class="card b-ai reveal">
         <div class="card-ic tone-violet"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M12.65 10A5.99 5.99 0 0 0 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6a5.99 5.99 0 0 0 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg></div>
         <h3 data-i18n="f.ai.title">AI that adapts to the job</h3>
-        <p data-i18n="f.ai.body">Bring your own Gemini or Groq key. Dynamic mode routes long audio and text to Gemini and quick tasks to Groq, falls back when a provider is busy, and rotates several keys to stretch free quotas.</p>
+        <p data-i18n="f.ai.body">Bring your own API key. Groq is the recommended default: it’s fast and doesn’t train on your content or keep your requests by default. Dynamic sends only very long audio or text to Gemini and everything else to Groq, and rotates keys to stretch free quotas.</p>
         <ul class="tick-chips alt"><li>Groq</li><li>Gemini</li><li>Dynamic</li></ul>
         <a class="text-link" href="guide.html"><span data-i18n="f.ai.link">Get a free key</span> <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" class="rot-r"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg></a>
       </article>
@@ -238,7 +238,7 @@ d.setAttribute('data-theme',t);})();
       <article class="card b-local reveal">
         <div class="card-ic tone-cyan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg></div>
         <h3 data-i18n="f.local.title">Local-first</h3>
-        <p data-i18n="f.local.body">Notes, audio and settings live on your device. No account, no telemetry. AI requests go straight from your phone to your provider.</p>
+        <p data-i18n="f.local.body">Notes, audio and settings live on your device. No account, no telemetry. When you use AI, the audio or text goes straight from your phone to your provider (Groq or Google Gemini) with your key; Obinot never sees it. Groq doesn’t train on your content; Gemini’s free tier may use it to improve Google products.</p>
         <ul class="tick-chips">
           <li><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg><span data-i18n="chip.noaccount">No account</span></li>
           <li><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg><span data-i18n="chip.notelemetry">No telemetry</span></li>
@@ -340,13 +340,13 @@ d.setAttribute('data-theme',t);})();
     </div>
     <ol class="start-steps">
       <li class="card reveal"><span class="sn">1</span><h3 data-i18n="start.s1.title">Install the app</h3><p data-i18n="start.s1.body">Android: download the APK and allow the install once. iOS: install the unsigned IPA with AltStore, SideStore or your sideload tool.</p></li>
-      <li class="card reveal" style="--d:.08s"><span class="sn">2</span><h3 data-i18n="start.s2.title">Add a free API key</h3><p data-i18n="start.s2.body">Pick Groq, Gemini or both. Creating a key takes about two minutes.</p></li>
+      <li class="card reveal" style="--d:.08s"><span class="sn">2</span><h3 data-i18n="start.s2.title">Add a free API key</h3><p data-i18n="start.s2.body">Pick Groq (recommended). Creating a key takes about two minutes.</p></li>
       <li class="card reveal" style="--d:.16s"><span class="sn">3</span><h3 data-i18n="start.s3.title">Press record</h3><p data-i18n="start.s3.body">Talk. Open the note. That's it.</p></li>
     </ol>
     <div class="prov reveal">
-      <div class="prov-card"><strong>Groq</strong><span data-i18n="prov.groq">Recommended for its blazing fast speed.</span></div>
-      <div class="prov-card"><strong>Gemini</strong><span data-i18n="prov.gemini">Best for very long audio recordings (not recommended for free API).</span></div>
-      <div class="prov-card"><strong>Dynamic</strong><span data-i18n="prov.dynamic">Both working together, picking the best for each task.</span></div>
+      <div class="prov-card"><strong>Groq</strong><span data-i18n="prov.groq">Recommended. Blazing fast and doesn’t train on your content or keep your requests by default.</span></div>
+      <div class="prov-card"><strong>Dynamic</strong><span data-i18n="prov.dynamic">Groq first; Gemini only for very long audio or text.</span></div>
+      <div class="prov-card"><strong>Gemini</strong><span data-i18n="prov.gemini">Only for very long recordings. Its free tier may use what you send to improve Google products.</span></div>
     </div>
     <div class="cta-row center reveal">
       <a href="guide.html" class="btn btn-filled btn-lg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12.65 10A5.99 5.99 0 0 0 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6a5.99 5.99 0 0 0 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg><span data-i18n="start.guide">Read the guide</span></a>

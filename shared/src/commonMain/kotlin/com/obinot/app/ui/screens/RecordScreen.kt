@@ -196,6 +196,12 @@ fun RecordScreen(
         else -> waitingVoiceText
     }
 
+    // El recuadro de transcripción solo se muestra si hay transcripción en vivo
+    // real (modo rápido o modo preciso con Live Text activado y soportado).
+    // En modo preciso sin Live Text estorba: se oculta y la pantalla respira.
+    val showLiveBox = recognizedText.isNotEmpty() || recordMode == 0 ||
+        (liveTranscriptEnabled && supportsLiveTranscript)
+
     val scrollState = rememberScrollState()
 
     val dropModifier = rememberFileDropImporter(
@@ -461,7 +467,7 @@ fun RecordScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = 168.dp)
+                                .padding(bottom = if (showLiveBox) 168.dp else 12.dp)
                                 .alpha(topAlpha)
                                 .animateEnterExit(enter = slideInVertically { -50 } + fadeIn()),
                             horizontalAlignment = Alignment.Start
@@ -576,6 +582,7 @@ fun RecordScreen(
                             Spacer(modifier = Modifier.weight(0.5f))
                         }
 
+                        if (showLiveBox) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -686,6 +693,7 @@ fun RecordScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     }
 

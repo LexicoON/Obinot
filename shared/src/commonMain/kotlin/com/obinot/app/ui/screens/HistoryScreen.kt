@@ -62,7 +62,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NewReleases
@@ -102,6 +102,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -206,6 +208,7 @@ fun HistoryScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     var isSearchFocused by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
 
     val gridPref = rememberFlagPref("is_grid_view", true)
     var isGridView by remember { mutableStateOf(gridPref.value) }
@@ -305,11 +308,16 @@ fun HistoryScreen(
         onFirstImported = onNoteClick
     )
 
-    BackHandler(enabled = isSearchFocused || searchQuery.isNotEmpty() || selectionMode || drawerState.isOpen) {
+    BackHandler(enabled = searchOpen || isSearchFocused || searchQuery.isNotEmpty() || selectionMode || drawerState.isOpen) {
         if (drawerState.isOpen) {
             coroutineScope.launch { drawerState.close() }
         } else if (selectionMode) {
             selectionMode = false; selectedNotes = emptySet()
+        } else if (searchOpen) {
+            focusManager.clearFocus()
+            viewModel.updateSearchQuery("")
+            isSearchFocused = false
+            searchOpen = false
         } else if (isSearchFocused) {
             focusManager.clearFocus()
         } else {
@@ -377,6 +385,52 @@ fun HistoryScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                        }
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    // ---------- View (grid/list) ----------
+                    DrawerSectionHeader(
+                        icon = Icons.Outlined.GridView,
+                        title = stringResource(Res.string.history_view_section)
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(expressiveSegmentedSpacing)
+                    ) {
+                        BouncyToggleButton(
+                            checked = isGridView,
+                            onCheckedChange = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                isGridView = true
+                                gridPref.set(true)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Outlined.GridView,
+                                contentDescription = stringResource(Res.string.history_view_grid),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        BouncyToggleButton(
+                            checked = !isGridView,
+                            onCheckedChange = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                isGridView = false
+                                gridPref.set(false)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Outlined.ViewAgenda,
+                                contentDescription = stringResource(Res.string.history_view_list),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
 
@@ -449,7 +503,7 @@ fun HistoryScreen(
                         text = stringResource(Res.string.history_all_notes),
                         leadingContent = {
                             Icon(
-                                Icons.Default.History,
+                                Icons.Default.StickyNote2,
                                 contentDescription = null,
                                 tint = if (selectedLabels.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
@@ -704,21 +758,23 @@ fun HistoryScreen(
                     }
                 } else {
                     with(animatedVisibilityScope) {
-                        MorphingSearchBar(
+                        NotesTopBar(
                             query = searchQuery,
                             onQueryChange = { viewModel.updateSearchQuery(it) },
-                            isFocused = isSearchFocused,
+                            isSearchOpen = searchOpen,
+                            onSearchOpenChange = { open ->
+                                searchOpen = open
+                                if (!open) {
+                                    viewModel.updateSearchQuery("")
+                                    focusManager.clearFocus()
+                                    isSearchFocused = false
+                                }
+                            },
                             onFocusChange = { isSearchFocused = it },
-                            onClearFocus = { focusManager.clearFocus() },
                             onMenuClick = {
                                 if (!isTransitioning) {
                                     coroutineScope.launch { drawerState.open() }
                                 }
-                            },
-                            isGridView = isGridView,
-                            onToggleViewClick = {
-                                isGridView = !isGridView
-                                gridPref.set(isGridView)
                             },
                             modifier = Modifier.animateEnterExit(
                                 enter = scaleIn(initialScale = 0.9f, animationSpec = tween(300)) + fadeIn(tween(300)),
@@ -923,7 +979,7 @@ fun HistoryScreen(
                                 if (unpinnedNotes.isNotEmpty()) {
                                     item(span = StaggeredGridItemSpan.FullLine) {
                                         HistorySectionChip(
-                                            icon = Icons.Default.History,
+                                            icon = Icons.Default.StickyNote2,
                                             title = stringResource(Res.string.history_section_collection),
                                             count = unpinnedNotes.size,
                                             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
@@ -1804,60 +1860,67 @@ fun DismissibleNoteCard(
 }
 
 // ============================================================
-// Morphing search bar
+// Notes top bar — barra flotante de Notas (título + lupa)
 // ============================================================
 
 @Composable
-fun MorphingSearchBar(
+fun NotesTopBar(
     query: String,
     onQueryChange: (String) -> Unit,
-    isFocused: Boolean,
+    isSearchOpen: Boolean,
+    onSearchOpenChange: (Boolean) -> Unit,
     onFocusChange: (Boolean) -> Unit,
-    onClearFocus: () -> Unit,
     onMenuClick: () -> Unit,
-    isGridView: Boolean,
-    onToggleViewClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val topInsets = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
     val safeTopMargin = if (topInsets < 24.dp) 24.dp else topInsets
+    val focusRequester = remember { FocusRequester() }
 
-    val cornerRadius by animateDpAsState(targetValue = if (isFocused) 0.dp else 50.dp, animationSpec = spring(), label = "corner")
-    val topMargin by animateDpAsState(targetValue = if (isFocused) 0.dp else safeTopMargin + 8.dp, animationSpec = spring(), label = "tMargin")
-    val innerTopPadding by animateDpAsState(targetValue = if (isFocused) safeTopMargin + 16.dp else 12.dp, animationSpec = spring(), label = "innerTopPad")
-    val outerHorizontalPadding by animateDpAsState(targetValue = if (isFocused) 0.dp else 8.dp, animationSpec = spring(), label = "outerHPad")
+    LaunchedEffect(isSearchOpen) {
+        if (isSearchOpen) {
+            try {
+                focusRequester.requestFocus()
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = topMargin, bottom = 8.dp)
-            .padding(horizontal = outerHorizontalPadding)
+            .padding(top = safeTopMargin + 8.dp, bottom = 8.dp)
+            .padding(horizontal = 12.dp)
     ) {
-        AnimatedVisibility(
-            visible = !isFocused,
-            enter = expandHorizontally(animationSpec = spring()) + fadeIn(animationSpec = spring()),
-            exit = shrinkHorizontally(animationSpec = spring()) + fadeOut(animationSpec = spring())
-        ) {
+        if (!isSearchOpen) {
             BouncyIconButton(onClick = onMenuClick) {
                 Icon(Icons.Default.Menu, stringResource(Res.string.history_menu_cd), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(cornerRadius))
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
+            Text(
+                text = stringResource(Res.string.nav_history),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp)
+            )
+            BouncyIconButton(onClick = { onSearchOpenChange(true) }) {
+                Icon(Icons.Default.Search, stringResource(Res.string.common_search), tint = MaterialTheme.colorScheme.onSurface)
+            }
+        } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .padding(start = 16.dp, end = 16.dp, top = innerTopPadding, bottom = 12.dp)
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 14.dp)
                     .defaultMinSize(minHeight = 48.dp)
             ) {
                 Icon(Icons.Default.Search, stringResource(Res.string.common_search), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
@@ -1871,30 +1934,25 @@ fun MorphingSearchBar(
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { onFocusChange(it.isFocused) }
                     )
                 }
-                if (isFocused || query.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(Res.string.history_close_cd),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable { onQueryChange(""); onClearFocus() }
-                    )
-                }
-            }
-        }
-
-        AnimatedVisibility(
-            visible = !isFocused,
-            enter = expandHorizontally(animationSpec = spring()) + fadeIn(animationSpec = spring()),
-            exit = shrinkHorizontally(animationSpec = spring()) + fadeOut(animationSpec = spring())
-        ) {
-            BouncyIconButton(onClick = onToggleViewClick) {
                 Icon(
-                    imageVector = if (isGridView) Icons.Outlined.ViewAgenda else Icons.Outlined.GridView,
-                    contentDescription = stringResource(Res.string.history_toggle_view_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(Res.string.history_close_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onQueryChange("")
+                            onSearchOpenChange(false)
+                        }
                 )
             }
         }
