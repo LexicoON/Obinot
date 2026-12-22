@@ -47,7 +47,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -1464,7 +1464,7 @@ fun MoveToMySpaceSheet(
             if (selectedCount > 1) {
                 Spacer(Modifier.height(8.dp))
                 MoveModeCard(
-                    icon = Icons.Default.StickyNote2,
+                    icon = Icons.AutoMirrored.Filled.StickyNote2,
                     title = stringResource(Res.string.myspace_move_merge),
                     description = stringResource(Res.string.myspace_move_merge_desc),
                     selected = mode == HistoryViewModel.MoveMode.MERGE,
@@ -1502,7 +1502,7 @@ fun MoveToMySpaceSheet(
                         fontWeight = FontWeight.Bold
                     )
                 } else {
-                    Icon(Icons.Default.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(Res.string.myspace_move_action), fontWeight = FontWeight.Bold)
                 }

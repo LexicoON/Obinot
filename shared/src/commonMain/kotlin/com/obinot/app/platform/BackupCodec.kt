@@ -112,26 +112,35 @@ private fun readBackupZipFromStream(input: KmpInputStream, audioDirPath: String)
     var labelsJson: String? = null
     var settingsJson: String? = null
     val audioPaths = mutableMapOf<String, String>()
+    var extractedAudioBytes = 0L
     ZipInputStream(input).use { zip ->
         while (true) {
             val entry = zip.nextEntry ?: break
             when {
-                entry.name == "notes.json" -> notesJson = zip.readBytes().decodeToString()
-                entry.name == "labels.json" -> labelsJson = zip.readBytes().decodeToString()
-                entry.name == "settings.json" -> settingsJson = zip.readBytes().decodeToString()
+                entry.name == "notes.json" -> notesJson = zip.readTextCapped(MAX_BACKUP_JSON_BYTES)?.decodeToString()
+                entry.name == "labels.json" -> labelsJson = zip.readTextCapped(MAX_BACKUP_JSON_BYTES)?.decodeToString()
+                entry.name == "settings.json" -> settingsJson = zip.readTextCapped(MAX_BACKUP_JSON_BYTES)?.decodeToString()
                 entry.name.startsWith("audio/") -> {
-                    val fileName = entry.name.removePrefix("audio/").substringAfterLast('/')
-                    if (fileName.isNotEmpty()) {
+                    val rawName = entry.name.removePrefix("audio/").substringAfterLast('/')
+                    // Seguridad: solo nombres de archivo simples (sin rutas ni "..").
+                    val fileName = rawName.filter { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
+                    val safe = fileName.isNotEmpty() && fileName != "." && fileName != ".." &&
+                        !fileName.startsWith(".") && fileName.length <= 120
+                    if (safe && extractedAudioBytes < MAX_BACKUP_AUDIO_BYTES) {
                         val destPath = "$audioDirPath/$fileName"
+                        var written = 0L
                         FileSystem.SYSTEM.write(destPath.toPath()) {
                             val buf = ByteArray(64 * 1024)
                             while (true) {
                                 val n = zip.read(buf, 0, buf.size)
                                 if (n == -1) break
+                                written += n
+                                extractedAudioBytes += n
+                                if (extractedAudioBytes > MAX_BACKUP_AUDIO_BYTES) break
                                 write(buf, 0, n)
                             }
                         }
-                        audioPaths[fileName] = destPath
+                        if (written > 0) audioPaths[fileName] = destPath
                     }
                 }
             }
@@ -240,4 +249,22 @@ private fun crc32OfFile(path: okio.Path): Long {
         }
     }
     return crc.inv().toLong() and 0xFFFFFFFFL
+}
+
+private const val MAX_BACKUP_JSON_BYTES = 32L * 1024 * 1024
+private const val MAX_BACKUP_AUDIO_BYTES = 2L * 1024 * 1024 * 1024
+
+/** Lee como máximo [maxBytes] de la entrada actual (anti zip-bomb en JSON). */
+private fun ZipInputStream.readTextCapped(maxBytes: Long): ByteArray? {
+    val out = okio.Buffer()
+    val buf = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val n = read(buf, 0, buf.size)
+        if (n == -1) break
+        total += n
+        if (total > maxBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.readByteArray()
 }

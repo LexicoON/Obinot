@@ -53,7 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -713,7 +713,7 @@ private fun FloatingPillNavBar(
                           else MaterialTheme.colorScheme.onPrimaryContainer
     val items = listOf(
         Triple("record", Icons.Default.Mic, R.string.nav_record),
-        Triple("history", Icons.Default.StickyNote2, R.string.nav_history),
+        Triple("history", Icons.AutoMirrored.Filled.StickyNote2, R.string.nav_history),
         Triple("settings", Icons.Default.Settings, R.string.nav_settings)
     )
 

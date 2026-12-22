@@ -28,7 +28,9 @@ path = "src/bin/uniffi-bindgen.rs"
 required-features = ["cli"]
 
 [profile.release]
-opt-level = "s"
-lto = "thin"
+# Perfil agresivo por tamaño: los .so se empaquetan por ABI (3 ABI en Android)
+# y la .a se enlaza en el framework de iOS; priorizamos peso mínimo.
+opt-level = "z"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"

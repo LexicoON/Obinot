@@ -69,13 +69,23 @@
 -keep class com.obinot.app.utils.RecordingService { *; }
 
 # ---------- KMP shared core ----------
--keep class com.obinot.core.** { *; }
--keepclassmembers class com.obinot.core.** { *; }
+# Antes había un -keep de todo com.obinot.core.** que impedía que R8
+# optimizara/recortara TextChunker, AudioMarkers, providers, etc. Solo los
+# bindings UniFFI/JNA (diagramas) necesitan keep; el resto se referencia
+# estáticamente desde Kotlin.
 -dontwarn com.obinot.core.**
 
 # ---------- JNA / UniFFI (Rust diagrams) ----------
 -keep class com.sun.jna.** { *; }
 -keepclassmembers class * extends com.sun.jna.** { public *; }
+-keep class com.obinot.core.diagrams.** { *; }
 -keepclassmembers class com.obinot.core.diagrams.** { *; }
 -dontwarn com.sun.jna.**
 -dontwarn java.awt.**
+
+# ---------- Logs en release ----------
+# Quita Log.v/Log.d (providerLogDebug por request, etc.) del APK release.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}

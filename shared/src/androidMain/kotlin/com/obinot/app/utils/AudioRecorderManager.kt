@@ -84,7 +84,6 @@ class AudioRecorderManager(private val context: Context) : AudioRecorder {
     private var originalAlarmVolume = -1
     private var originalVoiceCallVolume = -1
     private var originalRingerMode = -1
-    private var originalHapticFeedbackStatus = -1
 
     // ============================================================
     // Volume muting
@@ -110,11 +109,6 @@ class AudioRecorderManager(private val context: Context) : AudioRecorder {
             try { audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0) } catch (e: Exception) {}
             try { audioManager.setStreamVolume(AudioManager.STREAM_ALARM, 0, 0) } catch (e: Exception) {}
             try { audioManager.setStreamVolume(AudioManager.STREAM_VOICE_CALL, 0, 0) } catch (e: Exception) {}
-
-            try {
-                originalHapticFeedbackStatus = Settings.System.getInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 1)
-                Settings.System.putInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, 0)
-            } catch (e: Exception) {}
 
         } catch (e: Exception) {
             Log.e(TAG, "forceMuteAllBeeps", e)
@@ -153,12 +147,6 @@ class AudioRecorderManager(private val context: Context) : AudioRecorder {
                 originalVoiceCallVolume = -1
             }
 
-            if (originalHapticFeedbackStatus != -1) {
-                try {
-                    Settings.System.putInt(context.contentResolver, Settings.System.SOUND_EFFECTS_ENABLED, originalHapticFeedbackStatus)
-                } catch (e: Exception) {}
-                originalHapticFeedbackStatus = -1
-            }
         } catch (e: Exception) {
             Log.e(TAG, "restoreAllVolumes", e)
         }

@@ -79,7 +79,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.StickyNote2
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NewReleases
@@ -572,7 +572,7 @@ fun HistoryScreen(
                         text = stringResource(Res.string.history_all_notes),
                         leadingContent = {
                             Icon(
-                                Icons.Default.StickyNote2,
+                                Icons.AutoMirrored.Filled.StickyNote2,
                                 contentDescription = null,
                                 tint = if (selectedLabels.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
@@ -1102,7 +1102,7 @@ fun HistoryScreen(
                                 if (unpinnedNotes.isNotEmpty()) {
                                     item(span = StaggeredGridItemSpan.FullLine) {
                                         HistorySectionChip(
-                                            icon = Icons.Default.StickyNote2,
+                                            icon = Icons.AutoMirrored.Filled.StickyNote2,
                                             title = stringResource(Res.string.history_section_collection),
                                             count = unpinnedNotes.size,
                                             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
@@ -1924,7 +1924,7 @@ private fun SelectionDropdownMenu(
         }
         DropdownMenuItem(
             text = { Text(stringResource(Res.string.myspace_move_to)) },
-            leadingIcon = { Icon(Icons.Default.StickyNote2, contentDescription = null) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.StickyNote2, contentDescription = null) },
             onClick = onMoveToMySpace
         )
         DropdownMenuItem(
@@ -2339,7 +2339,7 @@ fun NotesTopBar(
                 onCheckedChange = { onSpaceChange(NoteEntity.SPACE_MYSPACE) },
                 modifier = Modifier.weight(1f)
             ) {
-                Icon(Icons.Default.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Filled.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(Res.string.notes_space_myspace), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }

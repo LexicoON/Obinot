@@ -20,6 +20,11 @@ val iosDiagramsLibsPresent = listOf(
 ).all { rootProject.file("rust/obinot-diagrams/target/$it").exists() }
 
 kotlin {
+    compilerOptions {
+        // KMP: silencia el warning de 'expect'/'actual' classes en Beta (ruido en cada build).
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "com.obinot.core"
         compileSdk {
