@@ -24,7 +24,8 @@ val LocalReduceMotion = compositionLocalOf { false }
  * Se actualiza desde el root de la app con un SideEffect.
  */
 object ReduceMotionOverride {
-    @Volatile
+    // Leído desde composición/UI en cada frame; un boolean simple alcanza y es
+    // portable a iOS (kotlin.concurrent.Volatile no está en commonMain).
     var enabled: Boolean = false
 }
 
