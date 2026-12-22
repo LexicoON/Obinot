@@ -72,17 +72,20 @@ internal fun ExpressiveToggleGroup(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = if (isSelected) Icons.Default.Check else icons[index],
-                contentDescription = null,
-                modifier = Modifier.size(16.dp).scale(iconScale)
-            )
-            Spacer(Modifier.width(6.dp))
+            if (labels.size <= 2) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Default.Check else icons[index],
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp).scale(iconScale)
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 text = labels[index],
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }

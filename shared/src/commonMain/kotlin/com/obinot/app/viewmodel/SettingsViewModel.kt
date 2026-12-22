@@ -246,6 +246,16 @@ class SettingsViewModel(
                 fileName to if (ok) LocalDownloadState(downloaded = true)
                 else LocalDownloadState(failed = true)
             )
+            if (ok) {
+                // Al terminar la descarga se selecciona automáticamente ese modelo
+                // (evita que quede elegido otro que ni siquiera está descargado).
+                com.obinot.app.data.local.LocalWhisperSize.entries
+                    .firstOrNull { it.fileName == fileName }
+                    ?.let { saveLocalWhisperSize(it.index) }
+                com.obinot.app.data.local.LocalLlmTier.entries
+                    .firstOrNull { it.fileName == fileName }
+                    ?.let { saveLocalLlmTier(it.index) }
+            }
         }
     }
 

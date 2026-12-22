@@ -182,6 +182,14 @@ private val NUMBERED_LIST_REGEX = Regex("^[0-9]+\\.\\s.*")
 private val TABLE_SEPARATOR_REGEX = Regex("\\|[-:]+(\\|[-:]+)+\\|")
 private val INLINE_MARKUP_REGEX = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
 
+/** Quita marcadores inline (**negrita**, *cursiva*, `código`, [enlace](url)) para títulos. */
+private fun stripInlineMarkdown(raw: String): String = raw
+    .replace(Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)")) { it.groupValues[1] }
+    .replace(Regex("\\*\\*(.*?)\\*\\*")) { it.groupValues[1] }
+    .replace(Regex("(?<!\\w)\\*(.*?)\\*(?!\\w)")) { it.groupValues[1] }
+    .replace(Regex("(?<!\\w)_(.*?)_(?!\\w)")) { it.groupValues[1] }
+    .replace(Regex("`([^`]+)`")) { it.groupValues[1] }
+
 private fun splitInlineMathSegments(line: String): List<InlineSegment> {
     val pattern = INLINE_MATH_PATTERN
     val segments = mutableListOf<InlineSegment>()
@@ -580,7 +588,7 @@ fun MarkdownText(
 
                             trimmedLine.startsWith("# ") -> {
                                 Text(
-                                    text = trimmedLine.removePrefix("# ").trim(),
+                                    text = stripInlineMarkdown(trimmedLine.removePrefix("# ").trim()),
                                     style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     modifier = if (compact) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier.padding(top = 32.dp, bottom = 16.dp)
@@ -588,7 +596,7 @@ fun MarkdownText(
                             }
                             trimmedLine.startsWith("## ") -> {
                                 Text(
-                                    text = trimmedLine.removePrefix("## ").trim(),
+                                    text = stripInlineMarkdown(trimmedLine.removePrefix("## ").trim()),
                                     style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                                     modifier = if (compact) Modifier.padding(top = 6.dp, bottom = 3.dp) else Modifier.padding(top = 24.dp, bottom = 12.dp)
@@ -596,7 +604,7 @@ fun MarkdownText(
                             }
                             trimmedLine.startsWith("### ") -> {
                                 Text(
-                                    text = trimmedLine.removePrefix("### ").trim(),
+                                    text = stripInlineMarkdown(trimmedLine.removePrefix("### ").trim()),
                                     style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
                                     modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)

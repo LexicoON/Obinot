@@ -835,4 +835,6 @@
     <string name="storage_ai_models">AI models</string>
     <string name="storage_ai_models_desc">Downloaded local models (Liquid LFM2 / Whisper).</string>
     <string name="storage_ai_model_deleted">Model deleted</string>
+    <string name="error_local_model_missing">The local model is not downloaded. Download it in Settings → AI processing.</string>
+    <string name="result_error_local_title">Could not transcribe</string>
 </resources>

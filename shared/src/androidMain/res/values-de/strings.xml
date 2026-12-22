@@ -226,4 +226,11 @@
     <!-- Note images (Wikipedia carousel) -->
 
     <!-- Native Mermaid diagrams -->
+    <string name="ai_fallback_notice">KI antwortete mit %1$s · %2$s statt %3$s</string>
+    <string name="error_local_model_missing">Das lokale Modell ist nicht heruntergeladen. Lade es in Einstellungen → KI-Verarbeitung herunter.</string>
+    <string name="loading_ai_local">Lokale Verarbeitung mit %1$s…</string>
+    <string name="loading_gemini_processing">Gemini verarbeitet…</string>
+    <string name="loading_groq_processing">Groq verarbeitet…</string>
+    <string name="loading_transcribing_gemini">Transkription mit Gemini…</string>
+    <string name="loading_transcribing_local">Transkription auf dem Gerät mit %1$s…</string>
 </resources>

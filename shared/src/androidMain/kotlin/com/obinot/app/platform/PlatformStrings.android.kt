@@ -43,11 +43,18 @@ private class AndroidAppStrings(private val context: Context) : AppStrings {
             "http_503" -> R.string.http_503
             "http_504" -> R.string.http_504
             "http_generic" -> R.string.http_generic
+            "ai_fallback_notice" -> R.string.ai_fallback_notice
+            "error_local_model_missing" -> R.string.error_local_model_missing
+            "loading_ai_local" -> R.string.loading_ai_local
             "loading_ai_structuring" -> R.string.loading_ai_structuring
             "loading_compressing" -> R.string.loading_compressing
+            "loading_gemini_processing" -> R.string.loading_gemini_processing
+            "loading_groq_processing" -> R.string.loading_groq_processing
             "loading_compressing_pct" -> R.string.loading_compressing_pct
             "loading_generating_binot" -> R.string.loading_generating_binot
+            "loading_transcribing_gemini" -> R.string.loading_transcribing_gemini
             "loading_transcribing_groq" -> R.string.loading_transcribing_groq
+            "loading_transcribing_local" -> R.string.loading_transcribing_local
             "loading_uploading_google" -> R.string.loading_uploading_google
             "processing_failed" -> R.string.processing_failed
             "restore_failed" -> R.string.restore_failed

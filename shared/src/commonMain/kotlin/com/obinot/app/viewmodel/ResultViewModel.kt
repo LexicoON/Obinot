@@ -1214,6 +1214,10 @@ class ResultViewModel(
     }
 
     private suspend fun handleExceptionError(e: Exception): String {
+        val rawMsg = e.message.orEmpty()
+        if (rawMsg.contains("not downloaded", ignoreCase = true)) {
+            return strings.get("error_local_model_missing")
+        }
         val status = e.httpStatusOrNull()
         if (status != null) {
             // Prioridad 1: mensaje del servidor. Suele ser específico (quota

@@ -1210,7 +1210,8 @@ fun ResultScreen(
                                                 (processingAi ?: persistedProcessingAi)?.let { add(it) }
                                             }
                                             val trans = transcriptionAi
-                                            if (trans != null && trans.providerId != (processingAi ?: persistedProcessingAi)?.providerId) {
+                                            val mainAi = processingAi ?: persistedProcessingAi
+                                            if (trans != null && (mainAi == null || trans.providerId != mainAi.providerId || trans.modelId != mainAi.modelId)) {
                                                 add(trans)
                                             }
                                         }
@@ -1295,7 +1296,14 @@ fun ResultScreen(
                                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
                                         Spacer(modifier = Modifier.height(16.dp))
-                                        Text(stringResource(Res.string.result_error_api_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                        val localModelError = stringResource(Res.string.error_local_model_missing)
+                                        Text(
+                                            text = if (error == localModelError) stringResource(Res.string.result_error_local_title)
+                                            else stringResource(Res.string.result_error_api_title),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = MaterialTheme.colorScheme.error,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(error!!, color = MaterialTheme.colorScheme.onErrorContainer, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                                         Spacer(modifier = Modifier.height(32.dp))

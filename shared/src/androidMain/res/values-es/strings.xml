@@ -226,4 +226,11 @@
     <!-- Note images (Wikipedia carousel) -->
 
     <!-- Native Mermaid diagrams -->
+    <string name="ai_fallback_notice">La IA respondió con %1$s · %2$s en vez de %3$s</string>
+    <string name="error_local_model_missing">El modelo local no está descargado. Descárgalo en Ajustes → Procesamiento con IA.</string>
+    <string name="loading_ai_local">Procesando localmente con %1$s…</string>
+    <string name="loading_gemini_processing">Gemini está procesando…</string>
+    <string name="loading_groq_processing">Groq está procesando…</string>
+    <string name="loading_transcribing_gemini">Transcribiendo con Gemini…</string>
+    <string name="loading_transcribing_local">Transcribiendo en el teléfono con %1$s…</string>
 </resources>
