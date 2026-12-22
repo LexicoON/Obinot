@@ -17,38 +17,46 @@ enum class LocalLlmTier(
     val fileName: String,
     val url: String,
     val sizeMb: Int,
-    val minRamGb: Int
+    val minRamGb: Int,
+    /** true = modelo de razonamiento: la plantilla abre <think> y gasta ~1.000+ tokens pensando. */
+    val reasoning: Boolean
 ) {
+    /** Gama baja/media-baja: el modelo coherente más liviano (QAD Q4_0). */
     LIGHT(
         index = 0,
         key = "light",
-        displayName = "LFM2.5 230M",
-        fileName = "LFM2.5-230M-Q4_0.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-Q4_0.gguf",
-        sizeMb = 149,
-        minRamGb = 2
+        displayName = "LFM2.5 1.2B QAD",
+        fileName = "LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf",
+        sizeMb = 696,
+        minRamGb = 4,
+        reasoning = false
     ),
+    /** Gama media/alta: 2.6B con destilación cuantizada (mejor calidad offline). */
     BALANCED(
         index = 1,
         key = "balanced",
-        displayName = "LFM2.5 350M",
-        fileName = "LFM2.5-350M-Q4_0.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/main/LFM2.5-350M-Q4_0.gguf",
-        sizeMb = 219,
-        minRamGb = 3
+        displayName = "LFM2.5 2.6B QAD",
+        fileName = "LFM2.5-2.6B-QAD-Q4_0.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2.5-2.6B-GGUF/resolve/main/LFM2.5-2.6B-QAD-Q4_0.gguf",
+        sizeMb = 1594,
+        minRamGb = 8,
+        reasoning = true
     ),
+    /** Gama alta: 2.6B en Q5_K_M para más calidad, a cambio de más RAM y tiempo. */
     CAPABLE(
         index = 2,
         key = "capable",
-        displayName = "LFM2.5 1.2B",
-        fileName = "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
-        sizeMb = 731,
-        minRamGb = 6
+        displayName = "LFM2.5 2.6B Q5",
+        fileName = "LFM2.5-2.6B-Q5_K_M.gguf",
+        url = "https://huggingface.co/LiquidAI/LFM2.5-2.6B-GGUF/resolve/main/LFM2.5-2.6B-Q5_K_M.gguf",
+        sizeMb = 1940,
+        minRamGb = 8,
+        reasoning = true
     );
 
     companion object {
-        fun fromIndex(i: Int): LocalLlmTier = entries.getOrElse(i) { BALANCED }
+        fun fromIndex(i: Int): LocalLlmTier = entries.getOrElse(i) { LIGHT }
     }
 }
 
@@ -117,7 +125,7 @@ object LocalAiState {
     /** En modo API, usar el modelo local para los chats (offline chats). */
     var localChatOffline: Boolean = false
 
-    var llmTier: Int = LocalLlmTier.BALANCED.index
+    var llmTier: Int = LocalLlmTier.LIGHT.index
     var whisperSize: Int = LocalWhisperSize.LOW.index
 
     /** Código ISO del idioma para Whisper ("es", "en"…), o null para autodetectar. */

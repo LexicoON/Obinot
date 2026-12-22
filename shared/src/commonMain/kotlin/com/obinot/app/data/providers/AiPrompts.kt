@@ -29,26 +29,29 @@ object AiPrompts {
                 )
             }
             LocalLlmProvider.PROVIDER_ID -> {
-                // Los modelos pequeños (350M–1.2B) se pierden y tardan mucho con el
-                // prompt largo de reglas de LaTeX/Mermaid/tablas. Para local dejamos
-                // solo tarea + formato + idioma y un guard de salida corto.
+                // Los modelos pequeños se pierden y tardan mucho con el prompt
+                // largo de reglas de LaTeX/Mermaid/tablas. Para local dejamos
+                // solo tarea + formato + idioma. Los prompts de LocalPrompts ya
+                // traen su propio contrato de salida; el guard solo se agrega a
+                // los que vienen de las pantallas de la API.
                 val compact = if (systemPrompt.contains("CRITICAL STRICT RULES YOU MUST OBEY:")) {
                     systemPrompt.substringBefore("CRITICAL STRICT RULES YOU MUST OBEY:").trim()
                 } else {
                     systemPrompt.trim()
                 }
-                buildString {
-                    append(
-                        "Responde directamente con el contenido útil, empezando por la respuesta, en el idioma pedido. " +
-                            "No añadas introducciones, títulos de tarea ni anuncios de traducción; " +
-                            "no expliques lo que vas a hacer ni ofrezcas ayuda extra; " +
-                            "no agregues notas, correcciones, explicaciones ni comentarios sobre tu trabajo.\n\n"
-                    )
-                    append(compact)
-                    append(
-                        "\n\nEmpieza por la primera palabra útil del contenido y termina cuando termine el contenido; " +
-                            "no incluyas cierres, secciones de correcciones ni comentarios entre paréntesis."
-                    )
+                val hasContract = compact.contains("Devolvé solo", ignoreCase = true) ||
+                    compact.contains("Respondé solo", ignoreCase = true) ||
+                    compact.contains("Respondé directo", ignoreCase = true)
+                if (hasContract) {
+                    compact
+                } else {
+                    buildString {
+                        append(
+                            "Respondé solo con el contenido final en el idioma pedido. " +
+                                "Sin saludos, preámbulos, confirmaciones, explicaciones ni cierres.\n\n"
+                        )
+                        append(compact)
+                    }
                 }
             }
             GeminiProvider.PROVIDER_ID -> buildString {

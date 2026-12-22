@@ -147,23 +147,37 @@ actual object LocalAiEngine {
         return score
     }
 
-    actual fun recommendedLlmTierIndex(): Int = when {
-        deviceScore() >= 5 -> LocalLlmTier.CAPABLE.index
-        deviceScore() >= 2 -> LocalLlmTier.BALANCED.index
-        else -> LocalLlmTier.LIGHT.index
+    actual fun recommendedLlmTierIndex(): Int {
+        // Los modelos chicos (230M/350M) no daban respuestas coherentes: el
+        // piso es LFM2.5 1.2B QAD. 2.6B es un modelo de razonamiento (gasta
+        // ~1.000+ tokens pensando), así que solo se recomienda en equipos de
+        // gama alta: 4+ núcleos grandes y RAM suficiente (totalMem real suele
+        // reportar ~0,5 GB menos que la nominal).
+        val score = deviceScore()
+        val ram = deviceRamGb
+        fun fits(tier: LocalLlmTier): Boolean = ram <= 0f || ram + 0.5f >= tier.minRamGb
+        return when {
+            score >= 7 && fits(LocalLlmTier.CAPABLE) -> LocalLlmTier.CAPABLE.index
+            score >= 6 && fits(LocalLlmTier.BALANCED) -> LocalLlmTier.BALANCED.index
+            else -> LocalLlmTier.LIGHT.index
+        }
     }
 
     actual fun recommendedWhisperSizeIndex(): Int = when {
         deviceScore() >= 5 -> LocalWhisperSize.HIGH.index
-        deviceScore() >= 2 -> LocalWhisperSize.MID.index
+        deviceScore() >= 3 -> LocalWhisperSize.MID.index
         else -> LocalWhisperSize.LOW.index
     }
 
-    /** Hilos para el LLM: núcleos de rendimiento + 2 de apoyo (equilibrio velocidad/calor). */
-    private fun llmThreads(): Int = (devicePerfCores + 2).coerceIn(2, 6)
+    /**
+     * Hilos para el LLM: solo núcleos grandes. En big.LITTLE cada token hace
+     * barrera entre hilos: si un hilo cae en un little, los grandes esperan y
+     * el modelo va mucho más lento (y calienta más).
+     */
+    private fun llmThreads(): Int = devicePerfCores.coerceIn(2, 4)
 
-    /** Hilos para Whisper: algo más que los núcleos grandes, sin saturar los little. */
-    private fun whisperThreads(): Int = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+    /** Hilos para Whisper: igual criterio, núcleos de rendimiento. */
+    private fun whisperThreads(): Int = devicePerfCores.coerceIn(2, 4)
 
     private fun modelsDir(): File = File(ctx().filesDir, "models").apply { mkdirs() }
 
@@ -271,11 +285,10 @@ actual object LocalAiEngine {
             val path = File(modelsDir(), fileName).absolutePath
             // Contexto reducido en modelos pequeños: menos RAM y menos tiempo por token.
             val contextSize = when {
-                fileName.contains("230M") -> 2560
-                fileName.contains("350M") -> 3072
+                fileName.contains("2.6B") -> 3072
                 else -> 4096
             }
-            val temp = (temperature ?: 0.3f).coerceIn(0f, 1.2f)
+            val temp = LocalOutput.snapTemperature(temperature)
             val model = ensureLlama(path, contextSize, temp)
             val wanted = maxTokens.coerceIn(32, 2400)
             // Recorta prompts que no quepan en el contexto del modelo local.
@@ -317,16 +330,17 @@ actual object LocalAiEngine {
             llmModel = null
             llmPath = null
         }
-        // Sampling según tarea: tareas deterministas (análisis/títulos) usan topP/topK bajos;
-        // el chat usa un poco más de variedad.
-        val deterministic = temperature <= 0.35f
+        // Muestreo según tarea. Liquid recomienda temp 0.1 y top_k 50 para
+        // LFM2.5 (el AAR no expone repeat_penalty/min_p). Tareas deterministas
+        // (análisis, resumen, títulos) usan 0.1; el chat usa 0.3.
+        val deterministic = temperature <= 0.15f
         val config = LlamaConfig(
             contextSize,
             llmThreads(),
             0,
             temperature,
-            if (deterministic) 0.8f else 0.92f,
-            if (deterministic) 20 else 40,
+            if (deterministic) 0.95f else 0.9f,
+            50,
             42
         )
         val loaded = Llama.loadModel(path, config)
@@ -359,9 +373,16 @@ actual object LocalAiEngine {
             try {
                 decodeToWav16kMono(source, wav)
                 val threads = whisperThreads()
+                // Si la app no fijó idioma (p. ej. "device" sin mapear), usar el
+                // locale del teléfono en vez de "auto": la autodetección corre
+                // un paso extra por bloque y puede fallar en bloques cortos.
+                val lang = language?.takeIf { it.isNotBlank() }
+                    ?: java.util.Locale.getDefault().language.takeIf { it.isNotBlank() && it != "und" }
+                    ?: "auto"
                 val cfg = WhisperConfig(
-                    language = language?.takeIf { it.isNotBlank() } ?: "auto",
-                    threads = threads
+                    language = lang,
+                    threads = threads,
+                    printTimestamps = false
                 )
                 transcribeWavChunked(model, wav, cfg).trim().takeIf { it.isNotEmpty() }
             } finally {
@@ -403,8 +424,8 @@ actual object LocalAiEngine {
                     val pcm = ByteArray(len)
                     raf.seek(44L + start)
                     raf.readFully(pcm, 0, len)
-                    // VAD simple: si el bloque es casi silencio, no gastar CPU.
-                    if (rms(pcm) >= 0.0015f) {
+                    // VAD simple: si el bloque no tiene voz, no gastar CPU.
+                    if (hasVoice(pcm)) {
                         val h = header.copyOf()
                         val bb = java.nio.ByteBuffer.wrap(h).order(java.nio.ByteOrder.LITTLE_ENDIAN)
                         bb.putInt(4, 36 + len)
@@ -429,22 +450,37 @@ actual object LocalAiEngine {
         }
     }
 
-    private fun rms(pcm: ByteArray): Float {
-        if (pcm.size < 4) return 0f
-        val samples = pcm.size / 2
-        val stride = (samples / 4000).coerceAtLeast(1)
-        var sum = 0.0
-        var n = 0
-        var i = 0
-        while (i + 1 < pcm.size) {
-            val lo = pcm[i].toInt() and 0xFF
-            val hi = pcm[i + 1].toInt()
-            val s = ((hi shl 8) or lo).toShort().toDouble() / 32768.0
-            sum += s * s
-            n++
-            i += 2 * stride
+    /**
+     * VAD por energía en frames de 20 ms (16 kHz mono PCM16 = 640 bytes).
+     *
+     * Un bloque de 30 s cuenta como voz si al menos el 4 % de sus frames supera
+     * RMS 0.004 (~-48 dBFS). El umbral anterior (RMS global 0.0015, ~-56 dBFS)
+     * quedaba por debajo del piso de ruido típico de un micrófono de teléfono,
+     * así que casi ningún bloque se saltaba; los bloques de ruido además
+     * disparan el fallback de temperatura de whisper.cpp (hasta 5 pasadas).
+     */
+    private fun hasVoice(pcm: ByteArray): Boolean {
+        val frameBytes = 640
+        val frames = pcm.size / frameBytes
+        if (frames <= 0) return false
+        val samplesPerFrame = frameBytes / 2
+        var voiced = 0
+        for (f in 0 until frames) {
+            val start = f * frameBytes
+            var sum = 0.0
+            var i = start
+            val end = start + frameBytes
+            while (i + 1 < end) {
+                val lo = pcm[i].toInt() and 0xFF
+                val hi = pcm[i + 1].toInt()
+                val s = ((hi shl 8) or lo).toShort().toDouble() / 32768.0
+                sum += s * s
+                i += 2
+            }
+            if (kotlin.math.sqrt(sum / samplesPerFrame) >= 0.004) voiced++
         }
-        return if (n == 0) 0f else kotlin.math.sqrt(sum / n).toFloat()
+        val minFrames = maxOf(1, (frames * 0.04).toInt())
+        return voiced >= minFrames
     }
 
     private suspend fun ensureWhisper(path: String): WhisperModel {

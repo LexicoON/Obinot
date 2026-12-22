@@ -206,7 +206,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
     /** 0 = procesar con API (Gemini/Groq/Dinámico), 1 = procesar local con Liquid AI LFM2. */
     val aiProcessingModeFlow: Flow<Int> = dataStore.data.map { it[AI_PROCESSING_MODE_KEY]?.coerceIn(0, 1) ?: 0 }
-    val localLlmTierFlow: Flow<Int> = dataStore.data.map { it[LOCAL_LLM_TIER_KEY]?.coerceIn(0, 2) ?: 1 }
+    val localLlmTierFlow: Flow<Int> = dataStore.data.map { it[LOCAL_LLM_TIER_KEY]?.coerceIn(0, 2) ?: 0 }
     val localWhisperEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_WHISPER_ENABLED_KEY] ?: false }
     val localWhisperSizeFlow: Flow<Int> = dataStore.data.map { it[LOCAL_WHISPER_SIZE_KEY]?.coerceIn(0, 2) ?: 1 }
     val localChatOfflineFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_CHAT_OFFLINE_KEY] ?: false }

@@ -806,13 +806,13 @@
     <string name="settings_processing_mode">Processing method</string>
     <string name="settings_processing_api">Cloud</string>
     <string name="settings_processing_local">Local</string>
-    <string name="settings_local_llm_desc">Pick a model that fits your phone's actual power (RAM + CPU). Download it once, then use it offline.</string>
+    <string name="settings_local_llm_desc">The small models (230M/350M) gave incoherent answers and were retired. Pick one that fits your phone's actual power; download it once, then use it offline.</string>
     <string name="settings_local_ram_detected">RAM %1$s GB · %2$s cores (%3$s) · recommended: %4$s</string>
     <string name="settings_local_unavailable">Local AI is only available on Android (arm64) for now.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Light · budget phones (fast, cool) · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">Balanced · mid-range (good balance) · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">Advanced · flagship (best quality) · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">Light · LFM2.5 1.2B QAD (coherent and practical for most phones) · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Balanced · LFM2.5 2.6B QAD (more capable; needs ~8 GB RAM) · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">High · LFM2.5 2.6B Q5 (best local quality; slower, for high-end) · %1$s MB</string>
     <string name="local_download_failed">Could not download. Check your connection and try again.</string>
     <string name="settings_local_whisper_title">Local transcription</string>
     <string name="settings_local_whisper_switch">Use local Whisper</string>

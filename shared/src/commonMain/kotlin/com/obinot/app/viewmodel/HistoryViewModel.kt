@@ -1103,13 +1103,15 @@ class HistoryViewModel(
                     .take(if (useLocalChat) 2000 else 6000)
                 val systemPrompt = if (useLocalChat) """
                     Sos el asistente de estas notas personales del usuario.
-                    Respondé en $aiLanguage usando SOLO las notas de abajo. Si algo no está en ellas, decilo claramente.
-                    Respondé directo en Markdown, en párrafos cortos o listas. Empezá por la respuesta: no saludes, no anuncies el idioma, no expliques lo que vas a hacer ni ofrezcas ayuda extra.
-                    Si el usuario pide crear una nota, indicá el título y el contenido en Markdown en tu respuesta.
+                    Idioma de salida: $aiLanguage.
 
                     --- NOTAS ---
                     $contextText
                     --- FIN DE LAS NOTAS ---
+
+                    Respondé la pregunta del usuario usando SOLO las notas de arriba. Si algo no está en ellas, decilo claramente.
+                    Respondé directo en Markdown, en párrafos cortos o listas. No repitas la pregunta, no saludes, no anuncies el idioma ni ofrezcas ayuda extra.
+                    Si el usuario pide crear una nota, indicá el título y el contenido en Markdown en tu respuesta.
                 """.trimIndent() else """
                     You are the AI assistant inside a folder of personal notes in Obinot.
                     Answer in $aiLanguage. Base your answers ONLY on the notes below; if something is not there, say so.
@@ -1122,7 +1124,11 @@ class HistoryViewModel(
                     $contextText
                     --- END OF NOTES ---
                 """.trimIndent()
-                val userPrompt = if (history.isNotBlank()) "Conversation so far:\n$history\n\nUser: $trimmed" else trimmed
+                val userPrompt = if (useLocalChat) {
+                    if (history.isNotBlank()) "Conversación previa:\n$history\n\nPregunta: $trimmed" else trimmed
+                } else if (history.isNotBlank()) {
+                    "Conversation so far:\n$history\n\nUser: $trimmed"
+                } else trimmed
                 val toolResponse = if (useLocalChat) null else generateToolsWithAi(
                     capability = ProviderCapability.CHAT,
                     systemPrompt = systemPrompt,

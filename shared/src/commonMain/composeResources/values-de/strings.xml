@@ -806,13 +806,13 @@
     <string name="settings_processing_mode">Verarbeitungsmethode</string>
     <string name="settings_processing_api">Cloud</string>
     <string name="settings_processing_local">Lokal</string>
-    <string name="settings_local_llm_desc">Wähle ein Modell, das zur echten Leistung deines Telefons passt (RAM + CPU). Einmal herunterladen, danach offline nutzen.</string>
+    <string name="settings_local_llm_desc">Die kleinen Modelle (230M/350M) lieferten keine kohärenten Antworten und wurden entfernt. Wähle passend zur echten Leistung deines Telefons; einmal herunterladen, danach offline nutzen.</string>
     <string name="settings_local_ram_detected">RAM %1$s GB · %2$s Kerne (%3$s) · empfohlen: %4$s</string>
     <string name="settings_local_unavailable">Lokale KI ist vorerst nur unter Android (arm64) verfügbar.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Leicht · Einstiegsklasse (flott, kühl) · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">Ausgewogen · Mittelklasse (guter Kompromiss) · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">Fortgeschritten · Oberklasse (beste Qualität) · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">Leicht · LFM2.5 1.2B QAD (kohärent und praktisch für die meisten Telefone) · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Ausgewogen · LFM2.5 2.6B QAD (leistungsfähiger; braucht ~8 GB RAM) · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">Hoch · LFM2.5 2.6B Q5 (beste lokale Qualität; langsamer, für High-End) · %1$s MB</string>
     <string name="local_download_failed">Download fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="settings_local_whisper_title">Lokale Transkription</string>
     <string name="settings_local_whisper_switch">Lokales Whisper verwenden</string>

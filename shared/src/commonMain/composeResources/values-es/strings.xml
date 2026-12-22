@@ -806,13 +806,13 @@
     <string name="settings_processing_mode">Método de procesamiento</string>
     <string name="settings_processing_api">Nube</string>
     <string name="settings_processing_local">Local</string>
-    <string name="settings_local_llm_desc">Elegí el modelo según la potencia real de tu teléfono (RAM + CPU). Se descarga una vez y después funciona sin conexión.</string>
+    <string name="settings_local_llm_desc">Los modelos chicos (230M/350M) no daban respuestas coherentes y se retiraron. Elegí según la potencia real de tu teléfono; se descarga una vez y después funciona sin conexión.</string>
     <string name="settings_local_ram_detected">RAM %1$s GB · %2$s núcleos (%3$s) · recomendado: %4$s</string>
     <string name="settings_local_unavailable">La IA local solo está disponible en Android (arm64) por ahora.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Ligero · gama baja (fluido y con menos calor) · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">Equilibrado · gama media (buen balance) · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">Avanzado · gama alta (mejor calidad) · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">Ligero · LFM2.5 1.2B QAD (coherente y práctico para la mayoría de teléfonos) · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">Equilibrado · LFM2.5 2.6B QAD (más capacidad; requiere ~8 GB de RAM) · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">Alto · LFM2.5 2.6B Q5 (máxima calidad local; más lento, para gama alta) · %1$s MB</string>
     <string name="local_download_failed">No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="settings_local_whisper_title">Transcripción local</string>
     <string name="settings_local_whisper_switch">Usar Whisper local</string>

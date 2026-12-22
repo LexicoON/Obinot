@@ -277,7 +277,10 @@ class SettingsViewModel(
                     "ggml-whisper-small-q5_1.bin",
                     "LFM2-350M-Q4_0.gguf",
                     "LFM2-700M-Q4_0.gguf",
-                    "LFM2-1.2B-Q4_K_M.gguf"
+                    "LFM2-1.2B-Q4_K_M.gguf",
+                    "LFM2.5-230M-Q4_0.gguf",
+                    "LFM2.5-350M-Q4_0.gguf",
+                    "LFM2.5-1.2B-Instruct-Q4_K_M.gguf"
                 ).forEach { legacy ->
                     if (legacy != fileName &&
                         com.obinot.app.data.local.LocalAiEngine.isModelDownloaded(legacy)) {

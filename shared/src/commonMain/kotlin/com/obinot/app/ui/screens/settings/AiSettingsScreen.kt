@@ -409,7 +409,10 @@ fun AiSettingsScreen(
             }
             ExpressiveToggleGroup(
                 selectedIndex = tempAiTask,
-                onSelect = { tempAiTask = it },
+                onSelect = {
+                    tempAiTask = it
+                    viewModel.saveAiTask(it)
+                },
                 labels = listOf(
                     stringResource(Res.string.onboarding_task_tidy),
                     stringResource(Res.string.onboarding_task_summary),
@@ -435,7 +438,10 @@ fun AiSettingsScreen(
             }
             ExpressiveToggleGroup(
                 selectedIndex = tempAiFormat,
-                onSelect = { tempAiFormat = it },
+                onSelect = {
+                    tempAiFormat = it
+                    viewModel.saveAiFormat(it)
+                },
                 labels = listOf(
                     stringResource(Res.string.onboarding_format_paragraphs),
                     stringResource(Res.string.onboarding_format_bullets)

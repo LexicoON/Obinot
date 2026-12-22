@@ -145,7 +145,9 @@ kotlin {
             implementation(libs.androidx.navigationevent)
             implementation(libs.androidx.navigationevent.compose)
             // IA local: llama.cpp y whisper.cpp precompilados (arm64-v8a, sin NDK).
-            implementation("dev.ffmpegkit-maintained:llama-android:0.1.1")
+            // llama-android se construye local con dotprod+fp16 + penalties
+            // (ver tools/llama-android/README.md); misma API que 0.1.1 de Maven.
+            implementation(files("libs/llama-android-obinot-opt.aar"))
             implementation("dev.ffmpegkit-maintained:whisper-android:1.0.0")
         }
         iosMain.dependencies {

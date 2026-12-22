@@ -2,6 +2,7 @@ package com.obinot.app.data.providers
 
 import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.local.LocalOutput
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.core.data.providers.ProviderModel
 import okio.Path
@@ -44,88 +45,39 @@ class LocalLlmProvider : AiProvider() {
         temperature: Float?
     ): String? {
         val tier = LocalAiState.selectedLlm
+        val guardedSystem = AiPrompts.forProvider(id, systemPrompt)
         val out = LocalAiEngine.generateLlm(
             fileName = tier.fileName,
-            systemPrompt = AiPrompts.forProvider(id, systemPrompt),
+            systemPrompt = guardedSystem,
             userPrompt = userPrompt,
             maxTokens = maxOutputTokens ?: 1024,
             temperature = temperature
         )
-        return out?.let { cleanLocalOutput(it) }
-    }
-
-    /** Recorta comentarios meta que los modelos pequeños agregan al final/principio. */
-    private fun cleanLocalOutput(raw: String): String {
-        var text = raw.trim()
-        // Algunos modelos LFM2.5 dejan el bloque de razonamiento <think>.
-        text = text.replace(Regex("(?is)<think>.*?</think>"), "").trim()
-        if (text.startsWith("<think>")) {
-            text = text.substringAfter("</think>", text.removePrefix("<think>")).trim()
+        val cleaned = out?.let { LocalOutput.clean(it) }.orEmpty()
+        if (LocalOutput.isUsable(cleaned, userPrompt)) return cleaned
+        // Los modelos 1.2B/2.6B a veces devuelven solo una confirmación
+        // ("Se analizó y corrigió el texto..."), repiten la pregunta o, en el
+        // 2.6B, se les acaba el presupuesto dentro de <think> (sin cierre).
+        // Un segundo intento con una orden explícita al final suele alcanzar;
+        // si falla de nuevo, devolvemos null para caer a la API si está.
+        val retryGuard = when {
+            out != null && LocalOutput.hasUnclosedThinking(out) ->
+                "\n\nCerrá el razonamiento con </think> de inmediato y escribí solo la respuesta final.\n"
+            LocalOutput.isEcho(cleaned, userPrompt) ->
+                "\n\nNo repitas la pregunta del usuario. Empezá directamente por la respuesta.\n"
+            else ->
+                "\n\nNo confirmes ni describas lo que hiciste. Devolvé directamente el contenido final solicitado, " +
+                    "empezando por la primera palabra del resultado.\n"
         }
-        // Quitar bloques de código que envuelven TODA la respuesta.
-        if (text.startsWith("```") && text.endsWith("```") && text.count { it == '\n' } >= 1) {
-            val firstNl = text.indexOf('\n')
-            if (firstNl > 0) text = text.substring(firstNl + 1).removeSuffix("```").trim()
-        }
-        // Quitar prefijos tipo "EL PROCESO ... EN ESPAÑOL:" o "Claro, aquí tienes ...:".
-        val lines = text.lines().toMutableList()
-        while (lines.isNotEmpty()) {
-            val first = lines.first().trim()
-            val upper = first.uppercase()
-            val looksMetaTitle = (first.endsWith(":") || first.endsWith("：")) && (
-                upper.contains("TRADUCC") || upper.contains("TRANSLAT") ||
-                    upper.startsWith("EL PROCESO") || upper.startsWith("AQUÍ") ||
-                    upper.startsWith("AQUI") || upper.startsWith("RESULTADO") ||
-                    upper.startsWith("OUTPUT") || upper.startsWith("HERE IS") ||
-                    upper.startsWith("CLARO") || upper.startsWith("POR SUPUESTO") ||
-                    upper.startsWith("A CONTINUACIÓN") || upper.startsWith("AQUI TIENES") ||
-                    upper.startsWith("AQUÍ TIENES") || upper.startsWith("AQUÍ ESTÁ")
-                )
-            if (looksMetaTitle) lines.removeAt(0) else break
-        }
-        text = lines.joinToString("\n").trim()
-        // Quitar anuncios iniciales en la misma línea:
-        // "Claro, aquí tienes el resultado final en español: ..."
-        val preamble = Regex(
-            "(?is)^\\s*(claro|por supuesto|perfecto|entendido|de acuerdo|aquí tienes|aqui tienes|aquí está|aqui esta|a continuación|a continuacion|este es|esta es|el resultado final|resultado final)" +
-                "[^\\n:：]{0,120}?[:：]\\s*"
+        val retry = LocalAiEngine.generateLlm(
+            fileName = tier.fileName,
+            systemPrompt = guardedSystem + retryGuard,
+            userPrompt = userPrompt,
+            maxTokens = maxOutputTokens ?: 1024,
+            temperature = temperature
         )
-        repeat(3) {
-            val next = preamble.replaceFirst(text, "")
-            if (next == text) return@repeat
-            text = next.trim()
-        }
-        // Cortar secciones meta finales típicas de LFM2 pequeño.
-        val metaHeading = Regex(
-            "(?im)^\\s*(#{1,6}\\s*)?(correcciones y mejoras|corrections and improvements|" +
-                "aclaraciones?|cambios realizados|mejoras realizadas|correcciones|notas?|notes?|explicaci[oó]n|explicaci[oó]n de cambios|comentarios?)\\s*:?\\s*$"
-        )
-        metaHeading.find(text)?.let { m ->
-            if (m.range.first > 0) text = text.substring(0, m.range.first).trim()
-        }
-        // Quitar notas finales entre paréntesis o con "Note:".
-        text = text.replace(Regex("(?is)\\n*\\(((note|nota)\\s*:.*?)\\)\\s*$"), "").trim()
-        text = text.replace(Regex("(?is)\\n*(note|nota)\\s*:.*$"), "").trim()
-        // Quitar muletillas/cierres típicos del modelo pequeño.
-        val boilerplates = listOf(
-            Regex("(?is)¡?\\s*hazlo tú mismo!?\\s*"),
-            Regex("(?is)¡?\\s*hazlo tu mismo!?\\s*"),
-            Regex("(?is)\\b(si (me)?(cesitas|necesitas|requieres|tienes)[^.!?\\n]{0,70}(ayuda|dudas|preguntas|detalles)[^.!?\\n]{0,90}[.!?]?)"),
-            Regex("(?is)¡?\\s*\\bno dudes en [^.!?\\n]*[.!?]?"),
-            Regex("(?is)\\bespero que (esto )?(te )?(ayude|sirva)[^.!?\\n]*[.!?]?"),
-            Regex("(?is)\\bavísame si [^.!?\\n]*[.!?]?"),
-            Regex("(?is)\\bif you (need|have) (any )?(questions|help|doubts)[^.!?\\n]*[.!?]?"),
-            Regex("(?is)\\bdo not hesitate to [^!.?\\n]*[.!?]?"),
-            Regex("(?is)\\bpara más información[^.!?\\n]*[.!?]?")
-        )
-        boilerplates.forEach { text = it.replace(text, "") }
-        // Restos de signos sueltos tras quitar muletillas ("... específica, ¡").
-        text = text.replace(Regex("¡(?=\\s|$|[.,;:!?])"), "")
-        text = text.replace(Regex("(?m)[ \\t]{2,}"), " ")
-            .replace(Regex("\\s+([.,;:!?])"), "$1")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
-        return text
+        val retryCleaned = retry?.let { LocalOutput.clean(it) }.orEmpty()
+        return retryCleaned.takeIf { LocalOutput.isUsable(it, userPrompt) }
     }
 
     override suspend fun transcribe(

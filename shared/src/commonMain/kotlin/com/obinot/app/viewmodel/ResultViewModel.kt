@@ -10,6 +10,7 @@ import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.local.LocalPrompts
 import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
@@ -347,9 +348,19 @@ class ResultViewModel(
 
         viewModelScope.launch {
             val lang = com.obinot.app.data.SettingsRepository.resolveAiLanguage(settingsRepository.aiLanguageFlow.first())
-            val task = settingsRepository.aiTaskFlow.first()
             val format = settingsRepository.aiFormatFlow.first()
-            val currentMeta = "<!--BINOT_META:${lang}_${task}_${format}-->"
+            // En modo local el chip "Analizar" SIEMPRE ejecuta tarea 2
+            // (analizar), aunque en Ajustes haya otra tarea para el
+            // auto-procesado: antes usaba aiTaskFlow (por defecto 0 = Ordenar)
+            // y guardaba un texto ordenado/confirmación con meta ..._0_....
+            // En modo API se mantiene la tarea configurada de siempre.
+            val localOnly = LocalAiState.localTextOnly
+            val task = if (localOnly) LocalPrompts.TASK_ANALYZE else settingsRepository.aiTaskFlow.first()
+            val currentMeta = if (localOnly) {
+                LocalPrompts.analysisMeta(lang, format)
+            } else {
+                "<!--BINOT_META:${lang}_${task}_${format}-->"
+            }
             val provider = settingsRepository.aiProviderFlow.first()
             processTextAuto(currentNote, lang, task, format, currentMeta, provider)
         }
@@ -766,7 +777,7 @@ class ResultViewModel(
                 // Los overrides de Groq (math isolation, mermaid explícito) se
                 // incorporan en el mismo prompt, así no importa qué provider
                 // termine ganando en el router.
-                val systemPrompt = """
+                val systemPrompt = if (LocalAiState.localTextOnly) LocalPrompts.explain(targetLanguage) else """
                     You are an expert encyclopedia. Explain the given term/sentence purely, briefly, and with high relevance.
                     STRICT RULES YOU MUST OBEY:
                     1. Output language MUST follow: $targetLanguage.
@@ -1075,12 +1086,13 @@ class ResultViewModel(
         val apiKeys = buildApiKeysMap(provider)
         if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) return null
 
-        val systemPrompt = """
+        val localOnly = LocalAiState.localTextOnly
+        val systemPrompt = if (localOnly) LocalPrompts.title() else """
             You write a short title for a personal note.
             Output ONLY the title (3-5 words) in the same language as the text.
             No quotes, no final period, no emojis, no explanations or commentary.
         """.trimIndent()
-        val userPrompt = "Teks:\n${transcript.take(500)}"
+        val userPrompt = "Texto:\n${transcript.take(500)}"
 
         val preferred = pickPreferredProvider(provider, MixTask.TITLE)
 
@@ -1089,7 +1101,7 @@ class ResultViewModel(
             apiKeys = apiKeys,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
-            maxOutputTokens = 32,
+            maxOutputTokens = if (localOnly && LocalAiState.selectedLlm.reasoning) 1100 else 32,
             temperature = 0.2f,
             preferredProviderId = preferred
         )
@@ -1129,8 +1141,9 @@ class ResultViewModel(
         viewModelScope.launch(ioDispatcher) {
             try {
                 val apiKeys = buildApiKeysMap(provider)
+                val localOnly = LocalAiState.localTextOnly
 
-                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) {
+                if (apiKeys.isEmpty() && !localOnly) {
                     launch(Dispatchers.Main) {
                         _error.value = strings.get("error_api_key_required_engine")
                         _processingFailed.value = true
@@ -1162,7 +1175,15 @@ class ResultViewModel(
                 // Prompt unificado. Incorpora los overrides específicos de
                 // Groq (math isolation, mermaid enforcement) al prompt general
                 // para que sirva con cualquier provider que gane el router.
-                val systemPrompt = """
+                val localSystemPrompt = LocalPrompts.process(
+                    task = task,
+                    format = format,
+                    language = language,
+                    reasoning = LocalAiState.selectedLlm.reasoning
+                )
+                val localUserContent = currentNote.rawText
+
+                val systemPrompt = if (localOnly) localSystemPrompt else """
                     [SYSTEM: TEXT PROCESSOR MODE]
                     You process text for a note-taking app, not a chatbot: never chat, greet, or comment — just return the processed text. Within that, write like a careful human editor, not a corporate style guide: match the register of the source instead of defaulting to stiff, formal phrasing.
                     TARGET LANGUAGE: $language. You MUST translate the output to $language if the input is different.
@@ -1195,7 +1216,7 @@ class ResultViewModel(
                     10. BREVITY / BREVIDAD Y LECTURA: la nota debe ser fácil de leer de un vistazo. Párrafos de 2-3 frases como máximo; cada viñeta una sola idea en una línea. No repitas lo mismo en dos secciones. No agregues datos que no estén en el texto original. Si el texto es corto, no lo infles.
                 """.trimIndent()
 
-                val userContent = "Process this text strictly into $language:\n\n${currentNote.rawText}"
+                val userContent = if (localOnly) localUserContent else "Process this text strictly into $language:\n\n${currentNote.rawText}"
 
                 val taskType = if (currentNote.rawText.length > 600) MixTask.LONG_TEXT else MixTask.SHORT_TEXT
                 val preferred = pickPreferredProvider(provider, taskType)
@@ -1216,7 +1237,12 @@ class ResultViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userContent,
-                    maxOutputTokens = when (task) {
+                    maxOutputTokens = if (localOnly) {
+                        // Topes cortos: en teléfonos el decode domina el tiempo
+                        // (700 tokens ≈ 60-90 s en un A256E). 2.6B suma margen
+                        // para su razonamiento (necesita >= 1.100 tokens).
+                        LocalPrompts.processMaxTokens(task, currentNote.rawText, LocalAiState.selectedLlm.reasoning)
+                    } else when (task) {
                         0 -> 2400  // ordenar: no truncar información de audios largos
                         1 -> 1000  // resumen (el prompt ya pide <=110 palabras)
                         else -> 1400 // análisis (el prompt ya pide <=140 palabras)
@@ -1425,23 +1451,13 @@ class ResultViewModel(
 
                 val summaryForContext = cleanSummary ?: "(no summary yet)"
 
-                val systemPrompt = if (useLocalChat) """
-                    Sos un asistente que responde preguntas sobre una nota personal del usuario.
-                    Idioma de salida: $targetLanguage. Si el usuario escribe en otro idioma, respondé en el suyo.
-                    Usá SOLO el contenido de la nota de abajo. Si la respuesta no está en la nota, decilo claramente.
-                    Respondé directo en Markdown, en párrafos cortos o listas. Empezá por la respuesta: no saludes, no anuncies el idioma, no expliques lo que vas a hacer ni ofrezcas ayuda extra.
-                    No uses tablas ni diagramas Mermaid.
-
-                    --- TÍTULO DE LA NOTA ---
-                    ${currentNote.title}
-
-                    --- RESUMEN ---
-                    $summaryForContext
-
-                    --- TEXTO DE LA NOTA ---
-                    $rawTextForContext
-                    --- FIN DE LA NOTA ---
-                """.trimIndent() else """
+                val systemPrompt = if (useLocalChat) LocalPrompts.chat(
+                    language = targetLanguage,
+                    title = currentNote.title,
+                    summary = summaryForContext,
+                    noteText = rawTextForContext,
+                    reasoning = LocalAiState.selectedLlm.reasoning
+                ) else """
                     You are an AI assistant helping the user understand their own note.
                     Output language: $targetLanguage. If the user writes in a different language, reply in the user's language instead.
 
@@ -1472,7 +1488,11 @@ class ResultViewModel(
                 // Historial: solo los últimos N mensajes, con cap total de
                 // caracteres por si los mensajes son inusualmente largos.
                 val recentMessages = _chatMessages.value.takeLast(MAX_CHAT_HISTORY_MESSAGES)
-                val conversationHistory = recentMessages
+                val priorMessages = recentMessages.dropLast(1)
+                val localHistory = priorMessages.takeLast(4).joinToString("\n") { msg ->
+                    (if (msg.role == "user") "Usuario: " else "Asistente: ") + msg.content.take(400)
+                }.let { h -> if (h.length > 1600) h.takeLast(1600) else h }
+                val apiHistory = recentMessages
                     .joinToString("\n\n") { msg ->
                         when (msg.role) {
                             "user" -> "User: ${msg.content}"
@@ -1480,9 +1500,16 @@ class ResultViewModel(
                         }
                     }
                     .let { history ->
-                        val cap = if (useLocalChat) 2600 else MAX_CHAT_HISTORY_CHARS
-                        if (history.length > cap) history.takeLast(cap) else history
+                        if (history.length > MAX_CHAT_HISTORY_CHARS) history.takeLast(MAX_CHAT_HISTORY_CHARS) else history
                     }
+                // Para el modelo local la pregunta actual va sola (o tras un
+                // resumen breve): mandar "User: ..." dentro del turno user hacía
+                // que los modelos 230M/350M repitieran la pregunta.
+                val userPrompt = if (useLocalChat) {
+                    LocalPrompts.chatUser(trimmed, localHistory)
+                } else {
+                    apiHistory
+                }
 
                 val preferred = if (useLocalChat) "local" else pickPreferredProvider(provider, MixTask.CHAT)
 
@@ -1490,9 +1517,11 @@ class ResultViewModel(
                     capability = ProviderCapability.CHAT,
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
-                    userPrompt = conversationHistory,
-                    maxOutputTokens = if (useLocalChat) 700 else 900,
-                    temperature = if (useLocalChat) 0.4f else 0.55f,
+                    userPrompt = userPrompt,
+                    maxOutputTokens = if (useLocalChat) {
+                        LocalPrompts.chatMaxTokens(LocalAiState.selectedLlm.reasoning)
+                    } else 900,
+                    temperature = if (useLocalChat) 0.3f else 0.55f,
                     preferredProviderId = preferred
                 )
 
