@@ -153,6 +153,18 @@ class SettingsViewModel(
         initialValue = 0
     )
 
+    val amoledEnabled: StateFlow<Boolean> = settingsRepository.amoledEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val desertEnabled: StateFlow<Boolean> = settingsRepository.desertEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     val recordMode: StateFlow<Int> = settingsRepository.recordModeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -343,6 +355,14 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveThemeMode(mode) }
     }
 
+    fun saveAmoledEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.saveAmoledEnabled(enabled) }
+    }
+
+    fun saveDesertEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.saveDesertEnabled(enabled) }
+    }
+
     fun saveRecordMode(mode: Int) {
         viewModelScope.launch { settingsRepository.saveRecordMode(mode) }
     }
@@ -419,6 +439,8 @@ class SettingsViewModel(
 
                 val userName = settingsRepository.userNameFlow.first()
                 val themeMode = settingsRepository.themeModeFlow.first()
+                val amoledEnabled = settingsRepository.amoledEnabledFlow.first()
+                val desertEnabled = settingsRepository.desertEnabledFlow.first()
                 val recordMode = settingsRepository.recordModeFlow.first()
                 val aiProvider = settingsRepository.aiProviderFlow.first()
                 val aiLanguage = settingsRepository.aiLanguageFlow.first()
@@ -447,6 +469,8 @@ class SettingsViewModel(
                 val settingsJson = buildJsonObject {
                     put("userName", userName)
                     put("themeMode", themeMode)
+                    put("amoledEnabled", amoledEnabled)
+                    put("desertEnabled", desertEnabled)
                     put("recordMode", recordMode)
                     put("aiProvider", aiProvider)
                     put("aiLanguage", aiLanguage)
@@ -574,6 +598,8 @@ class SettingsViewModel(
         fun bool(name: String, def: Boolean): Boolean = (obj[name] as? JsonPrimitive)?.booleanOrNull ?: def
         if (obj.containsKey("userName")) settingsRepository.saveUserName(str("userName", ""))
         if (obj.containsKey("themeMode")) settingsRepository.saveThemeMode(int("themeMode", 0))
+        if (obj.containsKey("amoledEnabled")) settingsRepository.saveAmoledEnabled(bool("amoledEnabled", false))
+        if (obj.containsKey("desertEnabled")) settingsRepository.saveDesertEnabled(bool("desertEnabled", false))
         if (obj.containsKey("recordMode")) settingsRepository.saveRecordMode(int("recordMode", 0))
         if (obj.containsKey("aiProvider")) settingsRepository.saveAiProvider(int("aiProvider", 0))
         if (obj.containsKey("aiLanguage")) settingsRepository.saveAiLanguage(str("aiLanguage", "English"))

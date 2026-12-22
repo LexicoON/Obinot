@@ -42,6 +42,62 @@ fun readerBackgroundColor(): Color {
     }
 }
 
+/**
+ * Modo desértico como variante de Duo Mode (misma identidad: tinta oscura sobre
+ * papel + acentos violeta/cian), pero con papel arena cálido en vez de blanco.
+ * Se usa cuando el estilo activo es Duo Mode y el usuario activa "Desértico".
+ */
+val DuoDesertColorScheme = lightColorScheme(
+    primary = Color(0xFF2A2118),
+    onPrimary = Color(0xFFFFFBF2),
+    primaryContainer = Color(0xFF3A2E20),
+    onPrimaryContainer = Color(0xFFFFFBF2),
+    inversePrimary = Color(0xFFD8C7AC),
+    secondary = DuoVioletLight,
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = DuoVioletContainerLight,
+    onSecondaryContainer = Color(0xFF1B0F5C),
+    tertiary = DuoCyanLight,
+    onTertiary = Color(0xFF002B33),
+    tertiaryContainer = DuoCyanContainerLight,
+    onTertiaryContainer = Color(0xFF003641),
+    background = Color(0xFFFAF1DF),
+    onBackground = Color(0xFF2A2118),
+    surface = Color(0xFFFAF1DF),
+    onSurface = Color(0xFF2A2118),
+    surfaceVariant = Color(0xFFEFE0C6),
+    onSurfaceVariant = Color(0xFF5C4E3A),
+    surfaceTint = Color(0xFF2A2118),
+    surfaceBright = Color(0xFFFFF8EA),
+    surfaceDim = Color(0xFFE6D7BB),
+    surfaceContainerLowest = Color(0xFFFFFAF0),
+    surfaceContainerLow = Color(0xFFF7EDDA),
+    surfaceContainer = Color(0xFFF7EDDA),
+    surfaceContainerHigh = Color(0xFFF0E2C8),
+    surfaceContainerHighest = Color(0xFFE8D9BC),
+    inverseSurface = Color(0xFF2A2118),
+    inverseOnSurface = Color(0xFFFAF1DF),
+    error = Color(0xFFB3261E),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    outline = Color(0xFFB9A88C),
+    outlineVariant = Color(0xFFD9C8AB),
+    scrim = Color(0xFF000000),
+    primaryFixed = Color(0xFFEFE0C6),
+    primaryFixedDim = Color(0xFFD9C8AB),
+    onPrimaryFixed = Color(0xFF2A2118),
+    onPrimaryFixedVariant = Color(0xFF3A2E20),
+    secondaryFixed = Color(0xFFDCE7FF),
+    secondaryFixedDim = Color(0xFFB9D0FF),
+    onSecondaryFixed = Color(0xFF0B2B59),
+    onSecondaryFixedVariant = Color(0xFF1F4A8A),
+    tertiaryFixed = Color(0xFFD7EEE9),
+    tertiaryFixedDim = Color(0xFFB2DCD3),
+    onTertiaryFixed = Color(0xFF043B36),
+    onTertiaryFixedVariant = Color(0xFF0B544D)
+)
+
 /** Modo desértico (light cálido): tonos arena para lectura prolongada. */
 val DesertLightColorScheme = lightColorScheme(
     primary = Color(0xFF7A5230),

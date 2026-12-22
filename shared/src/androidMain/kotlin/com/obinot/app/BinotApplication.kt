@@ -5,6 +5,7 @@ import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import okio.Path.Companion.toPath
 
 class BinotApplication : Application(), SingletonImageLoader.Factory {
 
@@ -54,6 +56,14 @@ class BinotApplication : Application(), SingletonImageLoader.Factory {
             .memoryCache {
                 MemoryCache.Builder()
                     .maxSizePercent(context, 0.12)
+                    .build()
+            }
+            // Caché en disco de imágenes (Wikimedia/Wikipedia): evita bajarlas de
+            // nuevo al reabrir una nota y se refleja en Ajustes -> Almacenamiento.
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(java.io.File(context.cacheDir, "image_cache").absolutePath.toPath())
+                    .maxSizeBytes(128L * 1024 * 1024)
                     .build()
             }
             .build()

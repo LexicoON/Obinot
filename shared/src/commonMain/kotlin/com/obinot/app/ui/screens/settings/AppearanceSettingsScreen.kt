@@ -54,6 +54,8 @@ fun AppearanceSettingsScreen(
 
     val userName by viewModel.userName.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
+    val amoledEnabled by viewModel.amoledEnabled.collectAsState()
+    val desertEnabled by viewModel.desertEnabled.collectAsState()
     val colorStyle by viewModel.colorStyle.collectAsState()
     val blurEnabled by viewModel.blurEnabled.collectAsState()
     val reduceMotion by viewModel.reduceMotion.collectAsState()
@@ -171,45 +173,44 @@ fun AppearanceSettingsScreen(
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(10.dp))
-            // El cuarto modo depende del contexto: AMOLED en oscuro, Desértico en claro.
             val systemDark = isSystemInDarkTheme()
             val effectiveDark = when (themeMode) {
-                1, 4 -> false
-                2, 3 -> true
+                1 -> false
+                2 -> true
                 else -> systemDark
             }
-            val themeToggleIndex = when (themeMode) {
-                3, 4 -> 3
-                else -> themeMode.coerceIn(0, 2)
-            }
             ExpressiveToggleGroup(
-                selectedIndex = themeToggleIndex,
-                onSelect = { index ->
-                    viewModel.saveThemeMode(
-                        if (index == 3) {
-                            if (effectiveDark) 3 else 4
-                        } else {
-                            index
-                        }
-                    )
-                },
+                selectedIndex = themeMode.coerceIn(0, 2),
+                onSelect = { index -> viewModel.saveThemeMode(index) },
                 labels = listOf(
                     stringResource(Res.string.settings_theme_auto),
                     stringResource(Res.string.settings_theme_light),
-                    stringResource(Res.string.settings_theme_dark),
-                    stringResource(
-                        if (effectiveDark) Res.string.settings_theme_amoled
-                        else Res.string.settings_theme_desert
-                    )
+                    stringResource(Res.string.settings_theme_dark)
                 ),
                 icons = listOf(
                     Icons.Default.PhoneAndroid,
                     Icons.Default.LightMode,
-                    Icons.Default.DarkMode,
-                    if (effectiveDark) Icons.Default.Contrast else Icons.Default.WbSunny
+                    Icons.Default.DarkMode
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+            SectionRowDivider()
+            // Interruptor contextual: en oscuro se ofrece AMOLED; en claro, Desértico.
+            if (effectiveDark) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_theme_amoled),
+                    description = stringResource(Res.string.settings_theme_amoled_desc),
+                    checked = amoledEnabled,
+                    onCheckedChange = { viewModel.saveAmoledEnabled(it) }
+                )
+            } else {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_theme_desert),
+                    description = stringResource(Res.string.settings_theme_desert_desc),
+                    checked = desertEnabled,
+                    onCheckedChange = { viewModel.saveDesertEnabled(it) }
+                )
+            }
             SectionRowDivider()
             SettingsSelectorRow(
                 icon = Icons.Default.Palette,

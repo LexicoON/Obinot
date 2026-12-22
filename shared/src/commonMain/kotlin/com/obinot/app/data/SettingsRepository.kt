@@ -31,6 +31,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
         // --- GLOBAL AI PREFERENCES ---
         val THEME_MODE_KEY = intPreferencesKey("theme_mode")
+        val AMOLED_ENABLED_KEY = booleanPreferencesKey("amoled_enabled")
+        val DESERT_ENABLED_KEY = booleanPreferencesKey("desert_enabled")
         val RECORD_MODE_KEY = intPreferencesKey("record_mode")
         val AI_PROVIDER_KEY = intPreferencesKey("ai_provider")
 
@@ -170,7 +172,21 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     // ============================================================
 
     val userNameFlow: Flow<String> = dataStore.data.map { it[USER_NAME_KEY] ?: "" }
-    val themeModeFlow: Flow<Int> = dataStore.data.map { it[THEME_MODE_KEY] ?: 0 }
+    // Normaliza valores legacy: 3 (AMOLED como modo) -> 2 (oscuro) y
+    // 4 (Desértico como modo) -> 1 (claro). Los interruptores van aparte.
+    val themeModeFlow: Flow<Int> = dataStore.data.map { prefs ->
+        when (val raw = prefs[THEME_MODE_KEY] ?: 0) {
+            3 -> 2
+            4 -> 1
+            else -> raw.coerceIn(0, 2)
+        }
+    }
+    val amoledEnabledFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[AMOLED_ENABLED_KEY] ?: (prefs[THEME_MODE_KEY] == 3)
+    }
+    val desertEnabledFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[DESERT_ENABLED_KEY] ?: (prefs[THEME_MODE_KEY] == 4)
+    }
     // 1 = Accurate (preciso) por defecto; 0 = Fast solo si el usuario lo elige.
     val recordModeFlow: Flow<Int> = dataStore.data.map { it[RECORD_MODE_KEY] ?: 1 }
     // 0 = Gemini, 1 = Groq, 2 = Dynamic. Groq es el default recomendado.
@@ -275,7 +291,28 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun saveThemeMode(mode: Int) {
-        dataStore.edit { it[THEME_MODE_KEY] = mode }
+        dataStore.edit { prefs ->
+            when (mode) {
+                // compat: 3 y 4 eran modos completos en versiones anteriores
+                3 -> {
+                    prefs[THEME_MODE_KEY] = 2
+                    prefs[AMOLED_ENABLED_KEY] = true
+                }
+                4 -> {
+                    prefs[THEME_MODE_KEY] = 1
+                    prefs[DESERT_ENABLED_KEY] = true
+                }
+                else -> prefs[THEME_MODE_KEY] = mode.coerceIn(0, 2)
+            }
+        }
+    }
+
+    suspend fun saveAmoledEnabled(enabled: Boolean) {
+        dataStore.edit { it[AMOLED_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun saveDesertEnabled(enabled: Boolean) {
+        dataStore.edit { it[DESERT_ENABLED_KEY] = enabled }
     }
 
     suspend fun saveRecordMode(mode: Int) {
@@ -409,7 +446,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun saveMySpaceFont(index: Int) {
-        dataStore.edit { it[MYSPACE_FONT_KEY] = index.coerceIn(0, 5) }
+        dataStore.edit { it[MYSPACE_FONT_KEY] = index.coerceIn(0, 6) }
     }
 
     suspend fun saveAiChatTooltipShown(shown: Boolean) {

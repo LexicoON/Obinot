@@ -91,6 +91,8 @@ fun IosComposeApp() {
         )
     }
     val storedThemeMode by settingsViewModel.themeMode.collectAsState()
+    val amoledEnabled by settingsViewModel.amoledEnabled.collectAsState()
+    val desertEnabled by settingsViewModel.desertEnabled.collectAsState()
     val storedColorStyle by settingsViewModel.colorStyle.collectAsState()
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
     val reduceMotion by settingsViewModel.reduceMotion.collectAsState()
@@ -102,7 +104,18 @@ fun IosComposeApp() {
     val useFrostedBar = blurEnabled && isLiveBlurSupported
     val frostedBackdrop = rememberFrostedBackdrop()
 
-    PlatformBinotTheme(themeMode = storedThemeMode, colorStyle = colorStyle) {
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val baseDark = when (storedThemeMode) {
+        1 -> false
+        2 -> true
+        else -> systemDark
+    }
+    val effectiveThemeMode = when {
+        baseDark && amoledEnabled -> 3
+        !baseDark && desertEnabled -> 4
+        else -> storedThemeMode
+    }
+    PlatformBinotTheme(themeMode = effectiveThemeMode, colorStyle = colorStyle) {
         CompositionLocalProvider(
             LocalBlurEnabled provides blurEnabled,
             LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null),

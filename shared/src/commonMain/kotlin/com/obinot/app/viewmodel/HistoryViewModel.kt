@@ -56,6 +56,12 @@ class HistoryViewModel(
         _space.value = space
     }
 
+    /** Fuerza re-suscribirse a la consulta de notas (p. ej. tras mover con IA). */
+    private val _refreshTick = MutableStateFlow(0)
+    fun refreshNotes() {
+        _refreshTick.value = _refreshTick.value + 1
+    }
+
     val folders: StateFlow<List<FolderEntity>> =
         (folderRepository?.allFolders ?: flowOf(emptyList()))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -129,8 +135,9 @@ class HistoryViewModel(
         _searchQuery,
         _selectedLabels,
         _sortMode,
-        _space
-    ) { query, labels, sort, space -> SpaceFilter(query, labels, sort, space) }
+        _space,
+        _refreshTick
+    ) { query, labels, sort, space, _ -> SpaceFilter(query, labels, sort, space) }
         .flatMapLatest { filter ->
             val query = filter.query
             val labels = filter.labels
@@ -580,9 +587,7 @@ class HistoryViewModel(
         repository.update(note.copy(coverJson = coverJson))
     }
 
-    suspend fun createFolder(name: String) {
-        folderRepository?.create(name)
-    }
+    suspend fun createFolder(name: String): Long? = folderRepository?.create(name)
 
     suspend fun deleteFolder(id: Long) {
         folderRepository?.delete(id)
@@ -650,11 +655,12 @@ class HistoryViewModel(
                     val aiLanguage = settingsRepository?.let {
                         SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
                     } ?: "English"
-                    val splitPrompt = "You split personal notes into topic-based notes. " +
-                        "Read the content, detect where one topic ends and another begins (even inside a single recording), " +
-                        "and output one note per topic in $aiLanguage. " +
+                    val splitPrompt = "You organize personal study notes into a few BROAD topic notes in $aiLanguage. " +
+                        "Group by GENERAL SUBJECT, merging subtopics, definitions, examples and consecutive explanations of the same subject into one note. " +
+                        "Prefer FEWER, more complete notes: usually 1 to 4 notes for the whole material; never create a separate note for each definition, list, formula or subtopic. " +
+                        "Only create an additional note when the general subject clearly changes (e.g. a different unit or a different class topic). " +
                         "Format EXACTLY like this for every note, with no text before the first marker and no closing remarks:\n" +
-                        "=== NOTE: <short title> ===\n<Markdown body>\n\n=== NOTE: <next title> ===\n<Markdown body>"
+                        "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
                     // Se procesa por bloques pequeños para no exceder los límites por
                     // minuto de los proveedores gratuitos cuando hay muchas notas.
                     val chunks = chunkNotesForAi(notes)
@@ -686,7 +692,23 @@ class HistoryViewModel(
                         _moveFailed.value = true
                         return@withContext false
                     }
-                    val cleaned = sections.filter { it.second.isNotBlank() }
+                    var cleaned = sections.filter { it.second.isNotBlank() }
+                    // Si los bloques generaron demasiadas notas, una pasada final
+                    // las agrupa por tema general (evita 20-30 notas por subtemas).
+                    if (cleaned.size > 4) {
+                        val joined = cleaned.joinToString("\n\n") { (t, b) -> "=== NOTE: $t ===\n$b" }
+                        if (joined.length <= AI_CONSOLIDATE_MAX_CHARS) {
+                            val mergePrompt = "You merge these personal study notes into at most 4 BROAD topic notes in $aiLanguage. " +
+                                "Combine related subtopics into one note per general subject; keep all the information, just reorganize and merge. " +
+                                "Output ONLY the resulting notes in this exact format, no preamble, no closing remarks:\n" +
+                                "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
+                            val merged = generateWithAi(mergePrompt, joined)
+                            if (merged.isSuccess) {
+                                val parsed = parseAiSections(merged.getOrThrow()).filter { it.second.isNotBlank() }
+                                if (parsed.isNotEmpty()) cleaned = parsed
+                            }
+                        }
+                    }
                     val createdIds = cleaned.map { (sectionTitle, sectionBody) ->
                         repository.insert(
                             NoteEntity(
@@ -918,7 +940,8 @@ class HistoryViewModel(
 
     companion object {
         /** Tamaño máx. de cada bloque enviado a la IA al separar por temas. */
-        private const val AI_CHUNK_CHARS = 4500
+        private const val AI_CHUNK_CHARS = 9000
+        private const val AI_CONSOLIDATE_MAX_CHARS = 16000
         /** Máx. de peticiones a la IA por operación (el resto se conserva sin cambios). */
         private const val MAX_AI_CHUNKS = 10
         fun provideFactory(

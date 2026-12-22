@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.obinot.app.resources.Res
+import com.obinot.app.resources.atkinson_hyperlegible_bold
+import com.obinot.app.resources.atkinson_hyperlegible_regular
 import com.obinot.app.resources.bricolage_grotesque_bold
 import com.obinot.app.resources.bricolage_grotesque_regular
 import com.obinot.app.resources.fraunces_bold
@@ -40,12 +42,17 @@ import com.obinot.app.resources.fraunces_regular
 import com.obinot.app.resources.fraunces_semibold
 import com.obinot.app.resources.gabarito_bold
 import com.obinot.app.resources.gabarito_regular
-import com.obinot.app.resources.instrument_serif
+import com.obinot.app.resources.jetbrains_mono_bold
+import com.obinot.app.resources.jetbrains_mono_regular
 import com.obinot.app.resources.lexend_bold
 import com.obinot.app.resources.lexend_medium
 import com.obinot.app.resources.lexend_regular
 import com.obinot.app.resources.lexend_semibold
+import com.obinot.app.resources.literata_regular
+import com.obinot.app.resources.literata_semibold
+import com.obinot.app.resources.press_start_2p
 import com.obinot.app.resources.story_script
+import com.obinot.app.resources.vt323
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.Font
@@ -76,7 +83,7 @@ const val COVER_PATTERN_COUNT = 6
 /** Cantidad de paletas disponibles. */
 const val COVER_PALETTE_COUNT = 6
 /** Nombres de fuentes para el selector de portada. */
-val COVER_FONT_NAMES = listOf("Fraunces", "Instrument Serif", "Bricolage", "Gabarito", "Story Script")
+val COVER_FONT_NAMES = listOf("Fraunces", "Bricolage", "Gabarito", "Story Script", "JetBrains Mono", "Press Start 2P", "VT323")
 
 data class CoverPalette(
     val top: Color,
@@ -101,7 +108,10 @@ val COVER_PALETTES = listOf(
 )
 
 /** Fuentes disponibles para el cuerpo de las notas de MySpace (lectura y edición). */
-val MYSPACE_READING_FONT_NAMES = listOf("Lexend", "Fraunces", "Instrument Serif", "Bricolage", "Gabarito", "Story Script")
+val MYSPACE_READING_FONT_NAMES = listOf(
+    "Lexend", "Fraunces", "Bricolage", "Gabarito",
+    "Atkinson Hyperlegible", "JetBrains Mono", "Literata"
+)
 
 @Composable
 fun mySpaceReadingFontFamily(fontId: Int): FontFamily {
@@ -113,18 +123,25 @@ fun mySpaceReadingFontFamily(fontId: Int): FontFamily {
             Font(Res.font.fraunces_extrabold, FontWeight.ExtraBold)
         )
         2 -> listOf(
-            Font(Res.font.instrument_serif, FontWeight.Normal),
-            Font(Res.font.instrument_serif, FontWeight.Bold)
-        )
-        3 -> listOf(
             Font(Res.font.bricolage_grotesque_regular, FontWeight.Normal),
             Font(Res.font.bricolage_grotesque_bold, FontWeight.Bold)
         )
-        4 -> listOf(
+        3 -> listOf(
             Font(Res.font.gabarito_regular, FontWeight.Normal),
             Font(Res.font.gabarito_bold, FontWeight.Bold)
         )
-        5 -> listOf(Font(Res.font.story_script, FontWeight.Normal))
+        4 -> listOf(
+            Font(Res.font.atkinson_hyperlegible_regular, FontWeight.Normal),
+            Font(Res.font.atkinson_hyperlegible_bold, FontWeight.Bold)
+        )
+        5 -> listOf(
+            Font(Res.font.jetbrains_mono_regular, FontWeight.Normal),
+            Font(Res.font.jetbrains_mono_bold, FontWeight.Bold)
+        )
+        6 -> listOf(
+            Font(Res.font.literata_regular, FontWeight.Normal),
+            Font(Res.font.literata_semibold, FontWeight.SemiBold)
+        )
         else -> listOf(
             Font(Res.font.lexend_regular, FontWeight.Normal),
             Font(Res.font.lexend_medium, FontWeight.Medium),
@@ -138,10 +155,12 @@ fun mySpaceReadingFontFamily(fontId: Int): FontFamily {
 @Composable
 fun coverFontFamily(fontId: Int): FontFamily {
     val font = when (fontId) {
-        1 -> Font(Res.font.instrument_serif, FontWeight.Normal)
-        2 -> Font(Res.font.bricolage_grotesque_bold, FontWeight.Normal)
-        3 -> Font(Res.font.gabarito_bold, FontWeight.Normal)
-        4 -> Font(Res.font.story_script, FontWeight.Normal)
+        1 -> Font(Res.font.bricolage_grotesque_bold, FontWeight.Normal)
+        2 -> Font(Res.font.gabarito_bold, FontWeight.Normal)
+        3 -> Font(Res.font.story_script, FontWeight.Normal)
+        4 -> Font(Res.font.jetbrains_mono_bold, FontWeight.Normal)
+        5 -> Font(Res.font.press_start_2p, FontWeight.Normal)
+        6 -> Font(Res.font.vt323, FontWeight.Normal)
         else -> Font(Res.font.fraunces_bold, FontWeight.Normal)
     }
     return remember(fontId, font) { FontFamily(font) }
@@ -157,7 +176,8 @@ fun MySpaceCoverArt(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
-    showPattern: Boolean = true
+    showPattern: Boolean = true,
+    showText: Boolean = true
 ) {
     val palette = COVER_PALETTES[cover.palette.mod(COVER_PALETTES.size)]
     val font = coverFontFamily(cover.font)
@@ -181,16 +201,18 @@ fun MySpaceCoverArt(
                 drawCoverPattern(cover.pattern, palette)
             }
         }
-        Box(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            contentAlignment = Alignment.BottomStart
-        ) {
-            AutoSizeCoverTitle(
-                text = text,
-                fontFamily = font,
-                color = palette.ink,
-                modifier = Modifier.fillMaxSize()
-            )
+        if (showText) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                AutoSizeCoverTitle(
+                    text = text,
+                    fontFamily = font,
+                    color = palette.ink,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 }

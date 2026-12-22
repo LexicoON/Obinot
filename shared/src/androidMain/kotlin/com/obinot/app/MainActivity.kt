@@ -18,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -159,6 +160,8 @@ class MainActivity : AppCompatActivity() {
                 )
             )
             val themeMode by settingsViewModel.themeMode.collectAsState()
+            val amoledEnabled by settingsViewModel.amoledEnabled.collectAsState()
+            val desertEnabled by settingsViewModel.desertEnabled.collectAsState()
             val colorStyleInt by settingsViewModel.colorStyle.collectAsState()
             val userName by settingsViewModel.userName.collectAsState()
             val duoModePrompted by settingsViewModel.duoModeMigrationPrompted.collectAsState()
@@ -172,8 +175,22 @@ class MainActivity : AppCompatActivity() {
             }
             val colorStyle = ColorStyle.entries.getOrElse(effectiveColorStyleInt) { ColorStyle.DUO_MODE }
 
+            // themeMode guardado es 0..2 (auto/claro/oscuro). Los interruptores
+            // AMOLED (en oscuro) y Desértico (en claro) se aplican encima.
+            val systemDark = isSystemInDarkTheme()
+            val baseDark = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> systemDark
+            }
+            val effectiveThemeMode = when {
+                baseDark && amoledEnabled -> 3
+                !baseDark && desertEnabled -> 4
+                else -> themeMode
+            }
+
             BinotTheme(
-                themeMode = themeMode,
+                themeMode = effectiveThemeMode,
                 colorStyle = colorStyle
             ) {
                 BinotApp(appContainer, settingsViewModel, this)

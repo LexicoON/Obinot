@@ -200,7 +200,7 @@ fun HistoryScreen(
     val isLandscape = rememberIsLandscape()
     val openUrl = rememberExternalUrlOpener()
     val fileSharer = rememberFileSharer()
-    val notes by viewModel.filteredNotes.collectAsState()
+    val rawNotes by viewModel.filteredNotes.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val latestRelease by viewModel.latestRelease.collectAsState()
     val labelColors by viewModel.labelColors.collectAsState()
@@ -227,20 +227,20 @@ fun HistoryScreen(
     var isSearchFocused by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     val space by viewModel.space.collectAsState()
+    // Filtrado síncrono por espacio: `filteredNotes` llega un instante después de
+    // cambiar de pestaña; sin esto se alcanzan a pintar notas de Audio con la UI
+    // de MySpace (y viceversa) produciendo el parpadeo.
+    val notes = remember(rawNotes, space) {
+        rawNotes.filter {
+            if (space == NoteEntity.SPACE_MYSPACE) it.space == NoteEntity.SPACE_MYSPACE
+            else it.space != NoteEntity.SPACE_MYSPACE
+        }
+    }
     val folders by viewModel.folders.collectAsState()
     val moveEvent by viewModel.moveEvent.collectAsState()
     val aiAvailable by viewModel.aiAvailable.collectAsState()
     val mySpaceFont by viewModel.mySpaceFont.collectAsState()
     val reduceMotion = LocalReduceMotion.current
-    val tabContentAlpha = remember { Animatable(1f) }
-    LaunchedEffect(space) {
-        if (reduceMotion) {
-            tabContentAlpha.snapTo(1f)
-        } else {
-            tabContentAlpha.snapTo(0f)
-            tabContentAlpha.animateTo(1f, tween(170))
-        }
-    }
     val clipboardManager = LocalClipboardManager.current
     val textSharer = rememberTextSharer()
     val exportMdLauncher = rememberFileCreateLauncher("text/markdown")
@@ -455,6 +455,8 @@ fun HistoryScreen(
 
                     Spacer(Modifier.height(20.dp))
 
+                    // Vista y etiquetas solo existen en Audio; en MySpace se ocultan.
+                    if (space != NoteEntity.SPACE_MYSPACE) {
                     // ---------- View (grid/list) ----------
                     DrawerSectionHeader(
                         icon = Icons.Outlined.GridView,
@@ -696,6 +698,8 @@ fun HistoryScreen(
                         )
                     }
 
+                    }
+
                     Spacer(Modifier.height(20.dp))
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
@@ -810,7 +814,12 @@ fun HistoryScreen(
                                     }
                                 )
                             },
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = Color.Transparent,
+                                titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                actionIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         )
                     }
                 } else {
@@ -952,11 +961,11 @@ fun HistoryScreen(
             ) {
                 val isFiltered = searchQuery.isNotEmpty() || selectedLabels.isNotEmpty()
 
-                // Cambio de pestaña con un fade rápido de la nueva vista: evita el
-                // cruce de composiciones (antes se veían notas de Audio con la UI
-                // de MySpace durante la transición).
+                // Cambio de pestaña directo (sin fade): el filtrado por espacio es
+                // síncrono con `space`, así nunca se pintan notas de Audio con la
+                // UI de MySpace ni se ve un parpadeo a negro.
                 val isMySpaceTab = space == NoteEntity.SPACE_MYSPACE && !selectionMode
-                Box(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = tabContentAlpha.value }) {
+                Box(modifier = Modifier.fillMaxSize()) {
                 if (isMySpaceTab) {
                     MySpaceTabContent(
                         notes = notes,
@@ -965,6 +974,7 @@ fun HistoryScreen(
                         aiAvailable = aiAvailable,
                         onFolderSelected = { selectedFolderId = it },
                         onCreateFolder = { name -> coroutineScope.launch { viewModel.createFolder(name) } },
+                        onCreateFolderForMove = { name -> viewModel.createFolder(name) },
                         onDeleteFolder = { folder -> coroutineScope.launch { viewModel.deleteFolder(folder.id) } },
                         onOpenNote = { note -> mySpaceOverlay = MySpaceOverlay.Reader(note.id) },
                         onDeleteNotes = { ids -> viewModel.trashNotes(ids) },
@@ -1326,6 +1336,7 @@ fun HistoryScreen(
                         inProgress = moveInProgress,
                         aiInProgress = moveInProgress && moveMode == HistoryViewModel.MoveMode.AI_SPLIT,
                         onDismiss = { if (!moveInProgress) showMoveDialog = false },
+                        onCreateFolder = { name -> viewModel.createFolder(name) },
                         onConfirm = { folderId, mode ->
                             moveFolderId = folderId
                             moveMode = mode
@@ -1336,7 +1347,12 @@ fun HistoryScreen(
                                 showMoveDialog = false
                                 selectionMode = false
                                 selectedNotes = emptySet()
-                                if (!ok) snackbarHostState.showSnackbar(getString(Res.string.myspace_move_failed))
+                                if (ok) {
+                                    selectedFolderId = folderId
+                                    viewModel.refreshNotes()
+                                } else {
+                                    snackbarHostState.showSnackbar(getString(Res.string.myspace_move_failed))
+                                }
                             }
                         }
                     )

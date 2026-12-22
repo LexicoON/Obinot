@@ -794,4 +794,8 @@
     <string name="myspace_cover_edit_hint">Personalizar portada</string>
     <string name="myspace_font_cd">Cambiar fuente de la nota</string>
     <string name="settings_theme_desert">Desértico</string>
+    <string name="myspace_move_to_folder_title">Mover a carpeta</string>
+    <string name="myspace_folder_create">Crear</string>
+    <string name="settings_theme_amoled_desc">Fondos negros puros en pantallas AMOLED</string>
+    <string name="settings_theme_desert_desc">Tonos arena cálidos manteniendo Duo Mode</string>
 </resources>

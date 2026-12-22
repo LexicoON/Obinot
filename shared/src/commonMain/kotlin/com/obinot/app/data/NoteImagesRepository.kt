@@ -57,7 +57,8 @@ data class NoteImage(
 internal data class SearchPlan(
     val exactTitle: String?,
     val contentQuery: String?,
-    val keywordQuery: String?
+    val keywordQuery: String?,
+    val keywords: List<String> = emptyList()
 ) {
     val isEmpty: Boolean get() = exactTitle == null && contentQuery == null && keywordQuery == null
 
@@ -306,16 +307,24 @@ object NoteImagesRepository {
         }
         if (collected.size >= ENOUGH_IMAGES) return collected.take(MAX_RESULTS)
 
-        // 2) Busqueda por contexto (primera clausula del resumen) en articulos.
-        //    Si no hay resultados se prueban consultas cada vez mas cortas.
+        // 2) Busqueda de articulos con contexto. Solo se aceptan resultados cuyo
+        //    TITULO comparte un termino real con la nota: la busqueda de MediaWiki
+        //    devuelve cualquier articulo que case con UNA palabra de la consulta,
+        //    y antes se colaban temas sin relacion (p. ej. "reproducción" -> arte).
+        val terms = planTerms(plan)
         val kw = plan.keywordQuery
         val queries = listOfNotNull(
-            plan.contentQuery,
             kw,
+            plan.contentQuery,
             kw?.split(' ')?.take(3)?.joinToString(" ")
         ).distinct()
         for (query in queries) {
-            val hits = searchArticles(lang, query, MAX_ARTICLES).filterNot { it.title in triedArticles }
+            val rawHits = searchArticles(lang, query, MAX_ARTICLES * 2)
+            val hits = rawHits
+                .filter { it.leadImage != null && it.title !in triedArticles }
+                .filter { terms.isEmpty() || titleMatchesTerms(it.title, terms) }
+                .sortedByDescending { titleMatchScore(it.title, terms) }
+                .take(MAX_ARTICLES)
             if (hits.isEmpty()) continue
             triedArticles += hits.map { it.title }
             val more = imagesForArticles(lang, hits, plan)
@@ -326,17 +335,76 @@ object NoteImagesRepository {
         if (collected.isNotEmpty()) return collected.take(MAX_RESULTS)
 
         // 3) Fallback: busqueda de archivos con las palabras clave locales,
-        //    acotadas a los 3 terminos mas importantes para no exigir demasiado.
+        //    acotadas a los 3 terminos mas importantes. Se filtra por terminos
+        //    de la nota para no colar imagenes sin relacion.
         val fallbackQuery = plan.keywordQuery?.split(' ')?.take(3)?.joinToString(" ")
             ?: plan.contentQuery ?: plan.exactTitle
         if (fallbackQuery != null) {
             val kwKey = keywordKey(lang, "files|$fallbackQuery")
             cacheGet(kwKey)?.let { return it }
-            val images = searchFiles(lang, fallbackQuery).take(MAX_RESULTS)
+            val rawImages = searchFiles(lang, fallbackQuery)
+            val images = if (terms.isEmpty()) rawImages.take(MAX_RESULTS)
+            else rawImages.filter { imageRelevantToTerms(it, terms) }.take(MAX_RESULTS)
             if (images.isNotEmpty()) cachePut(kwKey, images)
             return images
         }
         return emptyList()
+    }
+
+    // ------------------------------------------------------------
+    // Relevancia de resultados de Wikipedia (evita temas sin relacion)
+    // ------------------------------------------------------------
+
+    private fun normalizeForMatch(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw.lowercase()) {
+            val mapped = when (ch) {
+                'á', 'à', 'ä', 'â', 'ã' -> 'a'
+                'é', 'è', 'ë', 'ê' -> 'e'
+                'í', 'ì', 'ï', 'î' -> 'i'
+                'ó', 'ò', 'ö', 'ô', 'õ' -> 'o'
+                'ú', 'ù', 'ü', 'û' -> 'u'
+                'ñ' -> 'n'
+                'ç' -> 'c'
+                else -> ch
+            }
+            if (mapped.isLetterOrDigit()) sb.append(mapped) else sb.append(' ')
+        }
+        return sb.toString()
+    }
+
+    private fun stemWord(word: String): String = when {
+        word.length > 5 && word.endsWith("es") -> word.dropLast(2)
+        word.length > 4 && word.endsWith("s") -> word.dropLast(1)
+        else -> word
+    }
+
+    private fun termsFromText(raw: String, minLen: Int = 3): List<String> =
+        normalizeForMatch(raw).split(' ')
+            .map { it.trim() }
+            .filter { it.length >= minLen && it !in KEYWORD_STOP_WORDS }
+            .map { stemWord(it) }
+            .distinct()
+
+    private fun planTerms(plan: SearchPlan): List<String> {
+        val fromKeywords = plan.keywords.flatMap { termsFromText(it, minLen = 4) }
+        val fromTitle = plan.exactTitle?.let { termsFromText(it, minLen = 4) }.orEmpty()
+        val fromContent = plan.contentQuery?.let { termsFromText(it, minLen = 4) }.orEmpty()
+        return (fromKeywords + fromTitle + fromContent).distinct()
+    }
+
+    private fun titleMatchScore(title: String, terms: List<String>): Int {
+        if (terms.isEmpty()) return 0
+        val titleTerms = termsFromText(title, minLen = 3).toSet()
+        return titleTerms.count { it in terms }
+    }
+
+    private fun titleMatchesTerms(title: String, terms: List<String>): Boolean =
+        titleMatchScore(title, terms) > 0
+
+    private fun imageRelevantToTerms(image: NoteImage, terms: List<String>): Boolean {
+        val haystack = termsFromText(image.id + " " + image.caption, minLen = 3).toSet()
+        return haystack.any { it in terms }
     }
 
     /**
@@ -691,7 +759,8 @@ object NoteImagesRepository {
         return SearchPlan(
             exactTitle = exactTitle,
             contentQuery = contentQuery ?: keywordQuery,
-            keywordQuery = keywordQuery
+            keywordQuery = keywordQuery,
+            keywords = extractKeyphrases(title, labels, summary)
         )
     }
 

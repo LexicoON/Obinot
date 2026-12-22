@@ -794,4 +794,8 @@
     <string name="myspace_cover_edit_hint">Cover anpassen</string>
     <string name="myspace_font_cd">Schriftart der Notiz ändern</string>
     <string name="settings_theme_desert">Wüste</string>
+    <string name="myspace_move_to_folder_title">In Ordner verschieben</string>
+    <string name="myspace_folder_create">Erstellen</string>
+    <string name="settings_theme_amoled_desc">Rein schwarzer Hintergrund auf AMOLED-Displays</string>
+    <string name="settings_theme_desert_desc">Warme Sandtöne, behält den Duo-Modus bei</string>
 </resources>

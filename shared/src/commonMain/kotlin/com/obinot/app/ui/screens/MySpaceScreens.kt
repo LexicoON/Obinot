@@ -67,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -94,6 +95,8 @@ import com.obinot.app.ui.components.BouncyButton
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalBottomBarInset
+import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.frostedSurface
 import com.obinot.app.ui.components.MarkdownText
 import com.obinot.app.ui.components.TextExportSheet
 import com.obinot.app.ui.theme.readerBackgroundColor
@@ -120,6 +123,7 @@ fun MySpaceTabContent(
     aiAvailable: Boolean,
     onFolderSelected: (Long?) -> Unit,
     onCreateFolder: (String) -> Unit,
+    onCreateFolderForMove: suspend (String) -> Long?,
     onDeleteFolder: (FolderEntity) -> Unit,
     onOpenNote: (NoteEntity) -> Unit,
     onDeleteNotes: suspend (Set<Int>) -> Unit,
@@ -155,8 +159,11 @@ fun MySpaceTabContent(
     val mdSuccessMsg = stringResource(Res.string.result_export_markdown_success)
     val mdFailedMsg = stringResource(Res.string.result_export_markdown_failed)
 
+    // Carpetas reales: la vista sin carpeta muestra solo las notas sueltas;
+    // las que están en una carpeta se ven únicamente dentro de ella.
+    val unfiledNotes = remember(notes) { notes.filter { it.folderId == null } }
     val visibleNotes = remember(notes, selectedFolderId) {
-        if (selectedFolderId == null) notes else notes.filter { it.folderId == selectedFolderId }
+        if (selectedFolderId == null) unfiledNotes else notes.filter { it.folderId == selectedFolderId }
     }
 
     // Evita seleccionar notas que desaparecen (borradas, cambiadas de carpeta o filtradas).
@@ -268,21 +275,23 @@ fun MySpaceTabContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                item(key = "all") {
+                item(key = "unfiled") {
                     FolderTile(
-                        label = stringResource(Res.string.myspace_folder_all),
-                        count = notes.size,
+                        label = stringResource(Res.string.myspace_folder_none),
+                        count = unfiledNotes.size,
                         selected = selectedFolderId == null,
                         onClick = { onFolderSelected(null) }
                     )
                 }
                 rowItems(folders, key = { it.id }) { folder ->
+                    val folderNotes = remember(notes, folder.id) { notes.filter { it.folderId == folder.id } }
                     FolderTile(
                         label = folder.name,
-                        count = notes.count { it.folderId == folder.id },
+                        count = folderNotes.size,
                         selected = selectedFolderId == folder.id,
                         onClick = { onFolderSelected(folder.id) },
-                        onLongClick = { folderToDelete = folder }
+                        onLongClick = { folderToDelete = folder },
+                        previewCovers = folderNotes.take(3).map { parseMySpaceCover(it.coverJson) }
                     )
                 }
                 item(key = "new") {
@@ -448,45 +457,24 @@ fun MySpaceTabContent(
     }
 
     if (showFolderPicker) {
-        AlertDialog(
-            onDismissRequest = { showFolderPicker = false },
-            title = { Text(stringResource(Res.string.myspace_move_destination)) },
-            text = {
-                Column(modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {
-                            val ids = selectedIds
-                            showFolderPicker = false
-                            coroutineScope.launch {
-                                onMoveNotesToFolder(ids, null)
-                                selectedIds = emptySet()
-                            }
-                        }).padding(vertical = 4.dp)
-                    ) {
-                        RadioButton(selected = false, onClick = null)
-                        Text(stringResource(Res.string.myspace_folder_none), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    folders.forEach { folder ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {
-                                val ids = selectedIds
-                                showFolderPicker = false
-                                coroutineScope.launch {
-                                    onMoveNotesToFolder(ids, folder.id)
-                                    selectedIds = emptySet()
-                                }
-                            }).padding(vertical = 4.dp)
-                        ) {
-                            RadioButton(selected = false, onClick = null)
-                            Text(folder.name, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+        FolderPickerSheet(
+            folders = folders,
+            selectedCount = selectedIds.size,
+            onDismiss = { showFolderPicker = false },
+            onMove = { folderId ->
+                val ids = selectedIds
+                showFolderPicker = false
+                coroutineScope.launch {
+                    onMoveNotesToFolder(ids, folderId)
+                    selectedIds = emptySet()
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showFolderPicker = false }) { Text(stringResource(Res.string.common_cancel)) }
+            onCreateFolderAndMove = { name ->
+                val ids = selectedIds
+                val newId = onCreateFolderForMove(name)
+                if (newId != null) onMoveNotesToFolder(ids, newId)
+                showFolderPicker = false
+                selectedIds = emptySet()
             }
         )
     }
@@ -573,17 +561,31 @@ private fun FolderTile(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
-    icon: Boolean = false
+    icon: Boolean = false,
+    previewCovers: List<MySpaceCover> = emptyList()
 ) {
+    val backdrop = LocalFrostedBackdrop.current
     val shape = RoundedCornerShape(22.dp)
-    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fallback = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val tint = if (selected) fallback.copy(alpha = 0.82f)
+    else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.68f)
+    val backgroundModifier = if (backdrop != null) {
+        Modifier.frostedSurface(
+            backdrop = backdrop,
+            shape = shape,
+            tint = tint,
+            fallbackColor = fallback,
+            radius = 18.dp
+        )
+    } else {
+        Modifier.clip(shape).background(fallback)
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(shape)
-            .background(background)
+            .then(backgroundModifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         if (icon) {
             Icon(
@@ -593,6 +595,35 @@ private fun FolderTile(
                 modifier = Modifier.size(20.dp)
             )
         } else {
+            // Mini portadas (solo color/patrón) asomando detrás del ícono de carpeta.
+            Box(
+                modifier = Modifier.size(width = 46.dp, height = 40.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val shown = previewCovers.take(3)
+                shown.forEachIndexed { index, cover ->
+                    val palette = COVER_PALETTES[cover.palette.mod(COVER_PALETTES.size)]
+                    val spread = (index - (shown.size - 1) / 2f) * 12f
+                    Box(
+                        modifier = Modifier
+                            .size(width = 18.dp, height = 22.dp)
+                            .graphicsLayer {
+                                rotationZ = spread
+                                translationY = -8f
+                            }
+                            .blur(0.8.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Brush.linearGradient(listOf(palette.top, palette.bottom)))
+                    )
+                }
+                Icon(
+                    Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Column {
                 Text(
                     text = label,
@@ -1204,10 +1235,15 @@ fun MoveToMySpaceSheet(
     inProgress: Boolean,
     aiInProgress: Boolean,
     onDismiss: () -> Unit,
+    onCreateFolder: suspend (String) -> Long?,
     onConfirm: (folderId: Long?, mode: HistoryViewModel.MoveMode) -> Unit
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var folderId by remember { mutableStateOf<Long?>(null) }
     var mode by remember { mutableStateOf(HistoryViewModel.MoveMode.KEEP) }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var creatingFolder by remember { mutableStateOf(false) }
 
     FrostedModalBottomSheet(
         onDismissRequest = { if (!inProgress) onDismiss() },
@@ -1255,8 +1291,47 @@ fun MoveToMySpaceSheet(
                     FolderChoiceChip(
                         label = folder.name,
                         selected = folderId == folder.id,
-                        onClick = { folderId = folder.id }
+                        onClick = { folderId = folder.id; showNewFolder = false }
                     )
+                }
+                FolderChoiceChip(
+                    label = stringResource(Res.string.myspace_folder_new),
+                    selected = showNewFolder,
+                    onClick = { showNewFolder = !showNewFolder }
+                )
+            }
+            if (showNewFolder) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.myspace_folder_name_hint)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    BouncyButton(
+                        onClick = {
+                            val name = newFolderName.trim()
+                            if (name.isNotBlank() && !creatingFolder) {
+                                creatingFolder = true
+                                coroutineScope.launch {
+                                    val id = onCreateFolder(name)
+                                    if (id != null) {
+                                        folderId = id
+                                        showNewFolder = false
+                                        newFolderName = ""
+                                    }
+                                    creatingFolder = false
+                                }
+                            }
+                        },
+                        enabled = newFolderName.isNotBlank() && !creatingFolder,
+                        modifier = Modifier.height(56.dp)
+                    ) {
+                        Text(stringResource(Res.string.myspace_folder_create), fontWeight = FontWeight.Bold)
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -1377,6 +1452,109 @@ private fun MoveModeCard(
             if (selected) {
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.Default.Check, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderPickerSheet(
+    folders: List<FolderEntity>,
+    selectedCount: Int,
+    onDismiss: () -> Unit,
+    onMove: (Long?) -> Unit,
+    onCreateFolderAndMove: suspend (String) -> Unit
+) {
+    val coroutineScope = rememberCoroutineScope()
+    var folderId by remember { mutableStateOf<Long?>(null) }
+    var showNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
+
+    FrostedModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = stringResource(Res.string.myspace_move_to_folder_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(Res.string.myspace_selection_count, selectedCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FolderChoiceChip(
+                    label = stringResource(Res.string.myspace_folder_none),
+                    selected = folderId == null && !showNewFolder,
+                    onClick = { folderId = null; showNewFolder = false }
+                )
+                folders.forEach { folder ->
+                    FolderChoiceChip(
+                        label = folder.name,
+                        selected = folderId == folder.id && !showNewFolder,
+                        onClick = { folderId = folder.id; showNewFolder = false }
+                    )
+                }
+                FolderChoiceChip(
+                    label = stringResource(Res.string.myspace_folder_new),
+                    selected = showNewFolder,
+                    onClick = { showNewFolder = !showNewFolder }
+                )
+            }
+            if (showNewFolder) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.myspace_folder_name_hint)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    BouncyButton(
+                        onClick = {
+                            val name = newFolderName.trim()
+                            if (name.isNotBlank() && !creating) {
+                                creating = true
+                                coroutineScope.launch {
+                                    onCreateFolderAndMove(name)
+                                    creating = false
+                                }
+                            }
+                        },
+                        enabled = newFolderName.isNotBlank() && !creating,
+                        modifier = Modifier.height(56.dp)
+                    ) {
+                        Text(stringResource(Res.string.myspace_folder_create), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            BouncyButton(
+                onClick = { onMove(folderId) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(Res.string.myspace_move_action), fontWeight = FontWeight.Bold)
             }
         }
     }

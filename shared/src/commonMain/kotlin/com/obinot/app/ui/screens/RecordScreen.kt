@@ -52,6 +52,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.formatMillis
 import com.obinot.app.data.platformCurrentDateParts
 import com.obinot.app.data.platformDefaultLanguage
@@ -130,7 +131,9 @@ fun RecordScreen(
             val t = note.title.trim()
             t.contains("binot_syst", ignoreCase = true) ||
             t.contains("binot_system", ignoreCase = true) ||
-            (t.startsWith("[") && t.endsWith("]"))
+            (t.startsWith("[") && t.endsWith("]")) ||
+            // El carrusel de Grabar es solo de notas de voz (no MySpace).
+            note.space == NoteEntity.SPACE_MYSPACE
         }
     }
 
@@ -1208,7 +1211,7 @@ private fun RecordScreenActionButtons(
         val leftTargetWidth = when {
             isStopPressed && isSplit -> 88.dp
             isLeftPressed && isSplit -> 152.dp
-            isLeftPressed            -> totalAreaWidth
+            isLeftPressed            -> totalAreaWidth + 56.dp
             isSplit                  -> 120.dp
             else                     -> totalAreaWidth
         }
@@ -1226,7 +1229,7 @@ private fun RecordScreenActionButtons(
         val gapWidth by animateDpAsState(targetValue = gapTarget, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "gap")
         val leftIconScale by animateFloatAsState(targetValue = if (isLeftPressed && !isSplit) 1.12f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "leftIconScale")
         val importAlpha by animateFloatAsState(targetValue = if (isSplit) 0f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMedium), label = "importAlpha")
-        val importScale by animateFloatAsState(targetValue = if (isImportPressed) 0.90f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "importScale")
+        val importScale by animateFloatAsState(targetValue = if (isImportPressed) 1.12f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "importScale")
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(if (isSplit) gapWidth else gapBetweenButtons),

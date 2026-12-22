@@ -1,6 +1,7 @@
 package com.obinot.app.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -28,6 +31,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.obinot.app.platform.StorageStats
@@ -90,13 +95,55 @@ fun StorageSettingsScreen(
             icon = Icons.Default.Folder
         ) {
             val current = stats
-            StorageRow(stringResource(Res.string.storage_notes), if (current != null) formatBytes(current.databaseBytes) else stringResource(Res.string.storage_calculating))
-            SectionRowDivider()
-            StorageRow(stringResource(Res.string.storage_audio), if (current != null) formatBytes(current.audioBytes) else stringResource(Res.string.storage_calculating))
-            SectionRowDivider()
-            StorageRow(stringResource(Res.string.storage_cache), if (current != null) formatBytes(current.cacheBytes) else stringResource(Res.string.storage_calculating))
-            SectionRowDivider()
-            StorageRow(stringResource(Res.string.storage_images), if (current != null) formatBytes(current.imageCacheBytes) else stringResource(Res.string.storage_calculating))
+            if (current == null) {
+                Text(
+                    text = stringResource(Res.string.storage_calculating),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                val db = current.databaseBytes
+                val audio = current.audioBytes
+                val cache = current.cacheBytes
+                val images = current.imageCacheBytes
+                val total = db + audio + cache
+                val maxValue = maxOf(total, db, audio, cache, images, 1L)
+                val scheme = MaterialTheme.colorScheme
+                StorageBarRow(
+                    label = stringResource(Res.string.storage_total),
+                    value = formatBytes(total),
+                    fraction = total.toFloat() / maxValue.toFloat(),
+                    color = scheme.primary
+                )
+                SectionRowDivider()
+                StorageBarRow(
+                    label = stringResource(Res.string.storage_notes),
+                    value = formatBytes(db),
+                    fraction = db.toFloat() / maxValue.toFloat(),
+                    color = scheme.secondary
+                )
+                Spacer(Modifier.height(10.dp))
+                StorageBarRow(
+                    label = stringResource(Res.string.storage_audio),
+                    value = formatBytes(audio),
+                    fraction = audio.toFloat() / maxValue.toFloat(),
+                    color = scheme.tertiary
+                )
+                Spacer(Modifier.height(10.dp))
+                StorageBarRow(
+                    label = stringResource(Res.string.storage_cache),
+                    value = formatBytes(cache),
+                    fraction = cache.toFloat() / maxValue.toFloat(),
+                    color = scheme.primary.copy(alpha = 0.55f)
+                )
+                Spacer(Modifier.height(10.dp))
+                StorageBarRow(
+                    label = stringResource(Res.string.storage_images),
+                    value = formatBytes(images),
+                    fraction = images.toFloat() / maxValue.toFloat(),
+                    color = scheme.secondary.copy(alpha = 0.55f)
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -151,22 +198,31 @@ fun StorageSettingsScreen(
 }
 
 @Composable
-private fun StorageRow(label: String, value: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold
+private fun StorageBarRow(label: String, value: String, fraction: Float, color: Color) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = { fraction.coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+            color = color,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
         )
     }
 }

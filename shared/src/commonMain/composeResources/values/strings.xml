@@ -794,4 +794,8 @@
     <string name="myspace_cover_edit_hint">Customize cover</string>
     <string name="myspace_font_cd">Change note font</string>
     <string name="settings_theme_desert">Desert</string>
+    <string name="myspace_move_to_folder_title">Move to folder</string>
+    <string name="myspace_folder_create">Create</string>
+    <string name="settings_theme_amoled_desc">Pure black backgrounds on AMOLED screens</string>
+    <string name="settings_theme_desert_desc">Warm sand tones while keeping Duo Mode</string>
 </resources>
