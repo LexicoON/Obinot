@@ -39,14 +39,15 @@ object AiPrompts {
                 }
                 buildString {
                     append(
-                        "Devuelve ÚNICAMENTE el resultado final en el idioma pedido. " +
-                            "No escribas introducciones, títulos de tarea ni anuncios de traducción; " +
+                        "Responde directamente con el contenido útil, empezando por la respuesta, en el idioma pedido. " +
+                            "No añadas introducciones, títulos de tarea ni anuncios de traducción; " +
+                            "no expliques lo que vas a hacer ni ofrezcas ayuda extra; " +
                             "no agregues notas, correcciones, explicaciones ni comentarios sobre tu trabajo.\n\n"
                     )
                     append(compact)
                     append(
-                        "\n\nRECORDATORIO FINAL: responde solo con el texto final limpio. " +
-                            "No incluyas secciones como 'Correcciones', 'Notas' ni comentarios entre paréntesis."
+                        "\n\nEmpieza por la primera palabra útil del contenido y termina cuando termine el contenido; " +
+                            "no incluyas cierres, secciones de correcciones ni comentarios entre paréntesis."
                     )
                 }
             }
@@ -137,6 +138,41 @@ object AiPrompts {
             putJsonArray("required") {
                 add(kotlinx.serialization.json.JsonPrimitive("title"))
                 add(kotlinx.serialization.json.JsonPrimitive("content"))
+            }
+        }
+    )
+
+    /** Tool `set_cover`: permite a la IA personalizar la portada de una nota de MySpace. */
+    fun setCoverTool(): AiToolSpec = AiToolSpec(
+        name = "set_cover",
+        description = "Change the visual cover of one MySpace note. Call this when the user asks to change, customize, restyle or pick a cover/portada. " +
+            "pattern: 0-5; palette: 0 lavender, 1 mint, 2 peach, 3 dark cyan, 4 warm black, 5 paper; " +
+            "font: 0 Fraunces, 1 Instrument Serif, 2 Bricolage, 3 Gabarito, 4 Story Script, 5 JetBrains Mono, 6 Press Start 2P, 7 VT323.",
+        parameters = buildJsonObject {
+            put("type", "OBJECT")
+            putJsonObject("properties") {
+                putJsonObject("title") {
+                    put("type", "STRING")
+                    put("description", "Title of the note whose cover will change")
+                }
+                putJsonObject("pattern") {
+                    put("type", "INTEGER")
+                    put("description", "Cover pattern index from 0 to 5")
+                }
+                putJsonObject("palette") {
+                    put("type", "INTEGER")
+                    put("description", "Cover palette index from 0 to 5")
+                }
+                putJsonObject("font") {
+                    put("type", "INTEGER")
+                    put("description", "Cover font index from 0 to 7")
+                }
+            }
+            putJsonArray("required") {
+                add(kotlinx.serialization.json.JsonPrimitive("title"))
+                add(kotlinx.serialization.json.JsonPrimitive("pattern"))
+                add(kotlinx.serialization.json.JsonPrimitive("palette"))
+                add(kotlinx.serialization.json.JsonPrimitive("font"))
             }
         }
     )

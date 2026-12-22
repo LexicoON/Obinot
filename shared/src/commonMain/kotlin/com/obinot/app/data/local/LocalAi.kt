@@ -111,8 +111,11 @@ object LocalAiState {
     /** true = procesamiento de texto/capacidades de IA solo en local (sin API). */
     var localTextOnly: Boolean = false
 
-    /** Whisper local activado (independiente del modo de texto). */
+    /** Whisper local activado (en modo local se activa automáticamente). */
     var whisperLocalEnabled: Boolean = false
+
+    /** En modo API, usar el modelo local para los chats (offline chats). */
+    var localChatOffline: Boolean = false
 
     var llmTier: Int = LocalLlmTier.BALANCED.index
     var whisperSize: Int = LocalWhisperSize.LOW.index

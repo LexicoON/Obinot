@@ -63,6 +63,7 @@ fun AiSettingsScreen(
     val processingMode by viewModel.aiProcessingMode.collectAsState()
     val localLlmTier by viewModel.localLlmTier.collectAsState()
     val localWhisperEnabled by viewModel.localWhisperEnabled.collectAsState()
+    val localChatOffline by viewModel.localChatOffline.collectAsState()
     val localWhisperSize by viewModel.localWhisperSize.collectAsState()
     val localDownloads by viewModel.localDownloads.collectAsState()
     val localSupported = remember { viewModel.localEngineSupported }
@@ -307,17 +308,40 @@ fun AiSettingsScreen(
             }
         }
 
+        if (processingMode == 0) {
+            SettingsSectionCard(
+                title = stringResource(Res.string.settings_local_chat_title),
+                icon = Icons.Default.CloudOff
+            ) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_local_chat_switch),
+                    description = stringResource(Res.string.settings_local_chat_desc),
+                    checked = localChatOffline,
+                    onCheckedChange = { viewModel.saveLocalChatOffline(it) }
+                )
+            }
+        }
+
+        val whisperActive = processingMode == 1 || localWhisperEnabled
         SettingsSectionCard(
             title = stringResource(Res.string.settings_local_whisper_title),
             icon = Icons.Default.Mic
         ) {
-            SettingsSwitchRow(
-                title = stringResource(Res.string.settings_local_whisper_switch),
-                description = stringResource(Res.string.settings_local_whisper_desc),
-                checked = localWhisperEnabled,
-                onCheckedChange = { viewModel.saveLocalWhisperEnabled(it) }
-            )
-            if (localWhisperEnabled) {
+            if (processingMode == 1) {
+                Text(
+                    stringResource(Res.string.settings_local_whisper_auto),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            } else {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_local_whisper_switch),
+                    description = stringResource(Res.string.settings_local_whisper_desc),
+                    checked = localWhisperEnabled,
+                    onCheckedChange = { viewModel.saveLocalWhisperEnabled(it) }
+                )
+            }
+            if (whisperActive) {
                 SectionRowDivider()
                 if (!localSupported) {
                     Text(

@@ -17,6 +17,10 @@ import com.obinot.app.data.providers.AiPrompts
 import com.obinot.app.data.providers.AiToolResponse
 import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.data.providers.ProviderRouter
+import com.obinot.app.data.local.LocalAiEngine
+import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.ui.screens.MySpaceCover
+import com.obinot.app.ui.screens.toJson
 import com.obinot.core.data.TextChunker
 import com.obinot.core.data.providers.ProviderCapability
 import kotlinx.coroutines.Dispatchers
@@ -77,9 +81,10 @@ class HistoryViewModel(
                 settings.geminiApiKeysFlow,
                 settings.groqApiKeysFlow,
                 settings.aiProcessingModeFlow,
-                settings.localWhisperEnabledFlow
-            ) { gemini, groq, mode, whisperLocal ->
-                mode == 1 || whisperLocal || gemini.any { it.isNotBlank() } || groq.any { it.isNotBlank() }
+                settings.localWhisperEnabledFlow,
+                settings.localChatOfflineFlow
+            ) { gemini, groq, mode, whisperLocal, localChat ->
+                mode == 1 || whisperLocal || localChat || gemini.any { it.isNotBlank() } || groq.any { it.isNotBlank() }
             }
         } ?: flowOf(false))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -167,7 +172,9 @@ class HistoryViewModel(
                 }
                 val realNotes = spacedNotes
 
-                val labelFiltered = if (labels.isEmpty()) realNotes else realNotes.filter { note ->
+                // El filtro por etiquetas es solo de Audio: en MySpace las etiquetas
+                // no se muestran ni deben ocultar notas.
+                val labelFiltered = if (labels.isEmpty() || activeSpace == NoteEntity.SPACE_MYSPACE) realNotes else realNotes.filter { note ->
                     val noteLabels = note.label?.split("|")?.map { it.trim() }?.toSet() ?: emptySet()
                     labels.all { it in noteLabels }
                 }
@@ -888,7 +895,7 @@ class HistoryViewModel(
                                 title = sectionTitle.ifBlank { first.title.ifBlank { "MySpace" } }.take(120),
                                 rawText = sectionBody,
                                 summary = null,
-                                label = first.label,
+                                label = null,
                                 space = NoteEntity.SPACE_MYSPACE,
                                 folderId = folderId,
                                 coverJson = first.coverJson
@@ -904,7 +911,7 @@ class HistoryViewModel(
                             title = first.title,
                             rawText = cleanNoteText(buildSourceText()),
                             summary = null,
-                            label = first.label,
+                            label = null,
                             space = NoteEntity.SPACE_MYSPACE,
                             folderId = folderId,
                             coverJson = first.coverJson
@@ -979,17 +986,24 @@ class HistoryViewModel(
         else -> null
     }
 
+    private fun localChatReady(): Boolean =
+        LocalAiEngine.supported &&
+            LocalAiEngine.isModelDownloaded(LocalAiState.selectedLlm.fileName) &&
+            (LocalAiState.localTextOnly || LocalAiState.localChatOffline)
+
     /** Llama al proveedor de IA configurado con el prompt dado. */
     private suspend fun generateWithAi(
         systemPrompt: String,
         userPrompt: String,
         maxOutputTokens: Int = 1000,
-        temperature: Float = 0.3f
+        temperature: Float = 0.3f,
+        preferLocal: Boolean = false
     ): Result<String> {
         return runCatching {
             val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
             val map = apiKeysFor(provider)
-            if (map.isEmpty() && !com.obinot.app.data.local.LocalAiState.localTextOnly) error("no api key")
+            val useLocal = preferLocal && localChatReady()
+            if (map.isEmpty() && !LocalAiState.localTextOnly && !useLocal) error("no api key")
             val out = ProviderRouter.default().generateTextWithFallback(
                 capability = ProviderCapability.CHAT,
                 apiKeys = map,
@@ -997,7 +1011,7 @@ class HistoryViewModel(
                 userPrompt = userPrompt,
                 maxOutputTokens = maxOutputTokens,
                 temperature = temperature,
-                preferredProviderId = preferredFor(provider)
+                preferredProviderId = if (useLocal) "local" else preferredFor(provider)
             )
             out?.trim()?.takeIf { it.isNotBlank() } ?: error("empty response")
         }
@@ -1010,11 +1024,13 @@ class HistoryViewModel(
         userPrompt: String,
         tools: List<com.obinot.app.data.providers.AiToolSpec>,
         maxOutputTokens: Int = 2400,
-        temperature: Float = 0.2f
+        temperature: Float = 0.2f,
+        preferLocal: Boolean = false
     ): AiToolResponse? = runCatching {
         val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
         val map = apiKeysFor(provider)
-        if (map.isEmpty() && !com.obinot.app.data.local.LocalAiState.localTextOnly) return@runCatching null
+        val useLocal = preferLocal && localChatReady()
+        if (map.isEmpty() && !LocalAiState.localTextOnly && !useLocal) return@runCatching null
         ProviderRouter.default().generateWithToolsWithFallback(
             capability = capability,
             apiKeys = map,
@@ -1023,7 +1039,7 @@ class HistoryViewModel(
             tools = tools,
             maxOutputTokens = maxOutputTokens,
             temperature = temperature,
-            preferredProviderId = preferredFor(provider)
+            preferredProviderId = if (useLocal) "local" else preferredFor(provider)
         )
     }.getOrNull()
 
@@ -1053,39 +1069,68 @@ class HistoryViewModel(
                 val aiLanguage = settingsRepository?.let {
                     SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
                 } ?: "English"
-                val contextText = buildString {
-                    if (notes.isEmpty()) {
-                        appendLine("(This folder has no notes yet.)")
-                    } else {
-                        notes.take(40).forEach { n ->
-                            appendLine("## ${n.title.ifBlank { "Untitled" }}")
-                            appendLine(cleanNoteText(n.rawText).take(2600))
+                val useLocalChat = localChatReady()
+                val contextText = if (useLocalChat) {
+                    val words = trimmed.lowercase().split(Regex("\\W+"))
+                        .filter { it.length >= 4 }.distinct()
+                    val ranked = notes.sortedByDescending { n ->
+                        val hay = (n.title + "\n" + n.rawText).lowercase()
+                        words.sumOf { w -> if (hay.contains(w)) 1 else 0 }
+                    }
+                    buildString {
+                        if (notes.isEmpty()) appendLine("(This folder has no notes yet.)")
+                        else ranked.take(4).forEach { n ->
+                            appendLine("### ${n.title.ifBlank { "Untitled" }}")
+                            appendLine(cleanNoteText(n.rawText).take(1200))
                             appendLine()
                         }
-                    }
-                }.take(18000)
-                val history = _mySpaceChatMessages.value.dropLast(1).takeLast(8)
-                    .joinToString("\n") { m -> (if (m.role == "user") "User: " else "Assistant: ") + m.content.take(1200) }
-                    .take(6000)
-                val systemPrompt = """
+                    }.take(6000)
+                } else {
+                    buildString {
+                        if (notes.isEmpty()) {
+                            appendLine("(This folder has no notes yet.)")
+                        } else {
+                            notes.take(40).forEach { n ->
+                                appendLine("## ${n.title.ifBlank { "Untitled" }}")
+                                appendLine(cleanNoteText(n.rawText).take(2600))
+                                appendLine()
+                            }
+                        }
+                    }.take(18000)
+                }
+                val history = _mySpaceChatMessages.value.dropLast(1).takeLast(if (useLocalChat) 4 else 8)
+                    .joinToString("\n") { m -> (if (m.role == "user") "User: " else "Assistant: ") + m.content.take(if (useLocalChat) 500 else 1200) }
+                    .take(if (useLocalChat) 2000 else 6000)
+                val systemPrompt = if (useLocalChat) """
+                    Sos el asistente de estas notas personales del usuario.
+                    Respondé en $aiLanguage usando SOLO las notas de abajo. Si algo no está en ellas, decilo claramente.
+                    Respondé directo en Markdown, en párrafos cortos o listas. Empezá por la respuesta: no saludes, no anuncies el idioma, no expliques lo que vas a hacer ni ofrezcas ayuda extra.
+                    Si el usuario pide crear una nota, indicá el título y el contenido en Markdown en tu respuesta.
+
+                    --- NOTAS ---
+                    $contextText
+                    --- FIN DE LAS NOTAS ---
+                """.trimIndent() else """
                     You are the AI assistant inside a folder of personal notes in Obinot.
                     Answer in $aiLanguage. Base your answers ONLY on the notes below; if something is not there, say so.
                     If the user explicitly asks you to create/save/write a note, call the create_note tool with a short title and the full Markdown content.
+                    If the user asks to change/customize a cover or portada, call the set_cover tool with the note title and the chosen pattern (0-5), palette (0-5) and font (0-7). Patterns are abstract art styles; palettes are 0 lavender, 1 mint, 2 peach, 3 dark cyan, 4 warm black, 5 paper; fonts are 0 Fraunces, 1 Instrument Serif, 2 Bricolage, 3 Gabarito, 4 Story Script, 5 JetBrains Mono, 6 Press Start 2P, 7 VT323.
                     Be concise: short paragraphs or bullet lists. Use Markdown. Do not add a preamble.
-                    You cannot delete, move or edit existing notes; if asked, explain that only creating notes is available.
+                    You cannot delete or move notes; if asked, explain what you can do.
 
                     --- NOTES IN THIS FOLDER ---
                     $contextText
                     --- END OF NOTES ---
                 """.trimIndent()
                 val userPrompt = if (history.isNotBlank()) "Conversation so far:\n$history\n\nUser: $trimmed" else trimmed
-                val toolResponse = generateToolsWithAi(
+                val toolResponse = if (useLocalChat) null else generateToolsWithAi(
                     capability = ProviderCapability.CHAT,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
-                    tools = listOf(AiPrompts.createNoteTool())
+                    tools = listOf(AiPrompts.createNoteTool(), AiPrompts.setCoverTool())
                 )
                 val createdTitles = mutableListOf<String>()
+                val updatedCovers = mutableListOf<String>()
                 toolResponse?.toolCalls?.forEach { call ->
                     if (call.name == "create_note") {
                         val title = (call.arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
@@ -1103,6 +1148,28 @@ class HistoryViewModel(
                             )
                             createdTitles += title.ifBlank { "Nota IA" }
                         }
+                    } else if (call.name == "set_cover") {
+                        val titleArg = (call.arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        val pattern = ((call.arguments["pattern"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0)
+                            .coerceIn(0, 5)
+                        val palette = ((call.arguments["palette"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0)
+                            .coerceIn(0, 5)
+                        val font = ((call.arguments["font"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0)
+                            .coerceIn(0, 7)
+                        val target = notes.firstOrNull { it.title.equals(titleArg, ignoreCase = true) }
+                            ?: notes.firstOrNull {
+                                titleArg.isNotBlank() && (it.title.contains(titleArg, ignoreCase = true) || titleArg.contains(it.title, ignoreCase = true))
+                            }
+                            ?: notes.firstOrNull {
+                                val needle = titleArg.split(" ").firstOrNull { w -> w.length >= 3 }.orEmpty()
+                                needle.isNotBlank() && it.title.contains(needle, ignoreCase = true)
+                            }
+                            ?: if (notes.size == 1) notes.first() else null
+                        if (target != null) {
+                            val cover = MySpaceCover(pattern, palette, font).toJson()
+                            repository.update(target.copy(coverJson = cover))
+                            updatedCovers += target.title.ifBlank { "Nota" }
+                        }
                     }
                 }
                 var reply = toolResponse?.text?.trim()?.takeIf { it.isNotBlank() }
@@ -1110,8 +1177,18 @@ class HistoryViewModel(
                     val createdLine = "✅ " + createdTitles.joinToString(", ")
                     reply = if (reply != null) "$reply\n\n$createdLine" else createdLine
                 }
+                if (updatedCovers.isNotEmpty()) {
+                    val coverLine = "🎨 " + updatedCovers.joinToString(", ")
+                    reply = if (reply != null) "$reply\n\n$coverLine" else coverLine
+                }
                 if (reply == null) {
-                    reply = generateWithAi(systemPrompt, userPrompt, maxOutputTokens = 800, temperature = 0.55f).getOrThrow().trim()
+                    reply = generateWithAi(
+                        systemPrompt,
+                        userPrompt,
+                        maxOutputTokens = if (useLocalChat) 700 else 800,
+                        temperature = if (useLocalChat) 0.4f else 0.55f,
+                        preferLocal = useLocalChat
+                    ).getOrThrow().trim()
                 }
                 _mySpaceChatMessages.value = _mySpaceChatMessages.value + ChatMessage("assistant", reply)
             } catch (e: Exception) {
@@ -1234,7 +1311,7 @@ class HistoryViewModel(
                     title = title,
                     rawText = body,
                     summary = null,
-                    label = notes.first().label,
+                    label = null,
                     space = NoteEntity.SPACE_MYSPACE,
                     folderId = folderId,
                     coverJson = notes.first().coverJson

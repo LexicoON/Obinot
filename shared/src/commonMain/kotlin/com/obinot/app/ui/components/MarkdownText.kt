@@ -610,6 +610,24 @@ fun MarkdownText(
                                     modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)
                                 )
                             }
+                            // ####, ##### y ###### (subencabezados que sueltan los modelos)
+                            trimmedLine.takeWhile { it == '#' }.length in 4..6 &&
+                                trimmedLine.dropWhile { it == '#' }.trimStart().isNotEmpty() -> {
+                                val hashes = trimmedLine.takeWhile { it == '#' }.length
+                                val headingText = stripInlineMarkdown(trimmedLine.dropWhile { it == '#' }.trim())
+                                val hStyle = when {
+                                    compact && hashes >= 5 -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                                    compact -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                                    hashes >= 5 -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    else -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                }
+                                Text(
+                                    text = headingText,
+                                    style = hStyle.copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
+                                    color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
+                                    modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 12.dp, bottom = 6.dp)
+                                )
+                            }
 
                             trimmedLine.startsWith("> ") || trimmedLine == ">" -> {
                                 BlockQuoteLine(

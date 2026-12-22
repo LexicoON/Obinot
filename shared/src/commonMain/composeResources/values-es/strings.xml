@@ -843,4 +843,8 @@
     <string name="settings_local_whisper_mid_desc">Medio · gama media (más preciso) · %1$s MB</string>
     <string name="settings_local_whisper_high_desc">Alto · gama alta (máxima precisión) · %1$s MB</string>
     <string name="settings_local_npu_note">NPU detectada · el motor local actual usa CPU (llama.cpp); queda lista para modelos compatibles.</string>
+    <string name="settings_local_whisper_auto">En modo Local, Whisper se activa automáticamente en tu teléfono; no hace falta configurar nada más.</string>
+    <string name="settings_local_chat_title">Chats sin conexión</string>
+    <string name="settings_local_chat_switch">Usar el modelo de IA local para los chats</string>
+    <string name="settings_local_chat_desc">Los chats de notas y de MySpace usan tu modelo local descargado cuando está disponible (requiere descargar un modelo local). El análisis, la transcripción y la organización siguen en la nube.</string>
 </resources>

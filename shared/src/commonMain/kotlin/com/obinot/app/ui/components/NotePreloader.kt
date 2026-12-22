@@ -24,8 +24,16 @@ fun PreloadNotesEffect(notes: List<NoteEntity>, maxNotes: Int = 6) {
     }
     LaunchedEffect(key, colors) {
         if (key.isEmpty()) return@LaunchedEffect
+        // Deja terminar la transición de espacio/scroll antes de tocar el CPU:
+        // pre-renderizar diagramas durante el cambio Audio <-> MySpace causaba jank.
+        delay(900)
+        val candidates = notes.take(maxNotes).filter { note ->
+            val quick = (note.summary ?: "") + "\n" + note.rawText
+            quick.contains("```mermaid")
+        }
+        if (candidates.isEmpty()) return@LaunchedEffect
         withContext(Dispatchers.Default) {
-            notes.take(maxNotes).forEach { note ->
+            candidates.forEach { note ->
                 val text = buildString {
                     if (!note.summary.isNullOrBlank()) append(note.summary).append('\n')
                     append(note.rawText)

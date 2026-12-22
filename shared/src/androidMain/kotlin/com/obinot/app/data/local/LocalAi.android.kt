@@ -271,8 +271,8 @@ actual object LocalAiEngine {
             val path = File(modelsDir(), fileName).absolutePath
             // Contexto reducido en modelos pequeños: menos RAM y menos tiempo por token.
             val contextSize = when {
-                fileName.contains("230M") -> 1536
-                fileName.contains("350M") -> 2048
+                fileName.contains("230M") -> 2560
+                fileName.contains("350M") -> 3072
                 else -> 4096
             }
             val temp = (temperature ?: 0.3f).coerceIn(0f, 1.2f)
@@ -283,10 +283,18 @@ actual object LocalAiEngine {
             var sys = systemPrompt
             var usr = userPrompt
             if (sys.length + usr.length > maxPromptChars) {
-                if (sys.length > maxPromptChars / 3) sys = sys.take(maxPromptChars / 3)
+                // En los chats el contexto de la nota (título/resumen/texto) va al
+                // FINAL del system prompt: cortar solo por delante lo dejaba vacío.
+                // Preservamos inicio (instrucciones) + final (nota) del system.
+                val sysBudget = (maxPromptChars * 0.78).toInt().coerceAtLeast(192)
+                if (sys.length > sysBudget) {
+                    val head = (sysBudget * 0.35).toInt().coerceAtLeast(1)
+                    val tail = (sysBudget - head - 1).coerceAtLeast(1)
+                    sys = sys.take(head) + "…" + sys.takeLast(tail)
+                }
                 val userBudget = (maxPromptChars - sys.length).coerceAtLeast(64)
                 if (usr.length > userBudget) {
-                    val head = (userBudget * 0.7).toInt()
+                    val head = (userBudget * 0.6).toInt()
                     val tail = userBudget - head - 2
                     usr = usr.take(head) + "…" + if (tail > 0) usr.takeLast(tail) else ""
                 }

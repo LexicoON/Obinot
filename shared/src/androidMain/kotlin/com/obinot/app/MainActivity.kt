@@ -147,13 +147,17 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val settings = (application as BinotApplication).container.settingsRepository
             launch {
-                settings.aiProcessingModeFlow.collect { mode ->
+                kotlinx.coroutines.flow.combine(
+                    settings.aiProcessingModeFlow,
+                    settings.localWhisperEnabledFlow
+                ) { mode, enabled -> mode to enabled }.collect { (mode, enabled) ->
                     com.obinot.app.data.local.LocalAiState.localTextOnly = (mode == 1)
+                    com.obinot.app.data.local.LocalAiState.whisperLocalEnabled = (mode == 1) || enabled
                 }
             }
             launch {
-                settings.localWhisperEnabledFlow.collect { enabled ->
-                    com.obinot.app.data.local.LocalAiState.whisperLocalEnabled = enabled
+                settings.localChatOfflineFlow.collect { enabled ->
+                    com.obinot.app.data.local.LocalAiState.localChatOffline = enabled
                 }
             }
             launch {

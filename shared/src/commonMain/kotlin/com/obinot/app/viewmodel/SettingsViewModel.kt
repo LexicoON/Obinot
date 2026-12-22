@@ -206,6 +206,12 @@ class SettingsViewModel(
         initialValue = false
     )
 
+    val localChatOffline: StateFlow<Boolean> = settingsRepository.localChatOfflineFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     val localWhisperSize: StateFlow<Int> = settingsRepository.localWhisperSizeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -290,8 +296,14 @@ class SettingsViewModel(
     }
 
     fun saveAiProcessingMode(mode: Int) {
-        LocalAiState.localTextOnly = mode == 1
-        viewModelScope.launch { settingsRepository.saveAiProcessingMode(mode) }
+        val m = mode.coerceIn(0, 1)
+        LocalAiState.localTextOnly = m == 1
+        if (m == 1) LocalAiState.whisperLocalEnabled = true
+        viewModelScope.launch {
+            val whisperPref = settingsRepository.localWhisperEnabledFlow.first()
+            settingsRepository.saveAiProcessingMode(m)
+            LocalAiState.whisperLocalEnabled = (m == 1) || whisperPref
+        }
     }
 
     fun saveLocalLlmTier(tier: Int) {
@@ -307,6 +319,11 @@ class SettingsViewModel(
     fun saveLocalWhisperSize(size: Int) {
         LocalAiState.whisperSize = size.coerceIn(0, 2)
         viewModelScope.launch { settingsRepository.saveLocalWhisperSize(size) }
+    }
+
+    fun saveLocalChatOffline(enabled: Boolean) {
+        LocalAiState.localChatOffline = enabled
+        viewModelScope.launch { settingsRepository.saveLocalChatOffline(enabled) }
     }
 
     val aiLanguage: StateFlow<String> = settingsRepository.aiLanguageFlow.stateIn(

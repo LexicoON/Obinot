@@ -7,6 +7,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrokenImage
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.Icon
@@ -137,14 +138,9 @@ private fun NoteImagesCarousel(
                     .height(NOTE_IMAGE_CARD_HEIGHT)
             ) {
                 Column {
-                    AsyncImage(
-                        // Coil 3: request-level crossfade was removed; transitions are
-                        // configured on the ImageLoader (default here = no crossfade).
-                        model = ImageRequest.Builder(platformContext)
-                            .data(image.thumbUrl)
-                            .build(),
-                        contentDescription = image.caption,
-                        contentScale = ContentScale.Crop,
+                    CachedNoteImage(
+                        url = image.thumbUrl,
+                        caption = image.caption,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(190.dp)
@@ -263,5 +259,53 @@ private fun NoteImagesCarousel(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+
+@Composable
+private fun CachedNoteImage(
+    url: String,
+    caption: String,
+    modifier: Modifier = Modifier
+) {
+    val platformContext = LocalPlatformContext.current
+    var bytes by remember(url) { mutableStateOf(NoteImagesRepository.cachedImageBytesSync(url)) }
+    var failed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        if (bytes == null) {
+            val loaded = NoteImagesRepository.loadImageBytes(url)
+            bytes = loaded
+            failed = loaded == null
+        }
+    }
+    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+        val data = bytes
+        when {
+            data != null -> AsyncImage(
+                model = ImageRequest.Builder(platformContext)
+                    .data(data)
+                    .memoryCacheKey(url)
+                    .build(),
+                contentDescription = caption,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.BrokenImage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "…",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }

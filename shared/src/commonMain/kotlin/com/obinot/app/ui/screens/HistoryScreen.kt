@@ -851,6 +851,7 @@ fun HistoryScreen(
                             onSpaceChange = { newSpace ->
                                 if (newSpace != space) {
                                     viewModel.setSpace(newSpace)
+                                    viewModel.clearLabelFilter()
                                     selectionMode = false
                                     selectedNotes = emptySet()
                                     viewModel.updateSearchQuery("")
@@ -981,7 +982,7 @@ fun HistoryScreen(
                     .padding(innerPadding)
                     .then(dropModifier)
             ) {
-                val isFiltered = searchQuery.isNotEmpty() || selectedLabels.isNotEmpty()
+                val isFiltered = searchQuery.isNotEmpty() || (space != NoteEntity.SPACE_MYSPACE && selectedLabels.isNotEmpty())
 
                 // Cambio de pestaña directo (sin fade): el filtrado por espacio es
                 // síncrono con `space`, así nunca se pintan notas de Audio con la

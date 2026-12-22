@@ -122,6 +122,33 @@ object NoteImagesRepository {
     /** LRU en memoria (access-order manual: `LinkedHashMap` de common no lo soporta). */
     private val cache = LinkedHashMap<String, List<NoteImage>>()
     private val cacheLock = PlatformLock()
+    private val imageBytesLock = PlatformLock()
+    private val imageBytesMemory = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > 12
+    }
+
+    /** Bytes ya cargados en memoria (para pintar sin parpadeo al recomponer). */
+    fun cachedImageBytesSync(url: String): ByteArray? = imageBytesLock.synchronized {
+        imageBytesMemory[url]
+    }
+
+    /**
+     * Descarga la imagen con Ktor (mismo cliente/UA que la búsqueda, que ya
+     * funciona) y la guarda en memoria + disco. Evita depender del fetcher de
+     * red de Coil, que devolvía el recuadro gris en release.
+     */
+    suspend fun loadImageBytes(url: String): ByteArray? {
+        cachedImageBytesSync(url)?.let { return it }
+        val key = "img_${url.hashCode().toUInt().toString(16)}_${url.length}"
+        com.obinot.core.platformImageCacheRead(key)?.let { bytes ->
+            imageBytesLock.synchronized { imageBytesMemory[url] = bytes }
+            return bytes
+        }
+        val bytes = download(url) ?: return null
+        imageBytesLock.synchronized { imageBytesMemory[url] = bytes }
+        com.obinot.core.platformImageCacheWrite(key, bytes)
+        return bytes
+    }
 
     private fun cacheGet(key: String): List<NoteImage>? = cacheLock.synchronized {
         val value = cache.remove(key)

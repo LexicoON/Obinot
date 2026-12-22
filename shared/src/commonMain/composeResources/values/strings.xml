@@ -843,4 +843,8 @@
     <string name="settings_local_whisper_mid_desc">Mid · mid-range (more accurate) · %1$s MB</string>
     <string name="settings_local_whisper_high_desc">High · flagship (best accuracy) · %1$s MB</string>
     <string name="settings_local_npu_note">NPU detected · the local engine currently runs on CPU (llama.cpp); kept ready for compatible models.</string>
+    <string name="settings_local_whisper_auto">Local mode uses Whisper on your phone automatically; no extra setup is needed.</string>
+    <string name="settings_local_chat_title">Offline chats</string>
+    <string name="settings_local_chat_switch">Use the local AI model for chats</string>
+    <string name="settings_local_chat_desc">Note chats and MySpace chats use your downloaded local model when available (requires a local model downloaded). Analysis, transcription and organizing stay in the cloud.</string>
 </resources>

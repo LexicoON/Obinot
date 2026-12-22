@@ -10,6 +10,7 @@ import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
 import com.obinot.app.data.providers.ProviderUsed
@@ -1355,8 +1356,11 @@ class ResultViewModel(
             try {
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
+                val localModelReady = LocalAiEngine.supported && LocalAiEngine.isModelDownloaded(LocalAiState.selectedLlm.fileName)
+                val useLocalChat = localModelReady &&
+                    (LocalAiState.localTextOnly || LocalAiState.localChatOffline)
 
-                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !useLocalChat) {
                     launch(Dispatchers.Main) {
                         _chatMessages.value = _chatMessages.value + ChatMessage(
                             "assistant",
@@ -1421,7 +1425,23 @@ class ResultViewModel(
 
                 val summaryForContext = cleanSummary ?: "(no summary yet)"
 
-                val systemPrompt = """
+                val systemPrompt = if (useLocalChat) """
+                    Sos un asistente que responde preguntas sobre una nota personal del usuario.
+                    Idioma de salida: $targetLanguage. Si el usuario escribe en otro idioma, respondé en el suyo.
+                    Usá SOLO el contenido de la nota de abajo. Si la respuesta no está en la nota, decilo claramente.
+                    Respondé directo en Markdown, en párrafos cortos o listas. Empezá por la respuesta: no saludes, no anuncies el idioma, no expliques lo que vas a hacer ni ofrezcas ayuda extra.
+                    No uses tablas ni diagramas Mermaid.
+
+                    --- TÍTULO DE LA NOTA ---
+                    ${currentNote.title}
+
+                    --- RESUMEN ---
+                    $summaryForContext
+
+                    --- TEXTO DE LA NOTA ---
+                    $rawTextForContext
+                    --- FIN DE LA NOTA ---
+                """.trimIndent() else """
                     You are an AI assistant helping the user understand their own note.
                     Output language: $targetLanguage. If the user writes in a different language, reply in the user's language instead.
 
@@ -1460,22 +1480,19 @@ class ResultViewModel(
                         }
                     }
                     .let { history ->
-                        if (history.length > MAX_CHAT_HISTORY_CHARS) {
-                            history.takeLast(MAX_CHAT_HISTORY_CHARS)
-                        } else {
-                            history
-                        }
+                        val cap = if (useLocalChat) 2600 else MAX_CHAT_HISTORY_CHARS
+                        if (history.length > cap) history.takeLast(cap) else history
                     }
 
-                val preferred = pickPreferredProvider(provider, MixTask.CHAT)
+                val preferred = if (useLocalChat) "local" else pickPreferredProvider(provider, MixTask.CHAT)
 
                 val responseText = router.generateTextWithFallback(
                     capability = ProviderCapability.CHAT,
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = conversationHistory,
-                    maxOutputTokens = 900,
-                    temperature = 0.55f,
+                    maxOutputTokens = if (useLocalChat) 700 else 900,
+                    temperature = if (useLocalChat) 0.4f else 0.55f,
                     preferredProviderId = preferred
                 )
 

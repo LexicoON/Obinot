@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items as rowItems
 import androidx.compose.foundation.rememberScrollState
@@ -341,126 +342,137 @@ fun MySpaceTabContent(
                 }
             }
         } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-            LazyRow(
-                contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                item(key = "unfiled") {
-                    FolderTile(
-                        label = stringResource(Res.string.myspace_folder_none),
-                        count = unfiledNotes.size,
-                        selected = selectedFolderId == null,
-                        onClick = { onFolderSelected(null) },
-                        compact = true
-                    )
-                }
-                rowItems(folders, key = { it.id }) { folder ->
-                    val folderNotes = remember(notes, folder.id) { notes.filter { it.folderId == folder.id } }
-                    FolderTile(
-                        label = folder.name,
-                        count = folderNotes.size,
-                        selected = selectedFolderId == folder.id,
-                        onClick = { onFolderSelected(folder.id) },
-                        onLongClick = { folderToDelete = folder },
-                        previewCovers = folderNotes.take(3).map { parseMySpaceCover(it.coverJson) }
-                    )
-                }
-                item(key = "new") {
-                    FolderTile(
-                        label = stringResource(Res.string.myspace_folder_new),
-                        count = null,
-                        selected = false,
-                        icon = true,
-                        onClick = { showNewFolderDialog = true }
-                    )
-                }
-            }
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.padding(end = 12.dp).size(44.dp)
-            ) {
-                BouncyIconButton(onClick = onOpenChat, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        Icons.Default.AutoAwesome,
-                        contentDescription = stringResource(Res.string.myspace_chat_cd),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            }
-        }
-
-        if (visibleNotes.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 32.dp)
-                ) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        stringResource(Res.string.myspace_empty_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(Res.string.myspace_empty_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 4.dp,
+                    top = 0.dp,
                     bottom = LocalBottomBarInset.current + 100.dp
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                gridItems(visibleNotes, key = { it.id }) { note ->
-                    val isSelected = note.id in selectedIds
-                    val cover = remember(note.coverJson) { parseMySpaceCover(note.coverJson) }
-                    val title = remember(note.title, note.rawText) { coverTitleFor(note) }
-                    Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.92f)) {
-                        MySpaceCoverArt(
-                            text = title,
-                            cover = cover,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(
-                                    if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(26.dp))
-                                    else Modifier
-                                ),
-                            onClick = {
-                                if (selectionActive) {
-                                    selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
-                                } else {
-                                    onOpenNote(note)
+                if (!selectionActive) {
+                    // La fila de carpetas + chat vive dentro del grid: se desliza
+                    // con la página y deja de estorbar al hacer scroll.
+                    item(key = "folders_header", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)
+                        ) {
+                            LazyRow(
+                                contentPadding = PaddingValues(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                item(key = "unfiled") {
+                                    FolderTile(
+                                        label = stringResource(Res.string.myspace_folder_none),
+                                        count = unfiledNotes.size,
+                                        selected = selectedFolderId == null,
+                                        onClick = { onFolderSelected(null) },
+                                        compact = true
+                                    )
                                 }
-                            },
-                            onLongClick = {
-                                selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
+                                rowItems(folders, key = { it.id }) { folder ->
+                                    val folderNotes = remember(notes, folder.id) { notes.filter { it.folderId == folder.id } }
+                                    FolderTile(
+                                        label = folder.name,
+                                        count = folderNotes.size,
+                                        selected = selectedFolderId == folder.id,
+                                        onClick = { onFolderSelected(folder.id) },
+                                        onLongClick = { folderToDelete = folder },
+                                        previewCovers = folderNotes.take(3).map { parseMySpaceCover(it.coverJson) }
+                                    )
+                                }
+                                item(key = "new") {
+                                    FolderTile(
+                                        label = stringResource(Res.string.myspace_folder_new),
+                                        count = null,
+                                        selected = false,
+                                        icon = true,
+                                        onClick = { showNewFolderDialog = true }
+                                    )
+                                }
                             }
-                        )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                BouncyIconButton(onClick = onOpenChat, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        Icons.Default.AutoAwesome,
+                                        contentDescription = stringResource(Res.string.myspace_chat_cd),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (visibleNotes.isEmpty()) {
+                    item(key = "empty_state", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(top = 56.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 32.dp)
+                            ) {
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(72.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(16.dp))
+                                Text(
+                                    stringResource(Res.string.myspace_empty_title),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    stringResource(Res.string.myspace_empty_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    gridItems(visibleNotes, key = { it.id }) { note ->
+                        val isSelected = note.id in selectedIds
+                        val cover = remember(note.coverJson) { parseMySpaceCover(note.coverJson) }
+                        val title = remember(note.title, note.rawText) { coverTitleFor(note) }
+                        Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.92f)) {
+                            MySpaceCoverArt(
+                                text = title,
+                                cover = cover,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(26.dp))
+                                        else Modifier
+                                    ),
+                                onClick = {
+                                    if (selectionActive) {
+                                        selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
+                                    } else {
+                                        onOpenNote(note)
+                                    }
+                                },
+                                onLongClick = {
+                                    selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -669,7 +681,7 @@ private fun FolderTile(
             modifier = Modifier
                 .scale(pressScale)
                 .width(54.dp)
-                .height(74.dp)
+                .height(64.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(chipBg)
                 .combinedClickable(
@@ -720,9 +732,10 @@ private fun FolderTile(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .height(64.dp)
             .then(backgroundModifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 0.dp)
     ) {
         if (icon) {
             Icon(
