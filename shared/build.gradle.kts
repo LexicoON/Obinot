@@ -129,6 +129,9 @@ kotlin {
             implementation(libs.material.kolor)
             implementation(libs.ratex.android)
             implementation(libs.ktor.client.okhttp)
+            // Pins navigationevent to 1.2.0 (fixes predictive-back crash when a popup closes mid-gesture).
+            implementation(libs.androidx.navigationevent)
+            implementation(libs.androidx.navigationevent.compose)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

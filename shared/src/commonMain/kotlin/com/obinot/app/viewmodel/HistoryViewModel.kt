@@ -503,11 +503,13 @@ class HistoryViewModel(
     // MySpace (notas de texto)
     // ============================================================
 
-    data class MySpaceMoveEvent(val count: Int, val merged: Boolean)
+    enum class MoveMode { KEEP, MERGE, AI_SPLIT }
+
+    data class MySpaceMoveEvent(val count: Int, val mode: MoveMode)
 
     private data class MoveUndo(
         val originals: List<NoteEntity>,
-        val createdId: Int?,
+        val createdIds: List<Int>,
         val audioPaths: List<String>
     )
 
@@ -519,6 +521,22 @@ class HistoryViewModel(
 
     fun consumeMoveEvent() {
         _moveEvent.value = null
+    }
+
+    private val _moveFailed = MutableStateFlow(false)
+    val moveFailed: StateFlow<Boolean> = _moveFailed.asStateFlow()
+
+    fun consumeMoveFailed() {
+        _moveFailed.value = false
+    }
+
+    /** Fuente elegida para leer y editar notas de MySpace (índice de MYSPACE_READING_FONT_NAMES). */
+    val mySpaceFont: StateFlow<Int> =
+        (settingsRepository?.mySpaceFontFlow ?: flowOf(0))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    fun saveMySpaceFont(index: Int) {
+        viewModelScope.launch { settingsRepository?.saveMySpaceFont(index) }
     }
 
     suspend fun createMySpaceNote(title: String, body: String, folderId: Long?, coverJson: String?): Int =
@@ -551,6 +569,13 @@ class HistoryViewModel(
         repository.update(note.copy(isTrashed = true))
     }
 
+    suspend fun trashNotes(ids: Set<Int>) = withContext(ioDispatcher) {
+        ids.forEach { id ->
+            val note = repository.getNoteById(id) ?: return@forEach
+            repository.update(note.copy(isTrashed = true))
+        }
+    }
+
     suspend fun setNoteCover(note: NoteEntity, coverJson: String) = withContext(ioDispatcher) {
         repository.update(note.copy(coverJson = coverJson))
     }
@@ -561,6 +586,31 @@ class HistoryViewModel(
 
     suspend fun deleteFolder(id: Long) {
         folderRepository?.delete(id)
+    }
+
+    /** Duplica notas de MySpace; [suffix] se añade al título para distinguirlas. */
+    suspend fun duplicateNotes(ids: Set<Int>, suffix: String): Int = withContext(ioDispatcher) {
+        var count = 0
+        ids.forEach { id ->
+            val note = repository.getNoteById(id) ?: return@forEach
+            repository.insert(
+                note.copy(
+                    id = 0,
+                    title = note.title + suffix,
+                    timestamp = platformNowMillis(),
+                    createdAt = platformNowMillis()
+                )
+            )
+            count++
+        }
+        count
+    }
+
+    suspend fun moveMySpaceNotesToFolder(ids: Set<Int>, folderId: Long?) = withContext(ioDispatcher) {
+        ids.forEach { id ->
+            val note = repository.getNoteById(id) ?: return@forEach
+            repository.update(note.copy(folderId = folderId))
+        }
     }
 
     /** Borra el archivo de audio y deja texto, resumen, etiquetas y análisis. */
@@ -577,53 +627,96 @@ class HistoryViewModel(
     }
 
     /**
-     * Mueve notas de Audio a MySpace. Con [merge] y varias notas, las fusiona en
-     * una sola. Guarda un snapshot para deshacer y borra los audios cuando
-     * expira la ventana de deshacer.
+     * Mueve notas de Audio a MySpace según [mode]:
+     *  - KEEP: cada nota pasa sin cambios.
+     *  - MERGE: todas se unen en una sola nota.
+     *  - AI_SPLIT: la IA lee el contenido y crea una nota por tema.
+     * Guarda un snapshot para deshacer y borra los audios cuando expira la ventana de deshacer.
      */
-    suspend fun moveNotesToMySpace(ids: Set<Int>, folderId: Long?, merge: Boolean): Boolean =
+    suspend fun moveNotesToMySpace(ids: Set<Int>, folderId: Long?, mode: MoveMode): Boolean =
         withContext(ioDispatcher) {
             val notes = ids.mapNotNull { repository.getNoteById(it) }.filter { !it.isTrashed }
             if (notes.isEmpty()) return@withContext false
+            val first = notes.first()
             val audioPaths = notes.mapNotNull { it.audioPath }
-            if (merge && notes.size > 1) {
-                val first = notes.first()
-                val mergedBody = notes.joinToString("\n\n") { n ->
-                    if (!n.summary.isNullOrBlank()) n.summary!! else n.rawText
-                }
-                val newId = repository.insert(
-                    NoteEntity(
-                        title = first.title,
-                        rawText = mergedBody,
-                        summary = null,
-                        label = first.label,
-                        space = NoteEntity.SPACE_MYSPACE,
-                        folderId = folderId,
-                        coverJson = null
+
+            fun buildSourceText(): String = notes.joinToString("\n\n---\n\n") { n ->
+                val header = n.title.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: ""
+                header + (n.summary?.takeIf { it.isNotBlank() } ?: n.rawText)
+            }
+
+            when {
+                mode == MoveMode.AI_SPLIT && notes.size >= 1 -> {
+                    val aiLanguage = settingsRepository?.let {
+                        SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
+                    } ?: "English"
+                    val result = generateWithAi(
+                        systemPrompt = "You split personal notes into topic-based notes. " +
+                            "Read the content, detect where one topic ends and another begins (even inside a single recording), " +
+                            "and output one note per topic in $aiLanguage. " +
+                            "Format EXACTLY like this for every note, with no text before the first marker and no closing remarks:\n" +
+                            "=== NOTE: <short title> ===\n<Markdown body>\n\n=== NOTE: <next title> ===\n<Markdown body>",
+                        userPrompt = buildSourceText()
                     )
-                ).toInt()
-                notes.forEach { repository.deleteById(it.id) }
-                pendingUndo = MoveUndo(originals = notes, createdId = newId, audioPaths = audioPaths)
-            } else {
-                notes.forEach { n ->
-                    repository.update(
-                        n.copy(
+                    val raw = result.getOrElse {
+                        _moveFailed.value = true
+                        return@withContext false
+                    }
+                    val sections = parseAiSections(raw).ifEmpty {
+                        listOf(first.title.ifBlank { "MySpace" } to raw.trim())
+                    }
+                    val createdIds = sections.map { (sectionTitle, sectionBody) ->
+                        repository.insert(
+                            NoteEntity(
+                                title = sectionTitle.ifBlank { first.title.ifBlank { "MySpace" } },
+                                rawText = sectionBody,
+                                summary = null,
+                                label = first.label,
+                                space = NoteEntity.SPACE_MYSPACE,
+                                folderId = folderId,
+                                coverJson = first.coverJson
+                            )
+                        ).toInt()
+                    }
+                    notes.forEach { repository.deleteById(it.id) }
+                    pendingUndo = MoveUndo(originals = notes, createdIds = createdIds, audioPaths = audioPaths)
+                }
+                mode == MoveMode.MERGE && notes.size > 1 -> {
+                    val newId = repository.insert(
+                        NoteEntity(
+                            title = first.title,
+                            rawText = buildSourceText(),
+                            summary = null,
+                            label = first.label,
                             space = NoteEntity.SPACE_MYSPACE,
                             folderId = folderId,
-                            coverJson = n.coverJson,
-                            audioPath = null,
-                            emoji = null
+                            coverJson = first.coverJson
                         )
-                    )
+                    ).toInt()
+                    notes.forEach { repository.deleteById(it.id) }
+                    pendingUndo = MoveUndo(originals = notes, createdIds = listOf(newId), audioPaths = audioPaths)
                 }
-                pendingUndo = MoveUndo(originals = notes, createdId = null, audioPaths = audioPaths)
+                else -> {
+                    notes.forEach { n ->
+                        repository.update(
+                            n.copy(
+                                space = NoteEntity.SPACE_MYSPACE,
+                                folderId = folderId,
+                                coverJson = n.coverJson,
+                                audioPath = null,
+                                emoji = null
+                            )
+                        )
+                    }
+                    pendingUndo = MoveUndo(originals = notes, createdIds = emptyList(), audioPaths = audioPaths)
+                }
             }
             cleanupJob?.cancel()
             cleanupJob = viewModelScope.launch(ioDispatcher) {
                 delay(8000)
                 audioPaths.forEach { deleteLocalFile(it) }
             }
-            _moveEvent.value = MySpaceMoveEvent(count = notes.size, merged = merge && notes.size > 1)
+            _moveEvent.value = MySpaceMoveEvent(count = notes.size, mode = mode)
             true
         }
 
@@ -633,14 +726,14 @@ class HistoryViewModel(
         cleanupJob?.cancel()
         cleanupJob = null
         viewModelScope.launch(ioDispatcher) {
-            undo.createdId?.let { repository.deleteById(it) }
+            undo.createdIds.forEach { repository.deleteById(it) }
             undo.originals.forEach { repository.insert(it) }
         }
     }
 
-    /** Reorganiza una nota de texto con el proveedor de IA configurado. */
-    suspend fun restyleWithAi(text: String): Result<String> = withContext(ioDispatcher) {
-        runCatching {
+    /** Llama al proveedor de IA configurado con el prompt dado. */
+    private suspend fun generateWithAi(systemPrompt: String, userPrompt: String): Result<String> {
+        return runCatching {
             val settings = settingsRepository ?: error("no settings")
             val provider = settings.aiProviderFlow.first()
             val map = mutableMapOf<String, List<String>>()
@@ -655,14 +748,11 @@ class HistoryViewModel(
                 }
             }
             if (map.isEmpty()) error("no api key")
-            val aiLanguage = SettingsRepository.resolveAiLanguage(settings.aiLanguageFlow.first())
             val out = ProviderRouter.default().generateTextWithFallback(
                 capability = ProviderCapability.CHAT,
                 apiKeys = map,
-                systemPrompt = "You reorganize and style the user's personal notes in clean Markdown. " +
-                    "Output ONLY the reformatted note in $aiLanguage, using short headings, short paragraphs and lists where useful. " +
-                    "Keep every idea and fact from the user's text; never invent content. No preamble, no code fences around the whole answer.",
-                userPrompt = text,
+                systemPrompt = systemPrompt,
+                userPrompt = userPrompt,
                 preferredProviderId = when (provider) {
                     0 -> "gemini"
                     1 -> "groq"
@@ -670,6 +760,77 @@ class HistoryViewModel(
                 }
             )
             out?.trim()?.takeIf { it.isNotBlank() } ?: error("empty response")
+        }
+    }
+
+    private fun parseAiSections(raw: String): List<Pair<String, String>> {
+        val marker = Regex("""(?m)^\s*={2,}\s*NOTE:\s*(.+?)\s*={2,}\s*$""")
+        val matches = marker.findAll(raw).toList()
+        if (matches.isEmpty()) return emptyList()
+        val result = mutableListOf<Pair<String, String>>()
+        matches.forEachIndexed { index, match ->
+            val title = match.groupValues[1].trim()
+            val bodyStart = match.range.last + 1
+            val bodyEnd = if (index + 1 < matches.size) matches[index + 1].range.first else raw.length
+            val body = raw.substring(bodyStart, bodyEnd).trim().trim('-').trim()
+            if (body.isNotBlank()) result.add(title to body)
+        }
+        return result
+    }
+
+    /** Reorganiza una nota de texto con el proveedor de IA configurado. */
+    suspend fun restyleWithAi(text: String): Result<String> {
+        val aiLanguage = settingsRepository?.let {
+            SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
+        } ?: "English"
+        return generateWithAi(
+            systemPrompt = "You reorganize and style the user's personal notes in clean Markdown. " +
+                "Output ONLY the reformatted note in $aiLanguage, using short headings, short paragraphs and lists where useful. " +
+                "Keep every idea and fact from the user's text; never invent content. No preamble, no code fences around the whole answer.",
+            userPrompt = text
+        )
+    }
+
+    /** Mezcla varias notas de MySpace en una sola con IA; las originales van a la papelera. */
+    suspend fun mergeMySpaceNotesWithAi(ids: Set<Int>): Result<Int> = withContext(ioDispatcher) {
+        runCatching {
+            val notes = ids.mapNotNull { repository.getNoteById(it) }
+                .filter { !it.isTrashed && it.space == NoteEntity.SPACE_MYSPACE }
+            require(notes.size >= 2) { "need at least two notes" }
+            val aiLanguage = settingsRepository?.let {
+                SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
+            } ?: "English"
+            val combined = notes.joinToString("\n\n---\n\n") { n ->
+                val header = n.title.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: ""
+                header + n.rawText
+            }
+            val out = generateWithAi(
+                systemPrompt = "You merge several personal notes into ONE new note in clean Markdown, in $aiLanguage. " +
+                    "Keep every fact, remove duplicates and organize with short headings and lists. " +
+                    "Output format: first line '# <short title>', then a blank line, then the Markdown body. No preamble and no code fences around the whole answer.",
+                userPrompt = combined
+            ).getOrThrow()
+            val lines = out.trim().lines()
+            var title = notes.first().title.ifBlank { "MySpace" }
+            var body = out.trim()
+            if (lines.firstOrNull()?.trimStart()?.startsWith("#") == true) {
+                title = lines.first().trimStart().trimStart('#').trim().ifBlank { title }
+                body = lines.drop(1).joinToString("\n").trim().ifBlank { out.trim() }
+            }
+            val folderId = notes.map { it.folderId }.distinct().singleOrNull()
+            val newId = repository.insert(
+                NoteEntity(
+                    title = title,
+                    rawText = body,
+                    summary = null,
+                    label = notes.first().label,
+                    space = NoteEntity.SPACE_MYSPACE,
+                    folderId = folderId,
+                    coverJson = notes.first().coverJson
+                )
+            ).toInt()
+            notes.forEach { repository.update(it.copy(isTrashed = true)) }
+            newId
         }
     }
 

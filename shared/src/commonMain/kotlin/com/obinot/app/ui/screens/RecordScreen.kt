@@ -498,10 +498,10 @@ fun RecordScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(if (showLiveBox) 148.dp else 212.dp),
+                                    .height(if (showLiveBox) 148.dp else 216.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                val useSingleRow = maxHeight < 114.dp || !showLiveBox
+                                val useSingleRow = maxHeight < 114.dp
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = isRecording || isPaused,
                                     enter = fadeIn(tween(400)) + scaleIn(initialScale = 0.8f, animationSpec = spring(dampingRatio = 0.8f)),
@@ -559,16 +559,16 @@ fun RecordScreen(
                                                             indication = null,
                                                             onClick = { onNoteClick(note.id) }
                                                         )
-                                                        .heightIn(min = if (showLiveBox) 52.dp else 96.dp)
+                                                        .heightIn(min = if (showLiveBox) 52.dp else 84.dp)
                                                         .padding(
                                                             horizontal = (28.dp + randomPadding),
-                                                            vertical = if (showLiveBox) 10.dp else 18.dp
+                                                            vertical = if (showLiveBox) 10.dp else 12.dp
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = displayTitle,
-                                                        style = if (showLiveBox) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                                        style = MaterialTheme.typography.titleMedium,
                                                         color = noteCardTitleColor,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 2,
@@ -1116,13 +1116,13 @@ private fun RecordScreenGreetingBlock(
                 ProfileAvatar(
                     imagePath = profileAvatarPath,
                     userName = userName,
-                    size = if (spacious) 88.dp else 68.dp
+                    size = if (spacious) 76.dp else 68.dp
                 )
             }
-            Spacer(modifier = Modifier.height(if (spacious) 14.dp else 10.dp))
+            Spacer(modifier = Modifier.height(if (spacious) 12.dp else 10.dp))
             Text(
                 text = greetingText,
-                style = if (spacious) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium,
+                style = if (spacious) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Start,
                 modifier = Modifier

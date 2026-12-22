@@ -1,8 +1,10 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.obinot.app.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,9 +33,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.obinot.app.resources.Res
 import com.obinot.app.resources.bricolage_grotesque_bold
+import com.obinot.app.resources.bricolage_grotesque_regular
 import com.obinot.app.resources.fraunces_bold
+import com.obinot.app.resources.fraunces_extrabold
+import com.obinot.app.resources.fraunces_regular
+import com.obinot.app.resources.fraunces_semibold
 import com.obinot.app.resources.gabarito_bold
+import com.obinot.app.resources.gabarito_regular
 import com.obinot.app.resources.instrument_serif
+import com.obinot.app.resources.lexend_bold
+import com.obinot.app.resources.lexend_medium
+import com.obinot.app.resources.lexend_regular
+import com.obinot.app.resources.lexend_semibold
 import com.obinot.app.resources.story_script
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -89,6 +100,41 @@ val COVER_PALETTES = listOf(
     CoverPalette(Color(0xFFF7F3EA), Color(0xFFE2D8C6), Color(0xFF2A241C), Color(0xFF6B5A44))
 )
 
+/** Fuentes disponibles para el cuerpo de las notas de MySpace (lectura y edición). */
+val MYSPACE_READING_FONT_NAMES = listOf("Lexend", "Fraunces", "Instrument Serif", "Bricolage", "Gabarito", "Story Script")
+
+@Composable
+fun mySpaceReadingFontFamily(fontId: Int): FontFamily {
+    val loaded = when (fontId) {
+        1 -> listOf(
+            Font(Res.font.fraunces_regular, FontWeight.Normal),
+            Font(Res.font.fraunces_semibold, FontWeight.SemiBold),
+            Font(Res.font.fraunces_bold, FontWeight.Bold),
+            Font(Res.font.fraunces_extrabold, FontWeight.ExtraBold)
+        )
+        2 -> listOf(
+            Font(Res.font.instrument_serif, FontWeight.Normal),
+            Font(Res.font.instrument_serif, FontWeight.Bold)
+        )
+        3 -> listOf(
+            Font(Res.font.bricolage_grotesque_regular, FontWeight.Normal),
+            Font(Res.font.bricolage_grotesque_bold, FontWeight.Bold)
+        )
+        4 -> listOf(
+            Font(Res.font.gabarito_regular, FontWeight.Normal),
+            Font(Res.font.gabarito_bold, FontWeight.Bold)
+        )
+        5 -> listOf(Font(Res.font.story_script, FontWeight.Normal))
+        else -> listOf(
+            Font(Res.font.lexend_regular, FontWeight.Normal),
+            Font(Res.font.lexend_medium, FontWeight.Medium),
+            Font(Res.font.lexend_semibold, FontWeight.SemiBold),
+            Font(Res.font.lexend_bold, FontWeight.Bold)
+        )
+    }
+    return remember(fontId, loaded) { FontFamily(loaded) }
+}
+
 @Composable
 fun coverFontFamily(fontId: Int): FontFamily {
     val font = when (fontId) {
@@ -109,6 +155,7 @@ fun MySpaceCoverArt(
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(26.dp),
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     showPattern: Boolean = true
 ) {
@@ -118,12 +165,13 @@ fun MySpaceCoverArt(
     val base = modifier
         .clip(shape)
         .background(Brush.linearGradient(listOf(palette.top, palette.bottom)))
-    val clickableModifier = if (onClick != null) {
-        base.clickable(
+    val clickableModifier = if (onClick != null || onLongClick != null) {
+        base.combinedClickable(
             interactionSource = interactionSource,
             indication = null,
             onClickLabel = onClickLabel,
-            onClick = onClick
+            onLongClick = onLongClick,
+            onClick = { onClick?.invoke() }
         )
     } else base
 

@@ -3,6 +3,7 @@
 package com.obinot.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,23 +38,28 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StickyNote2
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,34 +68,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.obinot.app.data.FolderEntity
 import com.obinot.app.data.NoteEntity
-import com.obinot.app.data.platformNowMillis
+import com.obinot.app.data.formatMillis
 import com.obinot.app.platform.PlatformUri
+import com.obinot.app.platform.exportNoteMarkdownToUri
 import com.obinot.app.platform.rememberFileCreateLauncher
 import com.obinot.app.platform.rememberPlatformContext
 import com.obinot.app.platform.rememberTextSharer
-import com.obinot.app.platform.exportNoteMarkdownToUri
 import com.obinot.app.resources.Res
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
-import com.obinot.app.ui.components.BouncyCapsule
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalBottomBarInset
-import com.obinot.app.ui.components.LocalFrostedBackdrop
 import com.obinot.app.ui.components.MarkdownText
-import com.obinot.app.ui.components.frostedSurface
-import com.obinot.app.data.formatMillis
+import com.obinot.app.ui.components.TextExportSheet
+import com.obinot.app.viewmodel.HistoryViewModel
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -100,7 +108,7 @@ private fun coverTitleFor(note: NoteEntity): String {
 }
 
 // ============================================================
-// MySpace tab content (folder rail + cover grid)
+// MySpace tab content (folder rail + cover grid + selection)
 // ============================================================
 
 @Composable
@@ -108,50 +116,175 @@ fun MySpaceTabContent(
     notes: List<NoteEntity>,
     folders: List<FolderEntity>,
     selectedFolderId: Long?,
+    aiAvailable: Boolean,
     onFolderSelected: (Long?) -> Unit,
     onCreateFolder: (String) -> Unit,
     onDeleteFolder: (FolderEntity) -> Unit,
     onOpenNote: (NoteEntity) -> Unit,
+    onDeleteNotes: suspend (Set<Int>) -> Unit,
+    onDuplicateNotes: suspend (Set<Int>) -> Unit,
+    onMoveNotesToFolder: suspend (Set<Int>, Long?) -> Unit,
+    onMergeNotesAi: suspend (Set<Int>) -> Result<Int>,
+    onSetCover: suspend (Int, String) -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    val context = rememberPlatformContext()
+    val clipboardManager = LocalClipboardManager.current
+    val textSharer = rememberTextSharer()
+    val mdLauncher = rememberFileCreateLauncher("text/markdown")
+
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var folderToDelete by remember { mutableStateOf<FolderEntity?>(null) }
+    var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var coverEditingId by remember { mutableStateOf<Int?>(null) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var showFolderPicker by remember { mutableStateOf(false) }
+    var showMergeConfirm by remember { mutableStateOf(false) }
+    var merging by remember { mutableStateOf(false) }
+
+    val selectionActive = selectedIds.isNotEmpty()
+
+    val duplicatedMsg = stringResource(Res.string.myspace_duplicated)
+    val mergeDoneMsg = stringResource(Res.string.myspace_merge_ai_done)
+    val mergeFailedMsg = stringResource(Res.string.myspace_merge_ai_failed)
+    val aiUnavailableMsg = stringResource(Res.string.myspace_ai_unavailable)
+    val copiedMsg = stringResource(Res.string.result_text_copied)
+    val mdSuccessMsg = stringResource(Res.string.result_export_markdown_success)
+    val mdFailedMsg = stringResource(Res.string.result_export_markdown_failed)
 
     val visibleNotes = remember(notes, selectedFolderId) {
         if (selectedFolderId == null) notes else notes.filter { it.folderId == selectedFolderId }
     }
 
+    // Evita seleccionar notas que desaparecen (borradas, cambiadas de carpeta o filtradas).
+    LaunchedEffect(visibleNotes, selectionActive) {
+        if (selectionActive) {
+            val alive = visibleNotes.map { it.id }.toSet()
+            if (selectedIds.any { it !in alive }) selectedIds = selectedIds.intersect(alive)
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            item(key = "all") {
-                FolderTile(
-                    label = stringResource(Res.string.myspace_folder_all),
-                    count = notes.size,
-                    selected = selectedFolderId == null,
-                    onClick = { onFolderSelected(null) }
+        if (selectionActive) {
+            val countLabel = stringResource(Res.string.myspace_selection_count, selectedIds.size)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                BouncyIconButton(onClick = { selectedIds = emptySet() }) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.common_cancel))
+                }
+                Text(
+                    text = countLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp).weight(1f)
                 )
             }
-            rowItems(folders, key = { it.id }) { folder ->
-                FolderTile(
-                    label = folder.name,
-                    count = notes.count { it.folderId == folder.id },
-                    selected = selectedFolderId == folder.id,
-                    onClick = { onFolderSelected(folder.id) },
-                    onLongClick = { folderToDelete = folder }
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SelectionActionChip(
+                    icon = Icons.Default.Share,
+                    label = stringResource(Res.string.share)
+                ) {
+                    showExportSheet = true
+                }
+                SelectionActionChip(
+                    icon = Icons.Default.ContentCopy,
+                    label = stringResource(Res.string.common_duplicate)
+                ) {
+                    val ids = selectedIds
+                    coroutineScope.launch {
+                        onDuplicateNotes(ids)
+                        selectedIds = emptySet()
+                        onShowMessage(duplicatedMsg)
+                    }
+                }
+                SelectionActionChip(
+                    icon = Icons.Default.Folder,
+                    label = stringResource(Res.string.myspace_move_action)
+                ) {
+                    showFolderPicker = true
+                }
+                SelectionActionChip(
+                    icon = Icons.Default.AutoAwesome,
+                    label = stringResource(Res.string.myspace_merge_ai),
+                    enabled = !merging
+                ) {
+                    if (!aiAvailable) {
+                        onShowMessage(aiUnavailableMsg)
+                    } else {
+                        showMergeConfirm = true
+                    }
+                }
+                SelectionActionChip(
+                    icon = Icons.Default.Delete,
+                    label = stringResource(Res.string.common_delete),
+                    destructive = true
+                ) {
+                    val ids = selectedIds
+                    coroutineScope.launch {
+                        onDeleteNotes(ids)
+                        selectedIds = emptySet()
+                    }
+                }
             }
-            item(key = "new") {
-                FolderTile(
-                    label = stringResource(Res.string.myspace_folder_new),
-                    count = null,
-                    selected = false,
-                    icon = true,
-                    onClick = { showNewFolderDialog = true }
-                )
+            if (merging) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(Res.string.myspace_merge_ai_working),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        } else {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item(key = "all") {
+                    FolderTile(
+                        label = stringResource(Res.string.myspace_folder_all),
+                        count = notes.size,
+                        selected = selectedFolderId == null,
+                        onClick = { onFolderSelected(null) }
+                    )
+                }
+                rowItems(folders, key = { it.id }) { folder ->
+                    FolderTile(
+                        label = folder.name,
+                        count = notes.count { it.folderId == folder.id },
+                        selected = selectedFolderId == folder.id,
+                        onClick = { onFolderSelected(folder.id) },
+                        onLongClick = { folderToDelete = folder }
+                    )
+                }
+                item(key = "new") {
+                    FolderTile(
+                        label = stringResource(Res.string.myspace_folder_new),
+                        count = null,
+                        selected = false,
+                        icon = true,
+                        onClick = { showNewFolderDialog = true }
+                    )
+                }
             }
         }
 
@@ -195,14 +328,51 @@ fun MySpaceTabContent(
                 modifier = Modifier.fillMaxSize()
             ) {
                 gridItems(visibleNotes, key = { it.id }) { note ->
+                    val isSelected = note.id in selectedIds
                     val cover = remember(note.coverJson) { parseMySpaceCover(note.coverJson) }
                     val title = remember(note.title, note.rawText) { coverTitleFor(note) }
-                    MySpaceCoverArt(
-                        text = title,
-                        cover = cover,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(0.92f),
-                        onClick = { onOpenNote(note) }
-                    )
+                    Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.92f)) {
+                        MySpaceCoverArt(
+                            text = title,
+                            cover = cover,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(26.dp))
+                                    else Modifier
+                                ),
+                            onClick = {
+                                if (selectionActive) {
+                                    selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
+                                } else {
+                                    onOpenNote(note)
+                                }
+                            },
+                            onLongClick = {
+                                selectedIds = if (isSelected) selectedIds - note.id else selectedIds + note.id
+                            }
+                        )
+                        if (!selectionActive) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.86f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .size(34.dp)
+                                    .combinedClickable(onClick = { coverEditingId = note.id })
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Palette,
+                                        contentDescription = stringResource(Res.string.myspace_cover_edit_hint),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -235,6 +405,176 @@ fun MySpaceTabContent(
             }
         )
     }
+
+    // Editar portada sin entrar al editor de texto (botón paleta o tap en la portada del lector).
+    val editingNote = coverEditingId?.let { id -> notes.firstOrNull { it.id == id } }
+    if (editingNote != null) {
+        MySpaceCoverSheet(
+            cover = parseMySpaceCover(editingNote.coverJson),
+            onCoverChange = { newCover ->
+                coroutineScope.launch { onSetCover(editingNote.id, newCover.toJson()) }
+            },
+            onDismiss = { coverEditingId = null }
+        )
+    }
+
+    // Compartir / copiar / exportar notas seleccionadas.
+    if (showExportSheet) {
+        val exportNotes = selectedIds.mapNotNull { id -> notes.firstOrNull { it.id == id } }
+        if (exportNotes.isNotEmpty()) {
+            val exportText = remember(exportNotes) { buildExportText(exportNotes) }
+            val combinedNote = remember(exportNotes) { buildCombinedNote(exportNotes) }
+            TextExportSheet(
+                title = stringResource(Res.string.result_export_title),
+                onDismiss = {
+                    showExportSheet = false
+                    selectedIds = emptySet()
+                },
+                onShareText = {
+                    textSharer(exportText)
+                    showExportSheet = false
+                    selectedIds = emptySet()
+                },
+                onCopyText = {
+                    clipboardManager.setText(AnnotatedString(exportText))
+                    showExportSheet = false
+                    selectedIds = emptySet()
+                    onShowMessage(copiedMsg)
+                },
+                onExportMarkdown = {
+                    showExportSheet = false
+                    val safeTitle = combinedNote.title.ifBlank { "Obinot_Note" }.replace(Regex("[^a-zA-Z0-9.-]"), "_")
+                    mdLauncher.launch("$safeTitle.md") { uri: PlatformUri? ->
+                        if (uri != null) {
+                            coroutineScope.launch {
+                                val ok = exportNoteMarkdownToUri(context, combinedNote, uri)
+                                onShowMessage(if (ok) mdSuccessMsg else mdFailedMsg)
+                            }
+                        }
+                    }
+                    selectedIds = emptySet()
+                }
+            )
+        }
+    }
+
+    if (showFolderPicker) {
+        AlertDialog(
+            onDismissRequest = { showFolderPicker = false },
+            title = { Text(stringResource(Res.string.myspace_move_destination)) },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {
+                            val ids = selectedIds
+                            showFolderPicker = false
+                            coroutineScope.launch {
+                                onMoveNotesToFolder(ids, null)
+                                selectedIds = emptySet()
+                            }
+                        }).padding(vertical = 4.dp)
+                    ) {
+                        RadioButton(selected = false, onClick = null)
+                        Text(stringResource(Res.string.myspace_folder_none), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    folders.forEach { folder ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().combinedClickable(onClick = {
+                                val ids = selectedIds
+                                showFolderPicker = false
+                                coroutineScope.launch {
+                                    onMoveNotesToFolder(ids, folder.id)
+                                    selectedIds = emptySet()
+                                }
+                            }).padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(selected = false, onClick = null)
+                            Text(folder.name, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFolderPicker = false }) { Text(stringResource(Res.string.common_cancel)) }
+            }
+        )
+    }
+
+    if (showMergeConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!merging) showMergeConfirm = false },
+            title = { Text(stringResource(Res.string.myspace_merge_ai_confirm_title)) },
+            text = { Text(stringResource(Res.string.myspace_merge_ai_confirm_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showMergeConfirm = false
+                    val ids = selectedIds
+                    coroutineScope.launch {
+                        merging = true
+                        val result = onMergeNotesAi(ids)
+                        merging = false
+                        if (result.isSuccess) {
+                            selectedIds = emptySet()
+                            onShowMessage(mergeDoneMsg)
+                        } else {
+                            onShowMessage(mergeFailedMsg)
+                        }
+                    }
+                }) { Text(stringResource(Res.string.myspace_merge_ai)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMergeConfirm = false }) { Text(stringResource(Res.string.common_cancel)) }
+            }
+        )
+    }
+}
+
+private fun buildExportText(notes: List<NoteEntity>): String =
+    notes.joinToString("\n\n---\n\n") { n ->
+        val header = if (n.title.isNotBlank()) "# ${n.title}\n\n" else ""
+        header + n.rawText
+    }
+
+private fun buildCombinedNote(notes: List<NoteEntity>): NoteEntity {
+    if (notes.size == 1) return notes.first()
+    val first = notes.first()
+    return first.copy(
+        id = 0,
+        title = if (notes.size <= 3) notes.joinToString(" + ") { coverTitleFor(it).take(24) }.take(80) else "Obinot Notes",
+        rawText = buildExportText(notes),
+        summary = null,
+        createdAt = 0L
+    )
+}
+
+@Composable
+private fun SelectionActionChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val container = if (destructive) MaterialTheme.colorScheme.errorContainer
+    else MaterialTheme.colorScheme.secondaryContainer
+    val content = if (destructive) MaterialTheme.colorScheme.onErrorContainer
+    else MaterialTheme.colorScheme.onSecondaryContainer
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (enabled) container else container.copy(alpha = 0.4f),
+        modifier = Modifier.combinedClickable(enabled = enabled, onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, color = content, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 @Composable
@@ -246,26 +586,13 @@ private fun FolderTile(
     onLongClick: (() -> Unit)? = null,
     icon: Boolean = false
 ) {
-    val backdrop = LocalFrostedBackdrop.current
     val shape = RoundedCornerShape(22.dp)
-    val selectedColor = MaterialTheme.colorScheme.primaryContainer
-    val fallback = if (selected) selectedColor else MaterialTheme.colorScheme.surfaceContainerHigh
-    val tint = if (selected) selectedColor.copy(alpha = 0.78f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.62f)
-    val glassModifier = if (backdrop != null) {
-        Modifier.frostedSurface(
-            backdrop = backdrop,
-            shape = shape,
-            tint = tint,
-            fallbackColor = fallback,
-            radius = 18.dp
-        )
-    } else {
-        Modifier.clip(shape).background(fallback)
-    }
-
+    val background = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = glassModifier
+        modifier = Modifier
+            .clip(shape)
+            .background(background)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
@@ -332,8 +659,12 @@ private fun NewFolderDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
 @Composable
 fun MySpaceReaderScreen(
     note: NoteEntity,
+    fontIndex: Int,
+    onFontChange: (Int) -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onCoverChange: (String) -> Unit,
+    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = rememberPlatformContext()
@@ -342,8 +673,11 @@ fun MySpaceReaderScreen(
     val exportLauncher = rememberFileCreateLauncher("text/markdown")
     val coroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val density = LocalDensity.current
 
     var showExportSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
+    var showCoverSheet by remember { mutableStateOf(false) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
 
     val cover = remember(note.coverJson) { parseMySpaceCover(note.coverJson) }
@@ -352,6 +686,12 @@ fun MySpaceReaderScreen(
         note.rawText.split(Regex("[\\s\\p{Punct}]+")).count { it.isNotBlank() }
     }
     val dateText = remember(note.timestamp) { formatMillis(note.timestamp, "dd MMM yyyy, HH:mm") }
+
+    val coverHeight = 148.dp
+    val coverHeightPx = with(density) { coverHeight.roundToPx() }
+    val bodyFont = mySpaceReadingFontFamily(fontIndex)
+
+    val copiedMsg = stringResource(Res.string.result_text_copied)
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
@@ -372,6 +712,14 @@ fun MySpaceReaderScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                BouncyIconButton(onClick = { showFontSheet = true }) {
+                    Text(
+                        text = "Aa",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 BouncyIconButton(onClick = onEdit) {
                     Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.result_edit))
                 }
@@ -380,17 +728,13 @@ fun MySpaceReaderScreen(
                 }
             }
 
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                MySpaceCoverArt(
-                    text = title,
-                    cover = cover,
-                    modifier = Modifier.fillMaxWidth().height(148.dp)
-                )
-                Spacer(Modifier.height(12.dp))
+            Box(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).clipToBounds()) {
                 MarkdownText(
                     text = note.rawText,
                     scrollState = scrollState,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    fontFamily = bodyFont,
+                    topPadding = coverHeight + 12.dp,
+                    modifier = Modifier.fillMaxSize(),
                     footer = {
                         Column(modifier = Modifier.padding(top = 16.dp, bottom = LocalBottomBarInset.current + 32.dp)) {
                             Text(
@@ -409,76 +753,137 @@ fun MySpaceReaderScreen(
                         }
                     }
                 )
+                // Portada que se desliza con el texto, como el reproductor en notas de audio.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            translationY = -scrollState.value.coerceAtMost(coverHeightPx).toFloat()
+                        }
+                ) {
+                    MySpaceCoverArt(
+                        text = title,
+                        cover = cover,
+                        modifier = Modifier.fillMaxWidth().height(coverHeight),
+                        onClick = { showCoverSheet = true },
+                        onClickLabel = stringResource(Res.string.myspace_cover_edit_hint)
+                    )
+                }
             }
         }
     }
 
     if (showExportSheet) {
-        FrostedModalBottomSheet(
-            onDismissRequest = { showExportSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = stringResource(Res.string.result_export_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                BouncyButton(
-                    onClick = {
-                        showExportSheet = false
-                        textSharer((if (note.title.isNotBlank()) "# ${note.title}\n\n" else "") + note.rawText)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(Res.string.result_export_share), fontWeight = FontWeight.Bold)
-                }
-                BouncyButton(
-                    onClick = {
-                        clipboardManager.setText(AnnotatedString(note.rawText))
-                        showExportSheet = false
-                        exportMessage = null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(Res.string.result_export_copy), fontWeight = FontWeight.Bold)
-                }
-                BouncyButton(
-                    onClick = {
-                        showExportSheet = false
-                        val safeTitle = note.title.ifBlank { "Obinot_Note" }.replace(Regex("[^a-zA-Z0-9.-]"), "_")
-                        exportLauncher.launch("$safeTitle.md") { uri: PlatformUri? ->
-                            if (uri != null) {
-                                coroutineScope.launch {
-                                    val ok = exportNoteMarkdownToUri(context, note, uri)
-                                    exportMessage = if (ok) getString(Res.string.result_export_markdown_success)
-                                    else getString(Res.string.result_export_markdown_failed)
-                                }
-                            }
+        TextExportSheet(
+            title = stringResource(Res.string.result_export_title),
+            onDismiss = { showExportSheet = false },
+            onShareText = {
+                showExportSheet = false
+                textSharer((if (note.title.isNotBlank()) "# ${note.title}\n\n" else "") + note.rawText)
+            },
+            onCopyText = {
+                showExportSheet = false
+                clipboardManager.setText(AnnotatedString(note.rawText))
+                onShowMessage(copiedMsg)
+            },
+            onExportMarkdown = {
+                showExportSheet = false
+                val safeTitle = note.title.ifBlank { "Obinot_Note" }.replace(Regex("[^a-zA-Z0-9.-]"), "_")
+                exportLauncher.launch("$safeTitle.md") { uri: PlatformUri? ->
+                    if (uri != null) {
+                        coroutineScope.launch {
+                            val ok = exportNoteMarkdownToUri(context, note, uri)
+                            exportMessage = getString(if (ok) Res.string.result_export_markdown_success else Res.string.result_export_markdown_failed)
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
+                    }
+                }
+            }
+        )
+    }
+
+    if (showCoverSheet) {
+        MySpaceCoverSheet(
+            cover = cover,
+            onCoverChange = { onCoverChange(it.toJson()) },
+            onDismiss = { showCoverSheet = false }
+        )
+    }
+
+    if (showFontSheet) {
+        MySpaceFontSheet(
+            selectedIndex = fontIndex,
+            onSelect = { index ->
+                onFontChange(index)
+                showFontSheet = false
+            },
+            onDismiss = { showFontSheet = false }
+        )
+    }
+}
+
+@Composable
+fun MySpaceFontSheet(
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    FrostedModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = stringResource(Res.string.myspace_font_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(12.dp))
+            MYSPACE_READING_FONT_NAMES.forEachIndexed { index, name ->
+                val selected = selectedIndex == index
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .combinedClickable(onClick = { onSelect(index) })
                 ) {
-                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(Res.string.result_export_markdown), fontWeight = FontWeight.Bold)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "Aa",
+                            fontFamily = mySpaceReadingFontFamily(index),
+                            fontSize = 22.sp,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.width(44.dp)
+                        )
+                        Text(
+                            text = name,
+                            fontFamily = mySpaceReadingFontFamily(index),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -496,6 +901,7 @@ fun MySpaceEditorScreen(
     initialBody: String,
     initialCover: MySpaceCover,
     aiAvailable: Boolean,
+    fontIndex: Int,
     onBack: () -> Unit,
     onSave: (title: String, body: String, cover: MySpaceCover) -> Unit,
     onRestyleWithAi: suspend (String) -> Result<String>,
@@ -510,6 +916,7 @@ fun MySpaceEditorScreen(
     var showAiConfirm by remember { mutableStateOf(false) }
     var isRestyling by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val bodyFont = mySpaceReadingFontFamily(fontIndex)
 
     val previewText = remember(title, body) {
         title.trim().ifBlank {
@@ -609,7 +1016,7 @@ fun MySpaceEditorScreen(
                             fontWeight = FontWeight.Bold
                         ),
                         singleLine = true,
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -618,15 +1025,18 @@ fun MySpaceEditorScreen(
                     if (body.isEmpty()) {
                         Text(
                             text = stringResource(Res.string.myspace_body_hint),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = bodyFont),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                         )
                     }
                     BasicTextField(
                         value = body,
                         onValueChange = { body = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontFamily = bodyFont
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -797,6 +1207,196 @@ fun MySpaceCoverSheet(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+// ============================================================
+// Move to MySpace sheet
+// ============================================================
+
+@Composable
+fun MoveToMySpaceSheet(
+    selectedCount: Int,
+    folders: List<FolderEntity>,
+    aiAvailable: Boolean,
+    inProgress: Boolean,
+    aiInProgress: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (folderId: Long?, mode: HistoryViewModel.MoveMode) -> Unit
+) {
+    var folderId by remember { mutableStateOf<Long?>(null) }
+    var mode by remember { mutableStateOf(HistoryViewModel.MoveMode.KEEP) }
+
+    FrostedModalBottomSheet(
+        onDismissRequest = { if (!inProgress) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = stringResource(Res.string.myspace_move_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(Res.string.myspace_selection_count, selectedCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                text = stringResource(Res.string.myspace_move_destination),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FolderChoiceChip(
+                    label = stringResource(Res.string.myspace_folder_none),
+                    selected = folderId == null,
+                    onClick = { folderId = null }
+                )
+                folders.forEach { folder ->
+                    FolderChoiceChip(
+                        label = folder.name,
+                        selected = folderId == folder.id,
+                        onClick = { folderId = folder.id }
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                text = stringResource(Res.string.myspace_move_mode_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(8.dp))
+            MoveModeCard(
+                icon = Icons.Default.Description,
+                title = stringResource(Res.string.myspace_move_keep),
+                description = stringResource(Res.string.myspace_move_keep_desc),
+                selected = mode == HistoryViewModel.MoveMode.KEEP,
+                enabled = true,
+                onClick = { mode = HistoryViewModel.MoveMode.KEEP }
+            )
+            if (selectedCount > 1) {
+                Spacer(Modifier.height(8.dp))
+                MoveModeCard(
+                    icon = Icons.Default.StickyNote2,
+                    title = stringResource(Res.string.myspace_move_merge),
+                    description = stringResource(Res.string.myspace_move_merge_desc),
+                    selected = mode == HistoryViewModel.MoveMode.MERGE,
+                    enabled = true,
+                    onClick = { mode = HistoryViewModel.MoveMode.MERGE }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            MoveModeCard(
+                icon = Icons.Default.AutoAwesome,
+                title = stringResource(Res.string.myspace_move_ai),
+                description = if (aiAvailable) stringResource(Res.string.myspace_move_ai_desc)
+                else stringResource(Res.string.myspace_ai_unavailable),
+                selected = mode == HistoryViewModel.MoveMode.AI_SPLIT,
+                enabled = aiAvailable && !inProgress,
+                onClick = { if (aiAvailable) mode = HistoryViewModel.MoveMode.AI_SPLIT }
+            )
+            Spacer(Modifier.height(20.dp))
+
+            BouncyButton(
+                onClick = { onConfirm(folderId, mode) },
+                enabled = !inProgress,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (inProgress) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = if (aiInProgress) stringResource(Res.string.myspace_move_ai_working)
+                        else stringResource(Res.string.myspace_move_action),
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Icon(Icons.Default.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.myspace_move_action), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.combinedClickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+        )
+    }
+}
+
+@Composable
+private fun MoveModeCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val content = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (enabled) container else container.copy(alpha = 0.45f),
+        modifier = Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = content)
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = content.copy(alpha = 0.78f)
+                )
+            }
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Default.Check, contentDescription = null, tint = content, modifier = Modifier.size(20.dp))
             }
         }
     }

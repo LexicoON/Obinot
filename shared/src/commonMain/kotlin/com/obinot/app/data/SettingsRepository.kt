@@ -71,6 +71,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val NOTE_IMAGES_ENABLED_KEY = booleanPreferencesKey("note_images_enabled")
 
         val READING_FONT_KEY = intPreferencesKey("reading_font")
+        val MYSPACE_FONT_KEY = intPreferencesKey("myspace_font")
 
         val AI_CHAT_TOOLTIP_SHOWN_KEY = booleanPreferencesKey("ai_chat_tooltip_shown")
 
@@ -194,6 +195,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val autoProcessFlow: Flow<Boolean> = dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
     val noteImagesEnabledFlow: Flow<Boolean> = dataStore.data.map { it[NOTE_IMAGES_ENABLED_KEY] ?: false }
     val readingFontFlow: Flow<Int> = dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
+    val mySpaceFontFlow: Flow<Int> = dataStore.data.map { it[MYSPACE_FONT_KEY] ?: 0 }
     val profileAvatarPathFlow: Flow<String?> = dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
 
     // --- Key rotation flags ---
@@ -404,6 +406,10 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveReadingFont(mode: Int) {
         dataStore.edit { it[READING_FONT_KEY] = mode.coerceIn(0, 2) }
+    }
+
+    suspend fun saveMySpaceFont(index: Int) {
+        dataStore.edit { it[MYSPACE_FONT_KEY] = index.coerceIn(0, 5) }
     }
 
     suspend fun saveAiChatTooltipShown(shown: Boolean) {
