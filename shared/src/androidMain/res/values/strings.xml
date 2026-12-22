@@ -195,7 +195,7 @@
     <string name="update_no_release">No Release Available</string>
     <string name="update_http_error">HTTP Error: %1$d</string>
     <string name="update_network_error">Network Error (Check Internet)</string>
-    <string name="update_download_failed">Download Failed by System</string>
+    <string name="update_download_failed">Update download failed</string>
     <string name="update_install_failed">Installation Failed</string>
 
     <!-- ============================================================ -->

@@ -426,7 +426,9 @@ fun AiSettingsScreen(
             SettingsSelectorRow(
                 icon = Icons.Default.Language,
                 label = stringResource(Res.string.settings_output_language),
-                value = tempAiLanguage,
+                value = if (tempAiLanguage == SettingsRepository.AI_LANGUAGE_SYSTEM) {
+                    stringResource(Res.string.settings_language_device)
+                } else tempAiLanguage,
                 onClick = { showLanguageSheet = true }
             )
             SectionRowDivider()

@@ -834,7 +834,7 @@
     <string name="ai_role_transcription">Transkription</string>
     <string name="ai_role_processing">Analyse</string>
     <string name="storage_ai_models">KI-Modelle</string>
-    <string name="storage_ai_models_desc">Heruntergeladene lokale Modelle (Liquid LFM2 / Whisper).</string>
+    <string name="storage_ai_models_desc">Heruntergeladene lokale Modelle (Liquid LFM2.5 / Whisper).</string>
     <string name="storage_ai_model_deleted">Modell gelöscht</string>
     <string name="error_local_model_missing">Das lokale Modell ist nicht heruntergeladen. Lade es in Einstellungen → KI-Verarbeitung herunter.</string>
     <string name="result_error_local_title">Transkription fehlgeschlagen</string>
