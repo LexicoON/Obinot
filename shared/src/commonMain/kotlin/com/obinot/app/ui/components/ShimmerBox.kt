@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
+    val reduceMotion = LocalReduceMotion.current
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
     // Se lee dentro de drawBehind: anima solo la fase de dibujo sin
     // recomponer el árbol de Compose en cada frame.
@@ -43,7 +44,7 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .drawBehind {
-                val offsetX = offsetXState.value
+                val offsetX = if (reduceMotion) 700f else offsetXState.value
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(color1, color2, color1),

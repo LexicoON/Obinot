@@ -39,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import com.obinot.app.ui.components.LocalBlurEnabled
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.frostedSource
 import com.obinot.app.ui.components.frostedSurface
@@ -345,12 +346,14 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
     val tabFadeSpec = spring<Float>(dampingRatio = 1.0f, stiffness = 1600f)
 
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
+    val reduceMotion by settingsViewModel.reduceMotion.collectAsState()
     val useFrostedBar = blurEnabled && isLiveBlurSupported
     val frostedBackdrop = rememberFrostedBackdrop()
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalBlurEnabled provides blurEnabled,
-        LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null)
+        LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null),
+        LocalReduceMotion provides reduceMotion
     ) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -398,36 +401,40 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                 enterTransition = {
                     val fromOnboarding = initialState.destination.route == "onboarding"
                     val toRecord = targetState.destination.route == "record"
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (fromOnboarding && toRecord) {
-                        fadeIn(tween(700, easing = androidx.compose.animation.core.LinearEasing))
+                        fadeIn(tween(if (reduceMotion) 160 else 700, easing = androidx.compose.animation.core.LinearEasing))
                     } else if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true) {
-                        fadeIn(tween(0))
+                        fadeIn(tween(if (reduceMotion) 110 else 0))
                     } else {
-                        fadeIn(tabFadeSpec)
+                        fadeIn(tabSpec)
                     }
                 },
                 exitTransition = {
                     val fromOnboarding = initialState.destination.route == "onboarding"
                     val toRecord = targetState.destination.route == "record"
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (fromOnboarding && toRecord) {
-                        fadeOut(tween(700, easing = androidx.compose.animation.core.LinearEasing))
+                        fadeOut(tween(if (reduceMotion) 160 else 700, easing = androidx.compose.animation.core.LinearEasing))
                     } else if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true) {
-                        fadeOut(tween(0))
+                        fadeOut(tween(if (reduceMotion) 110 else 0))
                     } else {
-                        fadeOut(tabFadeSpec)
+                        fadeOut(tabSpec)
                     }
                 },
                 popEnterTransition = {
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true)
-                        fadeIn(tween(0))
+                        fadeIn(tween(if (reduceMotion) 110 else 0))
                     else
-                        fadeIn(tabFadeSpec)
+                        fadeIn(tabSpec)
                 },
                 popExitTransition = {
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true)
-                        fadeOut(tween(0))
+                        fadeOut(tween(if (reduceMotion) 110 else 0))
                     else
-                        fadeOut(tabFadeSpec)
+                        fadeOut(tabSpec)
                 }
             ) {
                 composable("onboarding") {
@@ -498,7 +505,9 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                     val historyViewModel: HistoryViewModel = viewModel(
                         factory = HistoryViewModel.provideFactory(
                             repository = appContainer.noteRepository,
-                            labelRepository = appContainer.labelRepository
+                            labelRepository = appContainer.labelRepository,
+                            folderRepository = appContainer.folderRepository,
+                            settingsRepository = appContainer.settingsRepository
                         )
                     )
                     HistoryScreen(
@@ -522,7 +531,9 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                     val historyViewModel: HistoryViewModel = viewModel(
                         factory = HistoryViewModel.provideFactory(
                             repository = appContainer.noteRepository,
-                            labelRepository = appContainer.labelRepository
+                            labelRepository = appContainer.labelRepository,
+                            folderRepository = appContainer.folderRepository,
+                            settingsRepository = appContainer.settingsRepository
                         )
                     )
                     TrashScreen(
@@ -536,6 +547,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                         onOpenAi = { navController.navigate("settings/ai") },
                         onOpenAppearance = { navController.navigate("settings/appearance") },
                         onOpenAudioShare = { navController.navigate("settings/audio") },
+                        onOpenStorage = { navController.navigate("settings/storage") },
                         onOpenBackupAbout = { navController.navigate("settings/backup") }
                     )
                 }
@@ -584,6 +596,20 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                             val path = appContainer.audioRecorderManager.stopRecording()
                             if (path != null) try { java.io.File(path).delete() } catch (e: Exception) {}
                         }
+                    )
+                }
+                composable("settings/storage") {
+                    val settingsVm: SettingsViewModel = viewModel(
+                        factory = SettingsViewModel.provideFactory(
+                            appContainer.settingsRepository,
+                            appContainer.noteRepository,
+                            appContainer.labelRepository
+                        )
+                    )
+                    com.obinot.app.ui.screens.settings.StorageSettingsScreen(
+                        viewModel = settingsVm,
+                        animatedVisibilityScope = this@composable,
+                        onNavigateBack = { navController.popBackStack() }
                     )
                 }
                 composable("settings/backup") {

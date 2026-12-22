@@ -46,6 +46,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val MIX_COUNTER_KEY = intPreferencesKey("mix_counter")
 
         val BLUR_ENABLED_KEY = booleanPreferencesKey("frosted_blur_enabled")
+        val REDUCE_MOTION_KEY = booleanPreferencesKey("reduce_motion")
 
         val NATIVE_PICKER_KEY = booleanPreferencesKey("native_audio_picker_enabled")
         val NATIVE_PICKER_MIGRATED_KEY = booleanPreferencesKey("native_picker_migrated")
@@ -381,6 +382,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveBlurEnabled(enabled: Boolean) {
         dataStore.edit { it[BLUR_ENABLED_KEY] = enabled }
+    }
+
+    val reduceMotionFlow: Flow<Boolean> = dataStore.data.map { it[REDUCE_MOTION_KEY] ?: false }
+
+    suspend fun saveReduceMotion(enabled: Boolean) {
+        dataStore.edit { it[REDUCE_MOTION_KEY] = enabled }
     }
 
     suspend fun saveAppLanguage(lang: String) {

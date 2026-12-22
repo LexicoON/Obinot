@@ -129,6 +129,12 @@ class SettingsViewModel(
         initialValue = true
     )
 
+    val reduceMotion: StateFlow<Boolean> = settingsRepository.reduceMotionFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     val readingFont: StateFlow<Int> = settingsRepository.readingFontFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -311,6 +317,26 @@ class SettingsViewModel(
 
     fun saveBlurEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.saveBlurEnabled(enabled) }
+    }
+
+    fun saveReduceMotion(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.saveReduceMotion(enabled) }
+    }
+
+    /** Cantidad de notas que todavía tienen audio adjunto. */
+    suspend fun audioNoteCount(): Int =
+        noteRepository.getAllNotesSync().count { !it.audioPath.isNullOrBlank() }
+
+    /** Borra todos los archivos de audio y deja transcripción, resumen y etiquetas. */
+    suspend fun deleteAllAudioKeepingText(): Int {
+        var count = 0
+        noteRepository.getAllNotesSync().forEach { note ->
+            val path = note.audioPath ?: return@forEach
+            com.obinot.app.platform.deleteLocalFile(path)
+            noteRepository.update(note.copy(audioPath = null))
+            count++
+        }
+        return count
     }
 
     fun saveThemeMode(mode: Int) {

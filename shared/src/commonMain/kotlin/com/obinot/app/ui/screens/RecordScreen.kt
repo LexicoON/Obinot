@@ -66,6 +66,7 @@ import com.obinot.app.platform.supportsCustomPickerSheet
 import com.obinot.app.platform.supportsLiveTranscript
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.ProfileAvatar
 import com.obinot.app.ui.components.bouncyClickable
@@ -488,7 +489,8 @@ fun RecordScreen(
                                 userName = userName,
                                 profileAvatarPath = profileAvatarPath,
                                 onProfileClick = { showProfileDialog = true },
-                                horizontalPadding = 24.dp
+                                horizontalPadding = 24.dp,
+                                spacious = !showLiveBox
                             )
 
                             Spacer(modifier = Modifier.weight(1f))
@@ -496,10 +498,10 @@ fun RecordScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(148.dp),
+                                    .height(if (showLiveBox) 148.dp else 212.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                val useSingleRow = maxHeight < 114.dp
+                                val useSingleRow = maxHeight < 114.dp || !showLiveBox
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = isRecording || isPaused,
                                     enter = fadeIn(tween(400)) + scaleIn(initialScale = 0.8f, animationSpec = spring(dampingRatio = 0.8f)),
@@ -557,19 +559,19 @@ fun RecordScreen(
                                                             indication = null,
                                                             onClick = { onNoteClick(note.id) }
                                                         )
-                                                        .heightIn(min = 52.dp)
+                                                        .heightIn(min = if (showLiveBox) 52.dp else 96.dp)
                                                         .padding(
                                                             horizontal = (28.dp + randomPadding),
-                                                            vertical = 10.dp
+                                                            vertical = if (showLiveBox) 10.dp else 18.dp
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = displayTitle,
-                                                        style = MaterialTheme.typography.titleMedium,
+                                                        style = if (showLiveBox) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                                         color = noteCardTitleColor,
                                                         fontWeight = FontWeight.Bold,
-                                                        maxLines = 1,
+                                                        maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
@@ -1055,8 +1057,10 @@ private fun RecordScreenGreetingBlock(
     userName: String,
     profileAvatarPath: String?,
     onProfileClick: () -> Unit,
-    horizontalPadding: Dp = 24.dp
+    horizontalPadding: Dp = 24.dp,
+    spacious: Boolean = false
 ) {
+    val reduceMotion = LocalReduceMotion.current
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(60)
@@ -1082,7 +1086,7 @@ private fun RecordScreenGreetingBlock(
     val infinite = rememberInfiniteTransition(label = "greeting_pulse")
     val timerPulseScale by infinite.animateFloat(
         initialValue = 1f,
-        targetValue = if (isRecording && !isPaused) 1.03f else 1f,
+        targetValue = if (isRecording && !isPaused && !reduceMotion) 1.03f else 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(1400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -1112,13 +1116,13 @@ private fun RecordScreenGreetingBlock(
                 ProfileAvatar(
                     imagePath = profileAvatarPath,
                     userName = userName,
-                    size = 68.dp
+                    size = if (spacious) 88.dp else 68.dp
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (spacious) 14.dp else 10.dp))
             Text(
                 text = greetingText,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (spacious) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Start,
                 modifier = Modifier
@@ -1202,7 +1206,7 @@ private fun RecordScreenActionButtons(
         val leftTargetWidth = when {
             isStopPressed && isSplit -> 88.dp
             isLeftPressed && isSplit -> 152.dp
-            isLeftPressed            -> totalAreaWidth + 56.dp
+            isLeftPressed            -> totalAreaWidth
             isSplit                  -> 120.dp
             else                     -> totalAreaWidth
         }
@@ -1445,8 +1449,9 @@ private fun M3ExpressiveBackground() {
         else -> 0.08f
     }
 
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "bg_drift")
-    val phaseA by infinite.animateFloat(
+    val animatedPhaseA by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -1455,7 +1460,7 @@ private fun M3ExpressiveBackground() {
         ),
         label = "bg_phase_a"
     )
-    val phaseB by infinite.animateFloat(
+    val animatedPhaseB by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -1464,6 +1469,8 @@ private fun M3ExpressiveBackground() {
         ),
         label = "bg_phase_b"
     )
+    val phaseA = if (reduceMotion) 0.7f else animatedPhaseA
+    val phaseB = if (reduceMotion) 2.1f else animatedPhaseB
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width

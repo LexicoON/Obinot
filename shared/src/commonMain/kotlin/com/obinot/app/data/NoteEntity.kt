@@ -51,8 +51,19 @@ data class NoteEntity(
     // El summary se guarda limpio (sin etiquetas); va en .binot y en el backup.
     val colorSpans: String? = null,
     // Emoji opcional elegido por el usuario para identificar la nota.
-    val emoji: String? = null
+    val emoji: String? = null,
+    /** Espacio: [SPACE_AUDIO] (nota de voz) o [SPACE_MYSPACE] (nota de texto). */
+    val space: String = SPACE_AUDIO,
+    /** Carpeta de MySpace (null = sin carpeta). */
+    val folderId: Long? = null,
+    /** Portada de MySpace: JSON con patrón, paleta y fuente. Ver MySpaceCover. */
+    val coverJson: String? = null
 ) {
     /** Fecha de creación efectiva: [createdAt] si existe, si no [timestamp]. */
     fun creationMillis(): Long = if (createdAt > 0L) createdAt else timestamp
+
+    companion object {
+        const val SPACE_AUDIO = "audio"
+        const val SPACE_MYSPACE = "myspace"
+    }
 }

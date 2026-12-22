@@ -84,6 +84,7 @@ import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.BouncyToggleButton
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.frostedSurface
 import com.obinot.app.ui.components.LoadPhase
 import com.obinot.app.ui.components.PhaseLoader
@@ -439,8 +440,9 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
 
     val sparkleColor = MaterialTheme.colorScheme.primary
 
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "reactive_bg")
-    val phaseA by infinite.animateFloat(
+    val animatedPhaseA by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -449,7 +451,7 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_a"
     )
-    val phaseB by infinite.animateFloat(
+    val animatedPhaseB by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -458,6 +460,8 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_b"
     )
+    val phaseA = if (reduceMotion) 0.7f else animatedPhaseA
+    val phaseB = if (reduceMotion) 2.1f else animatedPhaseB
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
@@ -618,8 +622,9 @@ private fun FloatingIcon(
     icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "hero_float")
-    val bob by infinite.animateFloat(
+    val animatedBob by infinite.animateFloat(
         initialValue = -4f,
         targetValue = 4f,
         animationSpec = infiniteRepeatable(
@@ -628,6 +633,7 @@ private fun FloatingIcon(
         ),
         label = "bob"
     )
+    val bob = if (reduceMotion) 0f else animatedBob
 
     Box(
         modifier = modifier
@@ -764,8 +770,9 @@ private fun OnboardingBottomBar(
  */
 @Composable
 private fun SweepShimmer(modifier: Modifier = Modifier) {
+    val reduceMotion = LocalReduceMotion.current
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val progress by transition.animateFloat(
+    val animatedProgress by transition.animateFloat(
         initialValue = -0.4f,
         targetValue = 1.4f,
         animationSpec = infiniteRepeatable(
@@ -774,6 +781,7 @@ private fun SweepShimmer(modifier: Modifier = Modifier) {
         ),
         label = "shimmerProgress"
     )
+    val progress = if (reduceMotion) 0.5f else animatedProgress
 
     Canvas(modifier = modifier) {
         val bandWidth = size.width * 0.28f
@@ -1434,8 +1442,9 @@ private fun VerificationPage(
  */
 @Composable
 private fun PulsingRings() {
+    val reduceMotion = LocalReduceMotion.current
     val transition = rememberInfiniteTransition(label = "rings")
-    val phase by transition.animateFloat(
+    val animatedRingPhase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -1444,6 +1453,7 @@ private fun PulsingRings() {
         ),
         label = "ringPhase"
     )
+    val phase = if (reduceMotion) 0.35f else animatedRingPhase
     val color = MaterialTheme.colorScheme.primary
 
     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1602,8 +1612,9 @@ private fun FinalWelcomePage(onStart: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         // Particle field: 60 dots, un solo infinite transition.
+        val reduceMotion = LocalReduceMotion.current
         val transition = rememberInfiniteTransition(label = "final_particles")
-        val time by transition.animateFloat(
+        val animatedTime by transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -1612,6 +1623,7 @@ private fun FinalWelcomePage(onStart: () -> Unit) {
             ),
             label = "time"
         )
+        val time = if (reduceMotion) 0.25f else animatedTime
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height

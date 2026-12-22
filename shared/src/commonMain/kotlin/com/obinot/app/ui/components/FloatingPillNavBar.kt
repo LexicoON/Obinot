@@ -63,7 +63,6 @@ fun FloatingPillNavBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 16.dp)
             .height(68.dp)
@@ -94,11 +93,9 @@ fun FloatingPillNavBar(
     ) {
         items.forEach { (route, icon, labelRes) ->
             val selected = currentRoute == route
-            val pillColor by animateColorAsState(
-                targetValue = if (selected) selectedContainer else Color.Transparent,
-                animationSpec = spring(dampingRatio = 0.75f, stiffness = 900f),
-                label = "nav_pill_$route"
-            )
+            // Fondo del indicador sin animar color: interpolar hacia Transparent
+            // sobre la capa de blur producía un frame oscuro al pulsar.
+            val pillColor = if (selected) selectedContainer else Color.Transparent
             val contentColor by animateColorAsState(
                 targetValue = if (selected) selectedContent else MaterialTheme.colorScheme.onSurfaceVariant,
                 animationSpec = spring(dampingRatio = 1f, stiffness = 1200f),

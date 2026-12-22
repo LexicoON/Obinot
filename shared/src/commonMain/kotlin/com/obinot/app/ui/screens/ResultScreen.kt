@@ -145,6 +145,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import com.obinot.app.ui.components.BouncyButton
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.BouncyCapsule
 import com.obinot.app.ui.components.BouncyChip
 import com.obinot.app.ui.components.BouncyIconButton
@@ -1194,8 +1195,9 @@ fun ResultScreen(
                             Column(modifier = Modifier.fillMaxSize()) {
                             // ============ LOADING ============
                             if (isLoading) {
+                                val reduceMotion = LocalReduceMotion.current
                                 val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-                                val alpha by infiniteTransition.animateFloat(
+                                val animatedAlpha by infiniteTransition.animateFloat(
                                     initialValue = 0.2f,
                                     targetValue = 0.6f,
                                     animationSpec = infiniteRepeatable(
@@ -1204,6 +1206,7 @@ fun ResultScreen(
                                     ),
                                     label = "shimmer_alpha"
                                 )
+                                val alpha = if (reduceMotion) 0.4f else animatedAlpha
                                 val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
 
                                 Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
@@ -2526,8 +2529,9 @@ fun buildHighlightedString(
 
 @Composable
 private fun AiThinkingAnimation(color: Color) {
+    val reduceMotion = LocalReduceMotion.current
     val infiniteTransition = rememberInfiniteTransition(label = "ai_thinking")
-    val heights = List(4) { index ->
+    val animatedHeights = List(4) { index ->
         infiniteTransition.animateFloat(
             initialValue = 0.3f,
             targetValue = 1f,
@@ -2538,17 +2542,19 @@ private fun AiThinkingAnimation(color: Color) {
             label = "height_$index"
         )
     }
+    val staticHeights = listOf(0.45f, 0.7f, 0.55f, 0.85f)
+    val barHeights = if (reduceMotion) staticHeights else List(4) { animatedHeights[it].value }
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.height(32.dp)
     ) {
-        heights.forEach { height ->
+        barHeights.forEach { height ->
             Box(
                 modifier = Modifier
                     .width(8.dp)
-                    .fillMaxHeight(height.value)
+                    .fillMaxHeight(height)
                     .clip(CircleShape)
                     .background(color)
             )

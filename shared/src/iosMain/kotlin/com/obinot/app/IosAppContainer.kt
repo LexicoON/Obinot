@@ -3,6 +3,7 @@ package com.obinot.app
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.obinot.app.data.AppDatabase
+import com.obinot.app.data.FolderRepository
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
@@ -23,6 +24,8 @@ class IosAppContainer {
     val noteRepository: NoteRepository by lazy { NoteRepository(database.noteDao()) }
 
     val labelRepository: LabelRepository by lazy { LabelRepository(database.labelDao()) }
+
+    val folderRepository: FolderRepository by lazy { FolderRepository(database.folderDao()) }
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(createIosSettingsDataStore())
@@ -49,7 +52,8 @@ internal fun createIosDatabase(): AppDatabase {
             AppDatabase.MIGRATION_9_10,
             AppDatabase.MIGRATION_10_11,
             AppDatabase.MIGRATION_11_12,
-            AppDatabase.MIGRATION_12_13
+            AppDatabase.MIGRATION_12_13,
+            AppDatabase.MIGRATION_13_14
         )
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()

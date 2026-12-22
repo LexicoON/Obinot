@@ -36,8 +36,9 @@ enum class LoadPhase { COMPRESSING, TRANSCRIBING, PROCESSING, CHATTING }
  */
 @Composable
 fun PhaseLoader(phase: LoadPhase, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+    val reduceMotion = LocalReduceMotion.current
     val t = rememberInfiniteTransition(label = "phase_loader")
-    val p by t.animateFloat(
+    val animatedP by t.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
             tween(
@@ -53,6 +54,7 @@ fun PhaseLoader(phase: LoadPhase, modifier: Modifier = Modifier, size: Dp = 48.d
         ),
         label = "phase_p"
     )
+    val p = if (reduceMotion) 0.28f else animatedP
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary

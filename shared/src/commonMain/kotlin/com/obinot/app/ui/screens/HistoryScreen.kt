@@ -1,8 +1,16 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
+import com.obinot.app.ui.components.frostedSurface
+import com.obinot.app.ui.components.LocalFrostedBackdrop
+import androidx.compose.material.icons.filled.Folder
 package com.obinot.app.ui.screens
 
 import com.obinot.app.ui.components.FrostedModalBottomSheet
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
@@ -209,6 +217,17 @@ fun HistoryScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var isSearchFocused by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
+    val space by viewModel.space.collectAsState()
+    val folders by viewModel.folders.collectAsState()
+    val moveEvent by viewModel.moveEvent.collectAsState()
+    val aiAvailable by viewModel.aiAvailable.collectAsState()
+    var selectedFolderId by remember { mutableStateOf<Long?>(null) }
+    var mySpaceOverlay by remember { mutableStateOf<MySpaceOverlay>(MySpaceOverlay.None) }
+    val overlayOpen = mySpaceOverlay !is MySpaceOverlay.None
+    var showMoveDialog by remember { mutableStateOf(false) }
+    var moveMerge by remember { mutableStateOf(false) }
+    var moveFolderId by remember { mutableStateOf<Long?>(null) }
+    var showDeleteAudioDialog by remember { mutableStateOf(false) }
 
     val gridPref = rememberFlagPref("is_grid_view", true)
     var isGridView by remember { mutableStateOf(gridPref.value) }
@@ -307,6 +326,19 @@ fun HistoryScreen(
         onImportFile = onImportFile,
         onFirstImported = onNoteClick
     )
+
+    LaunchedEffect(moveEvent) {
+        val ev = moveEvent ?: return@LaunchedEffect
+        viewModel.consumeMoveEvent()
+        val msg = if (ev.count > 1) getString(Res.string.myspace_move_success_many, ev.count)
+                  else getString(Res.string.myspace_move_success)
+        val res = snackbarHostState.showSnackbar(
+            message = msg,
+            actionLabel = getString(Res.string.common_undo),
+            duration = SnackbarDuration.Long
+        )
+        if (res == SnackbarResult.ActionPerformed) viewModel.undoLastMove()
+    }
 
     BackHandler(enabled = searchOpen || isSearchFocused || searchQuery.isNotEmpty() || selectionMode || drawerState.isOpen) {
         if (drawerState.isOpen) {
@@ -681,6 +713,7 @@ fun HistoryScreen(
     )
 },
             topBar = {
+                if (!overlayOpen) {
                 if (selectionMode) {
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
@@ -750,6 +783,16 @@ fun HistoryScreen(
                                     onDelete = {
                                         showDeleteDialog = true
                                         showSelectionMenu = false
+                                    },
+                                    onMoveToMySpace = {
+                                        showSelectionMenu = false
+                                        moveFolderId = null
+                                        moveMerge = false
+                                        showMoveDialog = true
+                                    },
+                                    onDeleteAudio = {
+                                        showSelectionMenu = false
+                                        showDeleteAudioDialog = true
                                     }
                                 )
                             },
@@ -759,6 +802,18 @@ fun HistoryScreen(
                 } else {
                     with(animatedVisibilityScope) {
                         NotesTopBar(
+                            space = space,
+                            onSpaceChange = { newSpace ->
+                                if (newSpace != space) {
+                                    viewModel.setSpace(newSpace)
+                                    selectionMode = false
+                                    selectedNotes = emptySet()
+                                    viewModel.updateSearchQuery("")
+                                    searchOpen = false
+                                    focusManager.clearFocus()
+                                    selectedFolderId = null
+                                }
+                            },
                             query = searchQuery,
                             onQueryChange = { viewModel.updateSearchQuery(it) },
                             isSearchOpen = searchOpen,
@@ -783,9 +838,10 @@ fun HistoryScreen(
                         )
                     }
                 }
+                }
             },
             floatingActionButton = {
-                if (!selectionMode) {
+                if (!selectionMode && !overlayOpen) {
                     with(sharedTransitionScope) {
                         val corner by animateDpAsState(
                             targetValue = if (isFabExpanded) 28.dp else 16.dp,
@@ -799,7 +855,13 @@ fun HistoryScreen(
                         }
 
                         FloatingActionButton(
-                            onClick = { launchImportPicker() },
+                            onClick = {
+                                if (space == NoteEntity.SPACE_MYSPACE) {
+                                    mySpaceOverlay = MySpaceOverlay.Editor(-1)
+                                } else {
+                                    launchImportPicker()
+                                }
+                            },
                             shape = RoundedCornerShape(corner),
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -841,7 +903,12 @@ fun HistoryScreen(
                                 modifier = Modifier.padding(horizontal = if (isFabExpanded) 20.dp else 16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.Audiotrack, contentDescription = stringResource(Res.string.history_fab_import))
+                                Icon(
+                                    if (space == NoteEntity.SPACE_MYSPACE) Icons.Default.Add else Icons.Default.Audiotrack,
+                                    contentDescription = stringResource(
+                                        if (space == NoteEntity.SPACE_MYSPACE) Res.string.myspace_new_note else Res.string.history_fab_import
+                                    )
+                                )
                                 AnimatedVisibility(
                                     visible = isFabExpanded,
                                     enter = expandHorizontally(expandFrom = Alignment.Start, animationSpec = spring()) + fadeIn(animationSpec = spring()),
@@ -849,7 +916,12 @@ fun HistoryScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Spacer(modifier = Modifier.width(10.dp))
-                                        Text(stringResource(Res.string.history_fab_import), style = MaterialTheme.typography.labelLarge)
+                                        Text(
+                                            stringResource(
+                                                if (space == NoteEntity.SPACE_MYSPACE) Res.string.myspace_new_note else Res.string.history_fab_import
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
                                     }
                                 }
                             }
@@ -866,7 +938,24 @@ fun HistoryScreen(
             ) {
                 val isFiltered = searchQuery.isNotEmpty() || selectedLabels.isNotEmpty()
 
-                if (notes.isEmpty()) {
+                Crossfade(
+                    targetState = space == NoteEntity.SPACE_MYSPACE && !selectionMode,
+                    animationSpec = tween(180),
+                    modifier = Modifier.fillMaxSize(),
+                    label = "notes_space"
+                ) { isMySpace ->
+                if (isMySpace) {
+                    MySpaceTabContent(
+                        notes = notes,
+                        folders = folders,
+                        selectedFolderId = selectedFolderId,
+                        onFolderSelected = { selectedFolderId = it },
+                        onCreateFolder = { name -> coroutineScope.launch { viewModel.createFolder(name) } },
+                        onDeleteFolder = { folder -> coroutineScope.launch { viewModel.deleteFolder(folder.id) } },
+                        onOpenNote = { note -> mySpaceOverlay = MySpaceOverlay.Reader(note.id) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (notes.isEmpty()) {
                     if (isFiltered) {
                         HistoryEmptyState(
                             icon = Icons.Default.Search,
@@ -1061,7 +1150,170 @@ fun HistoryScreen(
                         }
                     }
                 }
-            }
+            
+                }
+
+                // ============ MySpace overlays (editor / reader) ============
+                AnimatedContent(
+                    targetState = mySpaceOverlay,
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 16 }) togetherWith fadeOut(tween(140))
+                    },
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize(),
+                    label = "myspace_overlay"
+                ) { overlay ->
+                    when (overlay) {
+                        is MySpaceOverlay.None -> Unit
+                        is MySpaceOverlay.Editor -> {
+                            val editorId = overlay.noteId
+                            val editingNote = if (editorId >= 0) notes.firstOrNull { it.id == editorId } else null
+                            MySpaceEditorScreen(
+                                isNew = editorId < 0,
+                                initialTitle = editingNote?.title ?: "",
+                                initialBody = editingNote?.rawText ?: "",
+                                initialCover = parseMySpaceCover(editingNote?.coverJson),
+                                aiAvailable = aiAvailable,
+                                onBack = { mySpaceOverlay = MySpaceOverlay.None },
+                                onSave = { newTitle, newBody, newCover ->
+                                    val safeTitle = newTitle.ifBlank { editingNote?.title?.takeIf { it.isNotBlank() } ?: "" }
+                                    coroutineScope.launch {
+                                        if (editingNote != null) {
+                                            viewModel.updateMySpaceNote(editingNote, safeTitle, newBody, newCover.toJson())
+                                        } else {
+                                            viewModel.createMySpaceNote(safeTitle, newBody, selectedFolderId, newCover.toJson())
+                                        }
+                                        mySpaceOverlay = MySpaceOverlay.None
+                                    }
+                                },
+                                onRestyleWithAi = { text -> viewModel.restyleWithAi(text) },
+                                snackbarHostState = snackbarHostState,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        is MySpaceOverlay.Reader -> {
+                            val readingNote = notes.firstOrNull { it.id == overlay.noteId }
+                            if (readingNote != null) {
+                                MySpaceReaderScreen(
+                                    note = readingNote,
+                                    onBack = { mySpaceOverlay = MySpaceOverlay.None },
+                                    onEdit = { mySpaceOverlay = MySpaceOverlay.Editor(readingNote.id) },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ============ Move to MySpace / delete audio dialogs ============
+                if (showMoveDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showMoveDialog = false },
+                        title = { Text(stringResource(Res.string.myspace_move_title)) },
+                        text = {
+                            Column {
+                                if (selectedNotes.size > 1) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { moveMerge = false }
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        RadioButton(selected = !moveMerge, onClick = { moveMerge = false })
+                                        Text(stringResource(Res.string.myspace_move_split), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { moveMerge = true }
+                                            .padding(vertical = 4.dp)
+                                    ) {
+                                        RadioButton(selected = moveMerge, onClick = { moveMerge = true })
+                                        Text(stringResource(Res.string.myspace_move_single), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                Text(
+                                    stringResource(Res.string.myspace_folders),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .heightIn(max = 180.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { moveFolderId = null }
+                                            .padding(vertical = 2.dp)
+                                    ) {
+                                        RadioButton(selected = moveFolderId == null, onClick = { moveFolderId = null })
+                                        Text(stringResource(Res.string.myspace_folder_none), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    folders.forEach { folder ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { moveFolderId = folder.id }
+                                                .padding(vertical = 2.dp)
+                                        ) {
+                                            RadioButton(selected = moveFolderId == folder.id, onClick = { moveFolderId = folder.id })
+                                            Text(folder.name, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showMoveDialog = false
+                                val ids = selectedNotes
+                                selectionMode = false
+                                selectedNotes = emptySet()
+                                val merge = moveMerge && ids.size > 1
+                                val folderId = moveFolderId
+                                coroutineScope.launch {
+                                    val ok = viewModel.moveNotesToMySpace(ids, folderId, merge)
+                                    if (!ok) snackbarHostState.showSnackbar(getString(Res.string.myspace_move_failed))
+                                }
+                            }) { Text(stringResource(Res.string.myspace_move_to)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showMoveDialog = false }) { Text(stringResource(Res.string.common_cancel)) }
+                        }
+                    )
+                }
+
+                if (showDeleteAudioDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showDeleteAudioDialog = false },
+                        title = { Text(stringResource(Res.string.delete_audio_confirm_title)) },
+                        text = { Text(stringResource(Res.string.delete_audio_confirm_body)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showDeleteAudioDialog = false
+                                val ids = selectedNotes
+                                selectionMode = false
+                                selectedNotes = emptySet()
+                                coroutineScope.launch {
+                                    viewModel.deleteAudioKeepingText(ids)
+                                    snackbarHostState.showSnackbar(getString(Res.string.delete_audio_done))
+                                }
+                            }) { Text(stringResource(Res.string.delete_audio_keep_text), color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showDeleteAudioDialog = false }) { Text(stringResource(Res.string.common_cancel)) }
+                        }
+                    )
+                }
+}
         }
     }
 
@@ -1568,7 +1820,9 @@ private fun SelectionDropdownMenu(
     onTogglePin: () -> Unit,
     onClone: () -> Unit,
     onShare: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onMoveToMySpace: () -> Unit,
+    onDeleteAudio: () -> Unit
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -1596,6 +1850,16 @@ private fun SelectionDropdownMenu(
                 onClick = onShare
             )
         }
+        DropdownMenuItem(
+            text = { Text(stringResource(Res.string.myspace_move_to)) },
+            leadingIcon = { Icon(Icons.Default.StickyNote2, contentDescription = null) },
+            onClick = onMoveToMySpace
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(Res.string.delete_audio_keep_text)) },
+            leadingIcon = { Icon(Icons.Default.Audiotrack, contentDescription = null) },
+            onClick = onDeleteAudio
+        )
         DropdownMenuItem(
             text = { Text(stringResource(Res.string.common_delete), color = MaterialTheme.colorScheme.error) },
             leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
@@ -1865,6 +2129,8 @@ fun DismissibleNoteCard(
 
 @Composable
 fun NotesTopBar(
+    space: String,
+    onSpaceChange: (String) -> Unit,
     query: String,
     onQueryChange: (String) -> Unit,
     isSearchOpen: Boolean,
@@ -1886,15 +2152,19 @@ fun NotesTopBar(
         }
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = safeTopMargin + 8.dp, bottom = 8.dp)
+            .padding(top = safeTopMargin + 8.dp, bottom = 6.dp)
+    ) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
             .padding(horizontal = 12.dp)
     ) {
         if (!isSearchOpen) {
-            BouncyIconButton(onClick = onMenuClick) {
+            GlassIconButton(onClick = onMenuClick) {
                 Icon(Icons.Default.Menu, stringResource(Res.string.history_menu_cd), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(
@@ -1906,7 +2176,7 @@ fun NotesTopBar(
                     .weight(1f)
                     .padding(start = 10.dp)
             )
-            BouncyIconButton(onClick = { onSearchOpenChange(true) }) {
+            GlassIconButton(onClick = { onSearchOpenChange(true) }) {
                 Icon(Icons.Default.Search, stringResource(Res.string.common_search), tint = MaterialTheme.colorScheme.onSurface)
             }
         } else {
@@ -1955,6 +2225,75 @@ fun NotesTopBar(
                         }
                 )
             }
+        }
+    }
+
+    if (!isSearchOpen) {
+        val backdrop = LocalFrostedBackdrop.current
+        val shape = RoundedCornerShape(26.dp)
+        val containerModifier = if (backdrop != null) {
+            Modifier
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .fillMaxWidth()
+                .frostedSurface(
+                    backdrop = backdrop,
+                    shape = shape,
+                    tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                    fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    radius = 20.dp
+                )
+        } else {
+            Modifier
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        }
+        Row(
+            modifier = containerModifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(expressiveSegmentedSpacing)
+        ) {
+            BouncyToggleButton(
+                checked = space != NoteEntity.SPACE_MYSPACE,
+                onCheckedChange = { onSpaceChange(NoteEntity.SPACE_AUDIO) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.Audiotrack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(Res.string.notes_space_audio), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+            BouncyToggleButton(
+                checked = space == NoteEntity.SPACE_MYSPACE,
+                onCheckedChange = { onSpaceChange(NoteEntity.SPACE_MYSPACE) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.StickyNote2, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(Res.string.notes_space_myspace), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun GlassIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    val backdrop = LocalFrostedBackdrop.current
+    val shape = CircleShape
+    val glass = if (backdrop != null) {
+        Modifier.size(44.dp).frostedSurface(
+            backdrop = backdrop,
+            shape = shape,
+            tint = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+            fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            radius = 18.dp
+        )
+    } else {
+        Modifier.size(44.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    }
+    Box(modifier = glass, contentAlignment = Alignment.Center) {
+        BouncyIconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+            content()
         }
     }
 }
@@ -2246,4 +2585,10 @@ private fun androidx.compose.ui.text.AnnotatedString.Builder.appendInlineMarkdow
         cursor = match.range.last + 1
     }
     if (cursor < text.length) append(text.substring(cursor))
+}
+
+private sealed interface MySpaceOverlay {
+    data object None : MySpaceOverlay
+    data class Editor(val noteId: Int) : MySpaceOverlay
+    data class Reader(val noteId: Int) : MySpaceOverlay
 }

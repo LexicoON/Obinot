@@ -6,25 +6,36 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.obinot.core.data.api.GithubRelease
+import com.obinot.app.data.FolderEntity
+import com.obinot.app.data.FolderRepository
 import com.obinot.app.data.LabelEntity
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
+import com.obinot.app.data.SettingsRepository
 import com.obinot.app.data.providers.ProviderHttp
+import com.obinot.app.data.providers.ProviderRouter
 import com.obinot.core.data.TextChunker
+import com.obinot.core.data.providers.ProviderCapability
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.obinot.app.data.platformNowMillis
+import com.obinot.app.platform.deleteLocalFile
 import com.obinot.app.platform.PlatformContext
 import com.obinot.app.platform.PlatformUri
 import com.obinot.app.platform.copyUriToCacheFile
@@ -32,8 +43,38 @@ import com.obinot.app.platform.ioDispatcher
 
 class HistoryViewModel(
     private val repository: NoteRepository,
-    private val labelRepository: LabelRepository
+    private val labelRepository: LabelRepository,
+    private val folderRepository: FolderRepository? = null,
+    private val settingsRepository: SettingsRepository? = null
 ) : ViewModel() {
+
+    /** Espacio activo en Notas: "audio" (Historial) o "myspace" (notas de texto). */
+    private val _space = MutableStateFlow(NoteEntity.SPACE_AUDIO)
+    val space: StateFlow<String> = _space.asStateFlow()
+
+    fun setSpace(space: String) {
+        _space.value = space
+    }
+
+    val folders: StateFlow<List<FolderEntity>> =
+        (folderRepository?.allFolders ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** True cuando hay al menos una clave de IA configurada. */
+    val aiAvailable: StateFlow<Boolean> =
+        (settingsRepository?.let { settings ->
+            combine(settings.geminiApiKeysFlow, settings.groqApiKeysFlow) { gemini, groq ->
+                gemini.any { it.isNotBlank() } || groq.any { it.isNotBlank() }
+            }
+        } ?: flowOf(false))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private data class SpaceFilter(
+        val query: String,
+        val labels: Set<String>,
+        val sort: Int,
+        val space: String
+    )
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -87,9 +128,14 @@ class HistoryViewModel(
     val filteredNotes: StateFlow<List<NoteEntity>> = combine(
         _searchQuery,
         _selectedLabels,
-        _sortMode
-    ) { query, labels, sort -> Triple(query, labels, sort) }
-        .flatMapLatest { (query, labels, sort) ->
+        _sortMode,
+        _space
+    ) { query, labels, sort, space -> SpaceFilter(query, labels, sort, space) }
+        .flatMapLatest { filter ->
+            val query = filter.query
+            val labels = filter.labels
+            val sort = filter.sort
+            val activeSpace = filter.space
             val ftsQuery = sanitizeFtsQuery(query)
             val hasQuery = ftsQuery.isNotEmpty()
             val sourceFlow = if (!hasQuery) {
@@ -98,7 +144,12 @@ class HistoryViewModel(
                 repository.searchNotes(ftsQuery)
             }
             sourceFlow.map { notes ->
-                val realNotes = notes.filter { it.title != "[[BINOT_SYSTEM_LABELS]]" }
+                val spacedNotes = notes.filter {
+                    it.title != "[[BINOT_SYSTEM_LABELS]]" &&
+                        (if (activeSpace == NoteEntity.SPACE_MYSPACE) it.space == NoteEntity.SPACE_MYSPACE
+                         else it.space != NoteEntity.SPACE_MYSPACE)
+                }
+                val realNotes = spacedNotes
 
                 val labelFiltered = if (labels.isEmpty()) realNotes else realNotes.filter { note ->
                     val noteLabels = note.label?.split("|")?.map { it.trim() }?.toSet() ?: emptySet()
@@ -448,6 +499,180 @@ class HistoryViewModel(
         }
     }
 
+    // ============================================================
+    // MySpace (notas de texto)
+    // ============================================================
+
+    data class MySpaceMoveEvent(val count: Int, val merged: Boolean)
+
+    private data class MoveUndo(
+        val originals: List<NoteEntity>,
+        val createdId: Int?,
+        val audioPaths: List<String>
+    )
+
+    private var pendingUndo: MoveUndo? = null
+    private var cleanupJob: Job? = null
+
+    private val _moveEvent = MutableStateFlow<MySpaceMoveEvent?>(null)
+    val moveEvent: StateFlow<MySpaceMoveEvent?> = _moveEvent.asStateFlow()
+
+    fun consumeMoveEvent() {
+        _moveEvent.value = null
+    }
+
+    suspend fun createMySpaceNote(title: String, body: String, folderId: Long?, coverJson: String?): Int =
+        withContext(ioDispatcher) {
+            repository.insert(
+                NoteEntity(
+                    title = title,
+                    rawText = body,
+                    summary = null,
+                    space = NoteEntity.SPACE_MYSPACE,
+                    folderId = folderId,
+                    coverJson = coverJson
+                )
+            ).toInt()
+        }
+
+    suspend fun updateMySpaceNote(note: NoteEntity, title: String, body: String, coverJson: String?) =
+        withContext(ioDispatcher) {
+            repository.update(
+                note.copy(
+                    title = title,
+                    rawText = body,
+                    coverJson = coverJson ?: note.coverJson,
+                    timestamp = platformNowMillis()
+                )
+            )
+        }
+
+    suspend fun trashNote(note: NoteEntity) = withContext(ioDispatcher) {
+        repository.update(note.copy(isTrashed = true))
+    }
+
+    suspend fun setNoteCover(note: NoteEntity, coverJson: String) = withContext(ioDispatcher) {
+        repository.update(note.copy(coverJson = coverJson))
+    }
+
+    suspend fun createFolder(name: String) {
+        folderRepository?.create(name)
+    }
+
+    suspend fun deleteFolder(id: Long) {
+        folderRepository?.delete(id)
+    }
+
+    /** Borra el archivo de audio y deja texto, resumen, etiquetas y análisis. */
+    suspend fun deleteAudioKeepingText(ids: Set<Int>): Int = withContext(ioDispatcher) {
+        var count = 0
+        ids.forEach { id ->
+            val note = repository.getNoteById(id) ?: return@forEach
+            val path = note.audioPath ?: return@forEach
+            deleteLocalFile(path)
+            repository.update(note.copy(audioPath = null))
+            count++
+        }
+        count
+    }
+
+    /**
+     * Mueve notas de Audio a MySpace. Con [merge] y varias notas, las fusiona en
+     * una sola. Guarda un snapshot para deshacer y borra los audios cuando
+     * expira la ventana de deshacer.
+     */
+    suspend fun moveNotesToMySpace(ids: Set<Int>, folderId: Long?, merge: Boolean): Boolean =
+        withContext(ioDispatcher) {
+            val notes = ids.mapNotNull { repository.getNoteById(it) }.filter { !it.isTrashed }
+            if (notes.isEmpty()) return@withContext false
+            val audioPaths = notes.mapNotNull { it.audioPath }
+            if (merge && notes.size > 1) {
+                val first = notes.first()
+                val mergedBody = notes.joinToString("\n\n") { n ->
+                    if (!n.summary.isNullOrBlank()) n.summary!! else n.rawText
+                }
+                val newId = repository.insert(
+                    NoteEntity(
+                        title = first.title,
+                        rawText = mergedBody,
+                        summary = null,
+                        label = first.label,
+                        space = NoteEntity.SPACE_MYSPACE,
+                        folderId = folderId,
+                        coverJson = null
+                    )
+                ).toInt()
+                notes.forEach { repository.deleteById(it.id) }
+                pendingUndo = MoveUndo(originals = notes, createdId = newId, audioPaths = audioPaths)
+            } else {
+                notes.forEach { n ->
+                    repository.update(
+                        n.copy(
+                            space = NoteEntity.SPACE_MYSPACE,
+                            folderId = folderId,
+                            coverJson = n.coverJson,
+                            audioPath = null,
+                            emoji = null
+                        )
+                    )
+                }
+                pendingUndo = MoveUndo(originals = notes, createdId = null, audioPaths = audioPaths)
+            }
+            cleanupJob?.cancel()
+            cleanupJob = viewModelScope.launch(ioDispatcher) {
+                delay(8000)
+                audioPaths.forEach { deleteLocalFile(it) }
+            }
+            _moveEvent.value = MySpaceMoveEvent(count = notes.size, merged = merge && notes.size > 1)
+            true
+        }
+
+    fun undoLastMove() {
+        val undo = pendingUndo ?: return
+        pendingUndo = null
+        cleanupJob?.cancel()
+        cleanupJob = null
+        viewModelScope.launch(ioDispatcher) {
+            undo.createdId?.let { repository.deleteById(it) }
+            undo.originals.forEach { repository.insert(it) }
+        }
+    }
+
+    /** Reorganiza una nota de texto con el proveedor de IA configurado. */
+    suspend fun restyleWithAi(text: String): Result<String> = withContext(ioDispatcher) {
+        runCatching {
+            val settings = settingsRepository ?: error("no settings")
+            val provider = settings.aiProviderFlow.first()
+            val map = mutableMapOf<String, List<String>>()
+            val geminiKeys = settings.geminiApiKeysFlow.first().filter { it.isNotBlank() }
+            val groqKeys = settings.groqApiKeysFlow.first().filter { it.isNotBlank() }
+            when (provider) {
+                0 -> if (geminiKeys.isNotEmpty()) map["gemini"] = geminiKeys
+                1 -> if (groqKeys.isNotEmpty()) map["groq"] = groqKeys
+                else -> {
+                    if (geminiKeys.isNotEmpty()) map["gemini"] = geminiKeys
+                    if (groqKeys.isNotEmpty()) map["groq"] = groqKeys
+                }
+            }
+            if (map.isEmpty()) error("no api key")
+            val aiLanguage = SettingsRepository.resolveAiLanguage(settings.aiLanguageFlow.first())
+            val out = ProviderRouter.default().generateTextWithFallback(
+                capability = ProviderCapability.CHAT,
+                apiKeys = map,
+                systemPrompt = "You reorganize and style the user's personal notes in clean Markdown. " +
+                    "Output ONLY the reformatted note in $aiLanguage, using short headings, short paragraphs and lists where useful. " +
+                    "Keep every idea and fact from the user's text; never invent content. No preamble, no code fences around the whole answer.",
+                userPrompt = text,
+                preferredProviderId = when (provider) {
+                    0 -> "gemini"
+                    1 -> "groq"
+                    else -> null
+                }
+            )
+            out?.trim()?.takeIf { it.isNotBlank() } ?: error("empty response")
+        }
+    }
+
     fun importAudio(context: PlatformContext, uri: PlatformUri, onResult: (Int) -> Unit) {
         viewModelScope.launch(ioDispatcher) {
             try {
@@ -464,9 +689,11 @@ class HistoryViewModel(
     companion object {
         fun provideFactory(
             repository: NoteRepository,
-            labelRepository: LabelRepository
+            labelRepository: LabelRepository,
+            folderRepository: FolderRepository? = null,
+            settingsRepository: SettingsRepository? = null
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { HistoryViewModel(repository, labelRepository) }
+            initializer { HistoryViewModel(repository, labelRepository, folderRepository, settingsRepository) }
         }
     }
 }

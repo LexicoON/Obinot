@@ -346,8 +346,9 @@ private fun ThinkingBubble() {
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
+            val reduceMotion = LocalReduceMotion.current
             val infiniteTransition = rememberInfiniteTransition(label = "thinking")
-            val thinkingAlpha by infiniteTransition.animateFloat(
+            val animatedThinkingAlpha by infiniteTransition.animateFloat(
                 initialValue = 0.4f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
@@ -356,6 +357,7 @@ private fun ThinkingBubble() {
                 ),
                 label = "thinking_alpha"
             )
+            val thinkingAlpha = if (reduceMotion) 0.8f else animatedThinkingAlpha
             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                 PhaseLoader(phase = LoadPhase.CHATTING, size = 28.dp)
                 androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))

@@ -54,6 +54,7 @@ fun AppearanceSettingsScreen(
     val themeMode by viewModel.themeMode.collectAsState()
     val colorStyle by viewModel.colorStyle.collectAsState()
     val blurEnabled by viewModel.blurEnabled.collectAsState()
+    val reduceMotion by viewModel.reduceMotion.collectAsState()
     val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
     val readingFont by viewModel.readingFont.collectAsState()
@@ -215,6 +216,13 @@ fun AppearanceSettingsScreen(
                 description = stringResource(Res.string.settings_blur_desc),
                 checked = blurEnabled,
                 onCheckedChange = { viewModel.saveBlurEnabled(it) }
+            )
+            SectionRowDivider()
+            SettingsSwitchRow(
+                title = stringResource(Res.string.settings_reduce_motion),
+                description = stringResource(Res.string.settings_reduce_motion_desc),
+                checked = reduceMotion,
+                onCheckedChange = { viewModel.saveReduceMotion(it) }
             )
             SectionRowDivider()
             SettingsSwitchRow(
