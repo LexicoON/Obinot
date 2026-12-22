@@ -139,8 +139,8 @@ actual object LocalAiEngine {
         else -> LocalWhisperSize.LOW.index
     }
 
-    /** Hilos para el LLM: usa solo núcleos de rendimiento (menos calor y throttling). */
-    private fun llmThreads(): Int = devicePerfCores.coerceIn(2, 4)
+    /** Hilos para el LLM: núcleos de rendimiento + 2 de apoyo (equilibrio velocidad/calor). */
+    private fun llmThreads(): Int = (devicePerfCores + 2).coerceIn(2, 6)
 
     /** Hilos para Whisper: algo más que los núcleos grandes, sin saturar los little. */
     private fun whisperThreads(): Int = (devicePerfCores + 2).coerceIn(2, 6)

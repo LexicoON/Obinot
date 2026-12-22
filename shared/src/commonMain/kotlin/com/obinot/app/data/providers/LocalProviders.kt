@@ -51,7 +51,38 @@ class LocalLlmProvider : AiProvider() {
             maxTokens = maxOutputTokens ?: 512,
             temperature = temperature
         )
-        return out?.trim()
+        return out?.let { cleanLocalOutput(it) }
+    }
+
+    /** Recorta comentarios meta que los modelos pequeños agregan al final/principio. */
+    private fun cleanLocalOutput(raw: String): String {
+        var text = raw.trim()
+        // Quitar prefijos tipo "EL PROCESO ... EN ESPAÑOL:" antes del contenido útil.
+        val lines = text.lines().toMutableList()
+        while (lines.isNotEmpty()) {
+            val first = lines.first().trim()
+            val upper = first.uppercase()
+            val looksMetaTitle = first.endsWith(":") && (
+                upper.contains("TRADUCC") || upper.contains("TRANSLAT") ||
+                    upper.startsWith("EL PROCESO") || upper.startsWith("AQUÍ") ||
+                    upper.startsWith("AQUI") || upper.startsWith("RESULTADO") ||
+                    upper.startsWith("OUTPUT") || upper.startsWith("HERE IS")
+                )
+            if (looksMetaTitle) lines.removeAt(0) else break
+        }
+        text = lines.joinToString("\n").trim()
+        // Cortar secciones meta finales típicas de LFM2 pequeño.
+        val metaHeading = Regex(
+            "(?im)^\\s*(#{1,4}\\s*)?(correcciones y mejoras|corrections and improvements|" +
+                "correcciones|notas?|notes?|explicaci[oó]n|explicaci[oó]n de cambios|comentarios?)\\s*:?\\s*$"
+        )
+        metaHeading.find(text)?.let { m ->
+            if (m.range.first > 0) text = text.substring(0, m.range.first).trim()
+        }
+        // Quitar notas finales entre paréntesis o con "Note:".
+        text = text.replace(Regex("(?is)\\n*\\((note|nota)\\s*:.*?\\)\\s*$"), "").trim()
+        text = text.replace(Regex("(?is)\\n*(note|nota)\\s*:.*$"), "").trim()
+        return text
     }
 
     override suspend fun transcribe(

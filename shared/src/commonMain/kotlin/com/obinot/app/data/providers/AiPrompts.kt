@@ -28,12 +28,27 @@ object AiPrompts {
                         "Return only the final output in the exact format requested. Keep the requested output language."
                 )
             }
-            LocalLlmProvider.PROVIDER_ID -> buildString {
-                append(
-                    "You are a small on-device model. Follow the user's formatting rules strictly and be concise. " +
-                        "Do not greet, explain or add remarks. Write in the requested language.\n\n"
-                )
-                append(systemPrompt.trim())
+            LocalLlmProvider.PROVIDER_ID -> {
+                // Los modelos pequeños (350M–1.2B) se pierden y tardan mucho con el
+                // prompt largo de reglas de LaTeX/Mermaid/tablas. Para local dejamos
+                // solo tarea + formato + idioma y un guard de salida corto.
+                val compact = if (systemPrompt.contains("CRITICAL STRICT RULES YOU MUST OBEY:")) {
+                    systemPrompt.substringBefore("CRITICAL STRICT RULES YOU MUST OBEY:").trim()
+                } else {
+                    systemPrompt.trim()
+                }
+                buildString {
+                    append(
+                        "Devuelve ÚNICAMENTE el resultado final en el idioma pedido. " +
+                            "No escribas introducciones, títulos de tarea ni anuncios de traducción; " +
+                            "no agregues notas, correcciones, explicaciones ni comentarios sobre tu trabajo.\n\n"
+                    )
+                    append(compact)
+                    append(
+                        "\n\nRECORDATORIO FINAL: responde solo con el texto final limpio. " +
+                            "No incluyas secciones como 'Correcciones', 'Notas' ni comentarios entre paréntesis."
+                    )
+                }
             }
             GeminiProvider.PROVIDER_ID -> buildString {
                 append(systemPrompt.trim())
