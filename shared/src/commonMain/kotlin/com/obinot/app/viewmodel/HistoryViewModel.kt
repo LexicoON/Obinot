@@ -82,9 +82,10 @@ class HistoryViewModel(
                 settings.groqApiKeysFlow,
                 settings.aiProcessingModeFlow,
                 settings.localWhisperEnabledFlow,
-                settings.localChatOfflineFlow
-            ) { gemini, groq, mode, whisperLocal, localChat ->
-                mode == 1 || whisperLocal || localChat || gemini.any { it.isNotBlank() } || groq.any { it.isNotBlank() }
+                settings.localFallbackEnabledFlow
+            ) { gemini, groq, mode, whisperLocal, fallbackLocal ->
+                mode == 1 || whisperLocal || gemini.any { it.isNotBlank() } || groq.any { it.isNotBlank() } ||
+                    (fallbackLocal && LocalAiEngine.isModelDownloaded(LocalAiState.selectedLlm.fileName))
             }
         } ?: flowOf(false))
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -989,7 +990,7 @@ class HistoryViewModel(
     private fun localChatReady(): Boolean =
         LocalAiEngine.supported &&
             LocalAiEngine.isModelDownloaded(LocalAiState.selectedLlm.fileName) &&
-            (LocalAiState.localTextOnly || LocalAiState.localChatOffline)
+            LocalAiState.localTextOnly
 
     /** Llama al proveedor de IA configurado con el prompt dado. */
     private suspend fun generateWithAi(
@@ -1003,7 +1004,7 @@ class HistoryViewModel(
             val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
             val map = apiKeysFor(provider)
             val useLocal = preferLocal && localChatReady()
-            if (map.isEmpty() && !LocalAiState.localTextOnly && !useLocal) error("no api key")
+            if (map.isEmpty() && !LocalAiState.localTextOnly && !useLocal && !LocalAiState.fallbackReady) error("no api key")
             val out = ProviderRouter.default().generateTextWithFallback(
                 capability = ProviderCapability.CHAT,
                 apiKeys = map,
@@ -1030,7 +1031,7 @@ class HistoryViewModel(
         val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
         val map = apiKeysFor(provider)
         val useLocal = preferLocal && localChatReady()
-        if (map.isEmpty() && !LocalAiState.localTextOnly && !useLocal) return@runCatching null
+        if (map.isEmpty() && !LocalAiState.localTextOnly && !useLocal && !LocalAiState.fallbackReady) return@runCatching null
         ProviderRouter.default().generateWithToolsWithFallback(
             capability = capability,
             apiKeys = map,

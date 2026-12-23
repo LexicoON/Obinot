@@ -21,7 +21,7 @@ enum class LocalLlmTier(
     /** true = modelo de razonamiento: la plantilla abre <think> y gasta ~1.000+ tokens pensando. */
     val reasoning: Boolean
 ) {
-    /** Gama baja/media-baja: el modelo coherente más liviano (QAD Q4_0). */
+    /** Gama baja/media-baja (4–6 GB): el modelo coherente más liviano (QAD Q4_0). */
     LIGHT(
         index = 0,
         key = "light",
@@ -32,25 +32,25 @@ enum class LocalLlmTier(
         minRamGb = 4,
         reasoning = false
     ),
-    /** Gama media/alta: 2.6B con destilación cuantizada (mejor calidad offline). */
+    /** Gama media (6–8 GB): Qwen3.5 2B Q4_K_M (~1,3 GB), no-thinking por defecto. */
     BALANCED(
         index = 1,
         key = "balanced",
+        displayName = "Qwen3.5 2B",
+        fileName = "Qwen3.5-2B-Q4_K_M.gguf",
+        url = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
+        sizeMb = 1281,
+        minRamGb = 6,
+        reasoning = false
+    ),
+    /** Gama alta (8 GB+): LFM2.5 2.6B QAD; razona antes de responder. */
+    CAPABLE(
+        index = 2,
+        key = "capable",
         displayName = "LFM2.5 2.6B QAD",
         fileName = "LFM2.5-2.6B-QAD-Q4_0.gguf",
         url = "https://huggingface.co/LiquidAI/LFM2.5-2.6B-GGUF/resolve/main/LFM2.5-2.6B-QAD-Q4_0.gguf",
         sizeMb = 1594,
-        minRamGb = 8,
-        reasoning = true
-    ),
-    /** Gama alta: 2.6B en Q5_K_M para más calidad, a cambio de más RAM y tiempo. */
-    CAPABLE(
-        index = 2,
-        key = "capable",
-        displayName = "LFM2.5 2.6B Q5",
-        fileName = "LFM2.5-2.6B-Q5_K_M.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2.5-2.6B-GGUF/resolve/main/LFM2.5-2.6B-Q5_K_M.gguf",
-        sizeMb = 1940,
         minRamGb = 8,
         reasoning = true
     );
@@ -122,8 +122,8 @@ object LocalAiState {
     /** Whisper local activado (en modo local se activa automáticamente). */
     var whisperLocalEnabled: Boolean = false
 
-    /** En modo API, usar el modelo local para los chats (offline chats). */
-    var localChatOffline: Boolean = false
+    /** En modo API, si la nube falla, intentar con el modelo local (beta). */
+    var fallbackToLocal: Boolean = false
 
     var llmTier: Int = LocalLlmTier.LIGHT.index
     var whisperSize: Int = LocalWhisperSize.LOW.index
@@ -136,6 +136,10 @@ object LocalAiState {
 
     val selectedLlm: LocalLlmTier get() = LocalLlmTier.fromIndex(llmTier)
     val selectedWhisper: LocalWhisperSize get() = LocalWhisperSize.fromIndex(whisperSize)
+
+    /** Fallback activo y modelo local listo: permite operar sin claves de API. */
+    val fallbackReady: Boolean
+        get() = fallbackToLocal && LocalAiEngine.isModelDownloaded(selectedLlm.fileName)
 
     /** Nombre de idioma IA → código ISO de Whisper (solo idiomas que habla Whisper). */
     fun isoFromLanguageName(name: String?): String? = when (name?.trim()?.lowercase()) {

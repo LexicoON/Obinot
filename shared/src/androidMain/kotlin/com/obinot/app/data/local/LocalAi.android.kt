@@ -157,8 +157,10 @@ actual object LocalAiEngine {
         val ram = deviceRamGb
         fun fits(tier: LocalLlmTier): Boolean = ram <= 0f || ram + 0.5f >= tier.minRamGb
         return when {
-            score >= 7 && fits(LocalLlmTier.CAPABLE) -> LocalLlmTier.CAPABLE.index
-            score >= 6 && fits(LocalLlmTier.BALANCED) -> LocalLlmTier.BALANCED.index
+            // Gama alta 8 GB+: LFM2.5 2.6B (razonamiento).
+            score >= 6 && fits(LocalLlmTier.CAPABLE) -> LocalLlmTier.CAPABLE.index
+            // Gama media 6 GB+: Qwen3.5 2B; no se recomienda en 4-5 GB.
+            score >= 3 && fits(LocalLlmTier.BALANCED) -> LocalLlmTier.BALANCED.index
             else -> LocalLlmTier.LIGHT.index
         }
     }
@@ -285,7 +287,7 @@ actual object LocalAiEngine {
             val path = File(modelsDir(), fileName).absolutePath
             // Contexto reducido en modelos pequeños: menos RAM y menos tiempo por token.
             val contextSize = when {
-                fileName.contains("2.6B") -> 3072
+                fileName.contains("2.6B") || fileName.contains("Qwen") -> 3072
                 else -> 4096
             }
             val temp = LocalOutput.snapTemperature(temperature)

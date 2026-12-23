@@ -89,7 +89,9 @@ class ProviderRouter(private val providers: List<AiProvider>) {
             .filter { provider ->
                 when (provider.id) {
                     // Texto local solo se usa en modo Local y nunca para transcribir.
-                    LocalLlmProvider.PROVIDER_ID -> !isTranscription && (LocalAiState.localTextOnly || (LocalAiState.localChatOffline && capability == ProviderCapability.CHAT))
+                    LocalLlmProvider.PROVIDER_ID -> !isTranscription && (
+                        LocalAiState.localTextOnly || LocalAiState.fallbackReady
+                        )
                     // Whisper local solo si su interruptor está activo y es transcripción.
                     LocalWhisperProvider.PROVIDER_ID -> isTranscription && LocalAiState.whisperLocalEnabled
                     else -> {

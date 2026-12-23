@@ -12,7 +12,14 @@ data class StorageStats(
     val databaseBytes: Long = 0L,
     val audioBytes: Long = 0L,
     val cacheBytes: Long = 0L,
+    /** Caché general de imágenes de Coil (image_cache). */
     val imageCacheBytes: Long = 0L,
+    /** Imágenes relacionadas de Wikipedia (media_cache/note_images). */
+    val wikipediaImagesBytes: Long = 0L,
+    /** Portadas de audios importados (media_cache/audio_artwork). */
+    val audioArtworkBytes: Long = 0L,
+    /** Diagramas Mermaid renderizados (media_cache/diagrams). */
+    val diagramCacheBytes: Long = 0L,
     val aiModelsBytes: Long = 0L,
     val localModels: List<LocalModelOnDisk> = emptyList()
 )

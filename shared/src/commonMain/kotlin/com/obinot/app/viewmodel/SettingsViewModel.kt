@@ -206,7 +206,7 @@ class SettingsViewModel(
         initialValue = false
     )
 
-    val localChatOffline: StateFlow<Boolean> = settingsRepository.localChatOfflineFlow.stateIn(
+    val localFallbackEnabled: StateFlow<Boolean> = settingsRepository.localFallbackEnabledFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = false
@@ -280,7 +280,8 @@ class SettingsViewModel(
                     "LFM2-1.2B-Q4_K_M.gguf",
                     "LFM2.5-230M-Q4_0.gguf",
                     "LFM2.5-350M-Q4_0.gguf",
-                    "LFM2.5-1.2B-Instruct-Q4_K_M.gguf"
+                    "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+                    "LFM2.5-2.6B-Q5_K_M.gguf"
                 ).forEach { legacy ->
                     if (legacy != fileName &&
                         com.obinot.app.data.local.LocalAiEngine.isModelDownloaded(legacy)) {
@@ -324,9 +325,9 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveLocalWhisperSize(size) }
     }
 
-    fun saveLocalChatOffline(enabled: Boolean) {
-        LocalAiState.localChatOffline = enabled
-        viewModelScope.launch { settingsRepository.saveLocalChatOffline(enabled) }
+    fun saveLocalFallbackEnabled(enabled: Boolean) {
+        LocalAiState.fallbackToLocal = enabled
+        viewModelScope.launch { settingsRepository.saveLocalFallbackEnabled(enabled) }
     }
 
     val aiLanguage: StateFlow<String> = settingsRepository.aiLanguageFlow.stateIn(

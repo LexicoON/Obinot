@@ -32,6 +32,9 @@ actual suspend fun platformStorageStats(context: PlatformContext): StorageStats 
             audioBytes = dirSize(audioDir),
             cacheBytes = dirSize(cacheDir),
             imageCacheBytes = dirSize(File(cacheDir, "image_cache")),
+            wikipediaImagesBytes = dirSize(File(cacheDir, "media_cache/note_images")),
+            audioArtworkBytes = dirSize(File(cacheDir, "media_cache/audio_artwork")),
+            diagramCacheBytes = dirSize(File(cacheDir, "media_cache/diagrams")),
             aiModelsBytes = localModels.sumOf { it.sizeBytes },
             localModels = localModels
         )

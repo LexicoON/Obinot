@@ -763,7 +763,7 @@ class ResultViewModel(
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
 
-                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !LocalAiState.fallbackReady) {
                     launch(Dispatchers.Main) {
                         _explainResult.value = strings.get("error_api_key_missing")
                         _isExplaining.value = false
@@ -1084,7 +1084,7 @@ class ResultViewModel(
         provider: Int
     ): NoteEntity? {
         val apiKeys = buildApiKeysMap(provider)
-        if (apiKeys.isEmpty() && !LocalAiState.localTextOnly) return null
+        if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !LocalAiState.fallbackReady) return null
 
         val localOnly = LocalAiState.localTextOnly
         val systemPrompt = if (localOnly) LocalPrompts.title() else """
@@ -1143,7 +1143,7 @@ class ResultViewModel(
                 val apiKeys = buildApiKeysMap(provider)
                 val localOnly = LocalAiState.localTextOnly
 
-                if (apiKeys.isEmpty() && !localOnly) {
+                if (apiKeys.isEmpty() && !localOnly && !LocalAiState.fallbackReady) {
                     launch(Dispatchers.Main) {
                         _error.value = strings.get("error_api_key_required_engine")
                         _processingFailed.value = true
@@ -1383,10 +1383,9 @@ class ResultViewModel(
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
                 val localModelReady = LocalAiEngine.supported && LocalAiEngine.isModelDownloaded(LocalAiState.selectedLlm.fileName)
-                val useLocalChat = localModelReady &&
-                    (LocalAiState.localTextOnly || LocalAiState.localChatOffline)
+                val useLocalChat = localModelReady && LocalAiState.localTextOnly
 
-                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !useLocalChat) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !useLocalChat && !LocalAiState.fallbackReady) {
                     launch(Dispatchers.Main) {
                         _chatMessages.value = _chatMessages.value + ChatMessage(
                             "assistant",

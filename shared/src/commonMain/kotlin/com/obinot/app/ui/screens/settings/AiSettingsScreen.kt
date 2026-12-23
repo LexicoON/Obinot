@@ -63,10 +63,11 @@ fun AiSettingsScreen(
     val processingMode by viewModel.aiProcessingMode.collectAsState()
     val localLlmTier by viewModel.localLlmTier.collectAsState()
     val localWhisperEnabled by viewModel.localWhisperEnabled.collectAsState()
-    val localChatOffline by viewModel.localChatOffline.collectAsState()
+    val localFallbackEnabled by viewModel.localFallbackEnabled.collectAsState()
     val localWhisperSize by viewModel.localWhisperSize.collectAsState()
     val localDownloads by viewModel.localDownloads.collectAsState()
     val localSupported = remember { viewModel.localEngineSupported }
+    val effectiveMode = if (localSupported) processingMode else 0
     val deviceRamGb = remember { viewModel.localDeviceRamGb }
 
     var tempAiLanguage by remember(aiLanguage) { mutableStateOf(aiLanguage) }
@@ -119,23 +120,42 @@ fun AiSettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     CompactModeButton(
-                        selected = processingMode == 0,
+                        selected = effectiveMode == 0,
                         icon = Icons.Default.Cloud,
                         label = stringResource(Res.string.settings_processing_api),
                         onClick = { viewModel.saveAiProcessingMode(0) },
                         modifier = Modifier.weight(1f)
                     )
-                    CompactModeButton(
-                        selected = processingMode == 1,
-                        icon = Icons.Default.PhoneAndroid,
-                        label = stringResource(Res.string.settings_processing_local),
-                        onClick = { viewModel.saveAiProcessingMode(1) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (localSupported) {
+                        CompactModeButton(
+                            selected = effectiveMode == 1,
+                            icon = Icons.Default.PhoneAndroid,
+                            label = stringResource(Res.string.settings_processing_local),
+                            onClick = { viewModel.saveAiProcessingMode(1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            if (processingMode == 0) {
+            if (!localSupported) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    stringResource(Res.string.settings_local_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            if (effectiveMode == 0 && localSupported) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_local_fallback),
+                    checked = localFallbackEnabled,
+                    onCheckedChange = { viewModel.saveLocalFallbackEnabled(it) },
+                    badge = FeatureBadge.BETA
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+            if (effectiveMode == 0) {
             val providerOrder = listOf(1, 2, 0) // Groq (recomendado), Dinámico, Gemini
             ExpressiveToggleGroup(
                 selectedIndex = providerOrder.indexOf(tempAiProvider).coerceAtLeast(0),
@@ -295,6 +315,18 @@ fun AiSettingsScreen(
                     }
                 }
             }
+                if (localSupported && localFallbackEnabled) {
+                    SectionRowDivider()
+                    LocalLlmSection(
+                        selectedTier = localLlmTier,
+                        downloads = localDownloads,
+                        supported = localSupported,
+                        deviceRamGb = deviceRamGb,
+                        onSelectTier = { viewModel.saveLocalLlmTier(it) },
+                        onDownload = { fileName, url -> viewModel.downloadLocalModel(fileName, url) },
+                        onDelete = { viewModel.deleteLocalModel(it) }
+                    )
+                }
             } else {
                 LocalLlmSection(
                     selectedTier = localLlmTier,
@@ -308,48 +340,27 @@ fun AiSettingsScreen(
             }
         }
 
-        if (processingMode == 0) {
+        if (localSupported) {
+            val whisperActive = effectiveMode == 1 || localWhisperEnabled
             SettingsSectionCard(
-                title = stringResource(Res.string.settings_local_chat_title),
-                icon = Icons.Default.CloudOff
+                title = stringResource(Res.string.settings_local_whisper_title),
+                icon = Icons.Default.Mic
             ) {
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_local_chat_switch),
-                    description = stringResource(Res.string.settings_local_chat_desc),
-                    checked = localChatOffline,
-                    onCheckedChange = { viewModel.saveLocalChatOffline(it) }
-                )
-            }
-        }
-
-        val whisperActive = processingMode == 1 || localWhisperEnabled
-        SettingsSectionCard(
-            title = stringResource(Res.string.settings_local_whisper_title),
-            icon = Icons.Default.Mic
-        ) {
-            if (processingMode == 1) {
-                Text(
-                    stringResource(Res.string.settings_local_whisper_auto),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            } else {
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_local_whisper_switch),
-                    description = stringResource(Res.string.settings_local_whisper_desc),
-                    checked = localWhisperEnabled,
-                    onCheckedChange = { viewModel.saveLocalWhisperEnabled(it) }
-                )
-            }
-            if (whisperActive) {
-                SectionRowDivider()
-                if (!localSupported) {
+                if (effectiveMode == 1) {
                     Text(
-                        stringResource(Res.string.settings_local_unavailable),
+                        stringResource(Res.string.settings_local_whisper_auto),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.primary
                     )
                 } else {
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.settings_local_whisper_switch),
+                        checked = localWhisperEnabled,
+                        onCheckedChange = { viewModel.saveLocalWhisperEnabled(it) }
+                    )
+                }
+                if (whisperActive) {
+                    SectionRowDivider()
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val recommendedWhisper = LocalAiEngine.recommendedWhisperSizeIndex()
                         Text(
@@ -387,12 +398,6 @@ fun AiSettingsScreen(
             title = stringResource(Res.string.settings_global_ai_prefs),
             icon = Icons.Default.Tune
         ) {
-            Text(
-                stringResource(Res.string.settings_global_ai_prefs_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            SectionRowDivider()
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
@@ -464,7 +469,6 @@ fun AiSettingsScreen(
             SectionRowDivider()
             SettingsSwitchRow(
                 title = stringResource(Res.string.settings_auto_process),
-                description = stringResource(Res.string.settings_auto_process_desc),
                 checked = autoProcessEnabled,
                 onCheckedChange = { viewModel.saveAutoProcess(it) }
             )
@@ -482,39 +486,23 @@ fun AiSettingsScreen(
         }
 
 
-        if (processingMode == 0) {
+        if (effectiveMode == 0) {
         SettingsSectionCard(
             title = stringResource(Res.string.settings_advanced),
             icon = Icons.Default.Tune
         ) {
-            Text(
-                stringResource(Res.string.settings_advanced_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            SectionRowDivider()
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(Res.string.settings_advanced_rotation_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        BetaBadge()
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(Res.string.settings_advanced_rotation_desc),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
+                Text(
+                    stringResource(Res.string.settings_advanced_rotation_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                BetaBadge()
+                Spacer(modifier = Modifier.width(8.dp))
                 Switch(
                     checked = keyRotationEnabled,
                     onCheckedChange = { viewModel.saveKeyRotationEnabled(it) }
@@ -523,28 +511,15 @@ fun AiSettingsScreen(
             if (keyRotationEnabled) {
                 SectionRowDivider()
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                stringResource(Res.string.settings_rotation_alpha_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            AlphaBadge()
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            if (alphaUnlocked) stringResource(Res.string.settings_rotation_alpha_unlocked_desc)
-                            else stringResource(Res.string.settings_rotation_alpha_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Text(
+                        stringResource(Res.string.settings_rotation_alpha_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    AlphaBadge()
+                    Spacer(modifier = Modifier.width(8.dp))
                     if (alphaUnlocked) {
                         Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                     } else {
@@ -677,11 +652,6 @@ private fun LocalLlmSection(
 ) {
     val recommended = LocalAiEngine.recommendedLlmTierIndex()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(Res.string.settings_local_llm_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         if (deviceRamGb > 0f) {
             Text(
                 stringResource(
@@ -693,13 +663,6 @@ private fun LocalLlmSection(
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
-            )
-        }
-        if (LocalAiEngine.deviceHasNpu) {
-            Text(
-                stringResource(Res.string.settings_local_npu_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
             )
         }
         if (!supported) {

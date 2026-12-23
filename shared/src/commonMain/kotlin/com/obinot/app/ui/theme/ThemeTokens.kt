@@ -19,7 +19,7 @@ enum class ColorStyle(val label: String) {
     NEUTRAL("Neutral"),
     FIDELITY("Fidelity"),
     MONOCHROME("Monochrome"),
-    DUO_MODE("Duo Mode")
+    DUO_MODE("Duo")
 }
 
 /** true cuando la composición actual usa Duo Mode (para preservar colores de labels, acentos, etc.). */

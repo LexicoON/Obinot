@@ -41,8 +41,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val LOCAL_LLM_TIER_KEY = intPreferencesKey("local_llm_tier") // 0 350M, 1 700M, 2 1.2B
         val LOCAL_WHISPER_ENABLED_KEY = booleanPreferencesKey("local_whisper_enabled")
         val LOCAL_WHISPER_SIZE_KEY = intPreferencesKey("local_whisper_size") // 0 tiny, 1 base, 2 small
-        // Usar el modelo local para los chats aunque el modo general sea API (chats offline).
-        val LOCAL_CHAT_OFFLINE_KEY = booleanPreferencesKey("local_chat_offline")
+        // En modo API, si la nube falla, intentar con el modelo local (beta).
+        val LOCAL_FALLBACK_KEY = booleanPreferencesKey("local_fallback")
 
         val AI_LANGUAGE_KEY = stringPreferencesKey("ai_language")
         val AI_TASK_KEY = intPreferencesKey("ai_task")
@@ -209,7 +209,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val localLlmTierFlow: Flow<Int> = dataStore.data.map { it[LOCAL_LLM_TIER_KEY]?.coerceIn(0, 2) ?: 0 }
     val localWhisperEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_WHISPER_ENABLED_KEY] ?: false }
     val localWhisperSizeFlow: Flow<Int> = dataStore.data.map { it[LOCAL_WHISPER_SIZE_KEY]?.coerceIn(0, 2) ?: 1 }
-    val localChatOfflineFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_CHAT_OFFLINE_KEY] ?: false }
+    val localFallbackEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_FALLBACK_KEY] ?: false }
     val backgroundRecordingFlow: Flow<Boolean> = dataStore.data.map { it[BACKGROUND_RECORDING_KEY] ?: false }
     val liveTranscriptFlow: Flow<Boolean> = dataStore.data.map { it[LIVE_TRANSCRIPT_KEY] ?: false }
 
@@ -352,8 +352,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[LOCAL_WHISPER_ENABLED_KEY] = enabled }
     }
 
-    suspend fun saveLocalChatOffline(enabled: Boolean) {
-        dataStore.edit { it[LOCAL_CHAT_OFFLINE_KEY] = enabled }
+    suspend fun saveLocalFallbackEnabled(enabled: Boolean) {
+        dataStore.edit { it[LOCAL_FALLBACK_KEY] = enabled }
     }
 
     suspend fun saveLocalWhisperSize(size: Int) {

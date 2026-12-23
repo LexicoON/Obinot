@@ -41,7 +41,10 @@ actual suspend fun platformStorageStats(context: PlatformContext): StorageStats 
             databaseBytes = dbBytes,
             audioBytes = audioBytes,
             cacheBytes = sizeOf(cacheDir),
-            imageCacheBytes = sizeOf("$cacheDir/image_cache")
+            imageCacheBytes = sizeOf("$cacheDir/image_cache"),
+            wikipediaImagesBytes = sizeOf("$cacheDir/media_cache/note_images"),
+            audioArtworkBytes = sizeOf("$cacheDir/media_cache/audio_artwork"),
+            diagramCacheBytes = sizeOf("$cacheDir/media_cache/diagrams")
         )
     }
 

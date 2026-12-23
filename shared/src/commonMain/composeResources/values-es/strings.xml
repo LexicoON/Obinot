@@ -406,20 +406,20 @@
 
     <string name="profile_title">Perfil</string>
     <string name="profile_photo">Foto de perfil</string>
-    <string name="profile_photo_hint">Tocá el avatar para elegir una foto local.</string>
+    <string name="profile_photo_hint">Tocá el avatar para cambiar la foto.</string>
     <string name="profile_choose_photo">Elegir foto</string>
     <string name="profile_remove_photo">Quitar foto</string>
 
     <string name="settings_appearance">Apariencia</string>
-    <string name="settings_appearance_subtitle">Tema, colores, idioma</string>
+    <string name="settings_appearance_subtitle">Tema, color e idioma</string>
     <string name="settings_theme_title">Tema</string>
     <string name="settings_theme_auto">Auto</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
-    <string name="settings_theme_amoled">Amoled</string>
+    <string name="settings_theme_amoled">AMOLED</string>
 
     <string name="settings_color_palette">Paleta de colores</string>
-    <string name="settings_color_palette_desc">Cambia el ánimo general de la app.</string>
+    <string name="settings_color_palette_desc">Cambia el estilo de color de la app.</string>
     <string name="settings_color_style">Estilo</string>
 
     <string name="duo_migration_title">Conocé el Modo Duo</string>
@@ -442,28 +442,22 @@
     <string name="language_name_german">Alemán</string>
 
     <string name="settings_section_ia">Procesamiento con IA</string>
-    <string name="settings_ia_subtitle">Tareas, formatos, idioma de salida</string>
-    <string name="settings_global_ai_prefs">Preferencias globales de IA</string>
-    <string name="settings_global_ai_prefs_desc">Se usan para auto-procesar notas.</string>
+    <string name="settings_ia_subtitle">Modelos, tareas y claves</string>
+    <string name="settings_global_ai_prefs">Preferencias de notas</string>
     <string name="settings_output_language">Idioma de salida</string>
-    <string name="settings_processing_task">Tarea de procesamiento</string>
-    <string name="settings_output_format">Formato de salida</string>
+    <string name="settings_processing_task">Tarea</string>
+    <string name="settings_output_format">Formato</string>
     <string name="settings_save_apply_all">Guardar y aplicar a todas las notas</string>
-    <string name="settings_auto_process">Auto-procesar</string>
-    <string name="settings_auto_process_desc">Procesá las notas apenas estén listas.</string>
+    <string name="settings_auto_process">Procesar automáticamente</string>
 
     <string name="settings_section_recording">Grabación</string>
-    <string name="settings_recording_subtitle">Modo de grabación, compresión, transcripción</string>
+    <string name="settings_recording_subtitle">Grabación y compresión</string>
     <string name="settings_fast">Rápido</string>
     <string name="settings_accurate">Preciso</string>
     <string name="settings_live_transcript">Texto en vivo</string>
-    <string name="settings_live_transcript_desc">Voz a texto en vivo. Falla en muchos dispositivos.</string>
     <string name="settings_record_background">Grabación fondo</string>
-    <string name="settings_record_background_desc">Seguí grabando con la pantalla apagada.</string>
-    <string name="settings_native_picker">Navegador audio</string>
-    <string name="settings_native_picker_desc">Explorá audio dentro de Obinot.</string>
-    <string name="settings_auto_compression">Compresión</string>
-    <string name="settings_auto_compression_desc">Reduce el audio para que entre en el límite.</string>
+    <string name="settings_native_picker">Buscador de audio</string>
+    <string name="settings_auto_compression">Compresión automática</string>
     <string name="settings_compression_off">Apagada</string>
     <string name="settings_compression_balanced">Equilibrada</string>
     <string name="settings_compression_max">Máxima</string>
@@ -488,27 +482,21 @@
 
 
     <string name="settings_advanced">Avanzado</string>
-    <string name="settings_advanced_subtitle">Opciones avanzadas</string>
-    <string name="settings_advanced_rotation_title">Rotación de API Keys</string>
-    <string name="settings_advanced_rotation_desc">Rota entre varias claves API por proveedor cuando una llega al límite.</string>
+    <string name="settings_advanced_rotation_title">Rotación de claves</string>
     <string name="settings_rotation_key_primary">Clave principal</string>
     <string name="settings_rotation_key_backup">Clave %1$d</string>
     <string name="settings_rotation_key_remove_cd">Eliminar esta clave</string>
     <string name="settings_rotation_key_add">Agregar otra clave</string>
     <string name="settings_rotation_key_limit">Se alcanzó el máximo de %1$d claves</string>
     <string name="settings_rotation_alpha_title">Desbloquear más claves</string>
-    <string name="settings_rotation_alpha_desc">Extiende el límite de rotación de 3 a 6 claves por proveedor.</string>
-    <string name="settings_rotation_alpha_unlocked_desc">Extendido a 6 claves por proveedor.</string>
     <string name="settings_rotation_alpha_button">Desbloquear</string>
 
     <string name="settings_updates_card_title">Actualizaciones</string>
     <string name="settings_backup_card_title">Respaldo y restauración</string>
     <string name="settings_full_backup">Respaldo completo</string>
-    <string name="settings_full_backup_desc">Notas, audio, etiquetas, preferencias.</string>
     <string name="settings_import">Importar</string>
     <string name="settings_backup">Respaldar</string>
     <string name="settings_legacy_backup">Respaldo heredado</string>
-    <string name="settings_legacy_backup_desc">Solo notas y audio, para restaurar en Binot 1.x.</string>
     <string name="settings_backup_legacy_button">Respaldo heredado</string>
     <string name="settings_app_version">Versión de la app</string>
     <string name="settings_check_update">Buscar actualización</string>
@@ -525,10 +513,9 @@
 
     <string name="settings_about">Acerca de</string>
     <string name="settings_about_subtitle">Info de la app, licencia, links</string>
-    <string name="settings_backup_about_summary">Copias, actualizaciones, información de la app</string>
-    <string name="settings_about_fork_notice">Obinot es un fork comunitario de Binot, creado originalmente por DENSLnetion (github.com/DENSLnetion/Binot), bajo licencia MIT.</string>
+    <string name="settings_backup_about_summary">Copias, updates y app</string>
     <string name="settings_github_repo">Repositorio de GitHub</string>
-    <string name="settings_github_repo_desc">Marcá o reportá un problema</string>
+    <string name="settings_github_repo_desc">Código y releases</string>
 
     <string name="settings_search_placeholder">Buscar…</string>
 
@@ -570,7 +557,7 @@
     <string name="settings_dialog_compression_tip">Tip: Gemini no tiene límite de tamaño. Si tenés Gemini configurado, podés dejar la compresión automática apagada para máxima calidad de audio.</string>
 
     <string name="settings_dialog_color_palette">Paleta de colores</string>
-    <string name="settings_dialog_color_palette_body">Material 3 genera una paleta completa a partir de una semilla. Cada estilo cambia el ánimo manteniendo el contraste y la accesibilidad.\n\n• Tonal Spot: equilibrado, el default de Material.\n• Vibrant: más saturado y vivo.\n• Expressive: mayor contraste, acentos más audaces.\n• Fruit Salad: colorido, tres familias cromáticas distintas.\n• Neutral: colores suaves y apagados con baja saturación.\n• Fidelity: mantiene el color semilla cerca del original.\n• Monochrome: escala de grises, sin color.&#10;• Modo Duo: blanco y negro cómodo con etiquetas y acentos a color.</string>
+    <string name="settings_dialog_color_palette_body">Elegí un estilo de color. Duo es el aspecto de la app; el resto son paletas Material 3 generadas desde la misma semilla.</string>
 
     <string name="settings_dialog_backup">Respaldo de notas</string>
     <string name="settings_dialog_backup_full_title">Respaldo completo (.obinotbak)</string>
@@ -682,12 +669,10 @@
     <string name="settings_dynamic_desc">Usa Gemini y Groq juntos y cuida la cuota: Groq hace lo rápido y Gemini se reserva para lo que solo él puede hacer.</string>
     <string name="settings_dynamic_bullets">• Audio largo → Gemini (sin límite de tamaño)\n• Audio corto → Groq Whisper\n• Texto largo → Gemini\n• Títulos, chat y explicaciones → Groq\n• Rota tus claves y cambia de proveedor automáticamente</string>
     <string name="settings_blur">Desenfoque esmerilado</string>
-    <string name="settings_blur_desc">Efecto de vidrio esmerilado en vivo en barras y menús. Desactivarlo ahorra batería en teléfonos antiguos.</string>
     <string name="error_audio_cannot_fit_groq">Aun comprimido, este audio no entra en Groq. Cambiá a Gemini o a Dinámico.</string>
 
     <!-- Note images (Wikipedia carousel) -->
     <string name="settings_note_images">Imágenes relacionadas</string>
-    <string name="settings_note_images_desc">Muestra una galería de imágenes relacionadas con la nota desde Wikipedia al final del resumen. Requiere internet; las imágenes nunca se guardan en las notas ni en los respaldos.</string>
     <string name="note_images_title">Imágenes relacionadas</string>
     <string name="note_images_open">Abrir</string>
     <string name="note_images_download">Descargar</string>
@@ -751,11 +736,11 @@
     <string name="delete_audio_confirm_body">Se borrará el archivo de audio. La transcripción, el resumen y las etiquetas quedan intactos.</string>
     <string name="delete_audio_done">Audio borrado</string>
     <string name="settings_storage_title">Almacenamiento</string>
-    <string name="settings_storage_summary">Notas, audios, caché y espacio usado</string>
+    <string name="settings_storage_summary">Notas, audios y caché</string>
     <string name="storage_notes">Notas (base de datos)</string>
     <string name="storage_audio">Audios</string>
     <string name="storage_cache">Caché</string>
-    <string name="storage_images">Imágenes en caché</string>
+    <string name="storage_images">Caché de imágenes</string>
     <string name="storage_total">Total usado</string>
     <string name="storage_clear_cache">Vaciar caché</string>
     <string name="storage_clear_cache_done">Caché vaciada</string>
@@ -766,7 +751,6 @@
     <string name="storage_calculating">Calculando…</string>
     <string name="storage_empty">Todavía no hay datos</string>
     <string name="settings_reduce_motion">Reducir animaciones</string>
-    <string name="settings_reduce_motion_desc">Desactiva animaciones decorativas (procesamiento, fondo, pulsos).</string>
     <string name="myspace_note_title_fallback">Sin título</string>
     <string name="myspace_folder_delete_body">Las notas que contiene se conservan, sin carpeta.</string>
     <string name="common_duplicate">Duplicar</string>
@@ -796,8 +780,6 @@
     <string name="settings_theme_desert">Desértico</string>
     <string name="myspace_move_to_folder_title">Mover a carpeta</string>
     <string name="myspace_folder_create">Crear</string>
-    <string name="settings_theme_amoled_desc">Fondos negros puros en pantallas AMOLED</string>
-    <string name="settings_theme_desert_desc">Tonos arena cálidos manteniendo Duo Mode</string>
     <string name="onboarding_photo_add">Agregar una foto (opcional)</string>
     <string name="myspace_intro_title">MySpace</string>
     <string name="myspace_intro_body">• Tocá una carpeta para filtrar; usá el chat para preguntar por sus notas.
@@ -806,17 +788,15 @@
     <string name="settings_processing_mode">Método de procesamiento</string>
     <string name="settings_processing_api">Nube</string>
     <string name="settings_processing_local">Local</string>
-    <string name="settings_local_llm_desc">Los modelos chicos (230M/350M) no daban respuestas coherentes y se retiraron. Elegí según la potencia real de tu teléfono; se descarga una vez y después funciona sin conexión.</string>
-    <string name="settings_local_ram_detected">RAM %1$s GB · %2$s núcleos (%3$s) · recomendado: %4$s</string>
-    <string name="settings_local_unavailable">La IA local solo está disponible en Android (arm64) por ahora.</string>
+    <string name="settings_local_ram_detected">Recomendado: %4$s</string>
+    <string name="settings_local_unavailable">La IA local está solo en Android por ahora.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">Ligero · LFM2.5 1.2B QAD (coherente y práctico para la mayoría de teléfonos) · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">Equilibrado · LFM2.5 2.6B QAD (más capacidad; requiere ~8 GB de RAM) · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">Alto · LFM2.5 2.6B Q5 (máxima calidad local; más lento, para gama alta) · %1$s MB</string>
+    <string name="settings_local_tier_light_desc">4 GB+ de RAM · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">6 GB+ de RAM · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">8 GB+ de RAM · %1$s MB</string>
     <string name="local_download_failed">No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.</string>
-    <string name="settings_local_whisper_title">Transcripción local</string>
+    <string name="settings_local_whisper_title">Whisper local</string>
     <string name="settings_local_whisper_switch">Usar Whisper local</string>
-    <string name="settings_local_whisper_desc">Transcribí en el teléfono sin subir el audio a ningún servidor. Tres niveles según tu gama: ligero, medio y alto.</string>
     <string name="settings_local_model_cd_download">Descargar modelo</string>
     <string name="settings_local_model_cd_delete">Eliminar modelo</string>
     <string name="myspace_chat_title">Chat con esta carpeta</string>
@@ -838,13 +818,16 @@
     <string name="storage_ai_model_deleted">Modelo eliminado</string>
     <string name="error_local_model_missing">El modelo local no está descargado. Descárgalo en Ajustes → Procesamiento con IA.</string>
     <string name="result_error_local_title">No se pudo transcribir</string>
-    <string name="settings_local_whisper_recommended">Recomendado para tu teléfono: %1$s</string>
-    <string name="settings_local_whisper_low_desc">Ligero · gama baja (rápido y fresco) · %1$s MB</string>
-    <string name="settings_local_whisper_mid_desc">Medio · gama media (más preciso) · %1$s MB</string>
-    <string name="settings_local_whisper_high_desc">Alto · gama alta (máxima precisión) · %1$s MB</string>
-    <string name="settings_local_npu_note">NPU detectada · el motor local actual usa CPU (llama.cpp); queda lista para modelos compatibles.</string>
-    <string name="settings_local_whisper_auto">En modo Local, Whisper se activa automáticamente en tu teléfono; no hace falta configurar nada más.</string>
-    <string name="settings_local_chat_title">Chats sin conexión</string>
-    <string name="settings_local_chat_switch">Usar el modelo de IA local para los chats</string>
-    <string name="settings_local_chat_desc">Los chats de notas y de MySpace usan tu modelo local descargado cuando está disponible (requiere descargar un modelo local). El análisis, la transcripción y la organización siguen en la nube.</string>
+    <string name="settings_local_whisper_recommended">Recomendado: %1$s</string>
+    <string name="settings_local_whisper_low_desc">Rápido · %1$s MB</string>
+    <string name="settings_local_whisper_mid_desc">Equilibrado · %1$s MB</string>
+    <string name="settings_local_whisper_high_desc">Preciso · %1$s MB</string>
+    <string name="settings_local_whisper_auto">Se activa automáticamente en modo Local.</string>
+    <string name="storage_summary">Notas, audios y caché</string>
+    <string name="settings_local_fallback">Fallback a local</string>
+    <string name="storage_wikipedia_images">Imágenes de Wikipedia</string>
+    <string name="storage_audio_artwork">Portadas de audio</string>
+    <string name="storage_diagrams">Diagramas</string>
+    <string name="settings_about_fork_notice">Fork comunitario de Binot (MIT).</string>
+    <string name="settings_blur_desc">Cristal esmerilado en barras y menús.</string>
 </resources>

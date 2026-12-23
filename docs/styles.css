@@ -576,3 +576,13 @@ section[id] { scroll-margin-top: 96px; }
   .marquee-track { animation: none; }
   .js [class*="intro-"] { opacity: 1; transform: none; }
 }
+
+/* Manual / docs page */
+.manual-table-wrap{overflow-x:auto;margin:18px 0 22px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+.manual-table{width:100%;border-collapse:collapse;font-size:15px;min-width:520px}
+.manual-table th,.manual-table td{padding:12px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.manual-table th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.manual-table tr:last-child td{border-bottom:0}
+.manual-list{margin:12px 0 18px;padding-left:22px;display:grid;gap:8px}
+.manual-list li{color:var(--muted);line-height:1.6}
+.g-section h3{margin:26px 0 8px;font-size:19px}

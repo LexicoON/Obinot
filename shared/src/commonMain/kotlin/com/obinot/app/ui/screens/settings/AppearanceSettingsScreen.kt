@@ -203,14 +203,12 @@ fun AppearanceSettingsScreen(
             if (effectiveDark) {
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_theme_amoled),
-                    description = stringResource(Res.string.settings_theme_amoled_desc),
                     checked = amoledEnabled,
                     onCheckedChange = { viewModel.saveAmoledEnabled(it) }
                 )
             } else {
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_theme_desert),
-                    description = stringResource(Res.string.settings_theme_desert_desc),
                     checked = desertEnabled,
                     onCheckedChange = { viewModel.saveDesertEnabled(it) }
                 )
@@ -232,21 +230,18 @@ fun AppearanceSettingsScreen(
             SectionRowDivider()
             SettingsSwitchRow(
                 title = stringResource(Res.string.settings_blur),
-                description = stringResource(Res.string.settings_blur_desc),
                 checked = blurEnabled,
                 onCheckedChange = { viewModel.saveBlurEnabled(it) }
             )
             SectionRowDivider()
             SettingsSwitchRow(
                 title = stringResource(Res.string.settings_reduce_motion),
-                description = stringResource(Res.string.settings_reduce_motion_desc),
                 checked = reduceMotion,
                 onCheckedChange = { viewModel.saveReduceMotion(it) }
             )
             SectionRowDivider()
             SettingsSwitchRow(
                 title = stringResource(Res.string.settings_note_images),
-                description = stringResource(Res.string.settings_note_images_desc),
                 checked = noteImagesEnabled,
                 onCheckedChange = { viewModel.saveNoteImagesEnabled(it) }
             )

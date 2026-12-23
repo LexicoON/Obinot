@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +84,23 @@ private sealed interface IosScreen {
 @Composable
 fun IosComposeApp() {
     val container = sharedIosContainer
+    // En iOS el motor local (llama.cpp/whisper.cpp) aún no está integrado:
+    // el enrutamiento debe quedar siempre en la nube aunque haya ajustes viejos.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.obinot.app.data.local.LocalAiState.localTextOnly = false
+        com.obinot.app.data.local.LocalAiState.whisperLocalEnabled = false
+        com.obinot.app.data.local.LocalAiState.fallbackToLocal = false
+        launch {
+            container.settingsRepository.localLlmTierFlow.collect {
+                com.obinot.app.data.local.LocalAiState.llmTier = it
+            }
+        }
+        launch {
+            container.settingsRepository.localWhisperSizeFlow.collect {
+                com.obinot.app.data.local.LocalAiState.whisperSize = it
+            }
+        }
+    }
     val settingsViewModel = remember {
         SettingsViewModel(
             settingsRepository = container.settingsRepository,

@@ -156,8 +156,8 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             launch {
-                settings.localChatOfflineFlow.collect { enabled ->
-                    com.obinot.app.data.local.LocalAiState.localChatOffline = enabled
+                settings.localFallbackEnabledFlow.collect { enabled ->
+                    com.obinot.app.data.local.LocalAiState.fallbackToLocal = enabled
                 }
             }
             launch {
