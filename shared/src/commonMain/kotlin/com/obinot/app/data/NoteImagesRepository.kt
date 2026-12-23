@@ -123,13 +123,22 @@ object NoteImagesRepository {
     private val cache = LinkedHashMap<String, List<NoteImage>>()
     private val cacheLock = PlatformLock()
     private val imageBytesLock = PlatformLock()
-    private val imageBytesMemory = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean = size > 12
+    private val imageBytesMemory = LinkedHashMap<String, ByteArray>()
+
+    private fun putImageBytesInMemory(url: String, bytes: ByteArray) {
+        imageBytesMemory.remove(url)
+        imageBytesMemory[url] = bytes
+        while (imageBytesMemory.size > 12) {
+            val eldest = imageBytesMemory.keys.firstOrNull() ?: break
+            imageBytesMemory.remove(eldest)
+        }
     }
 
     /** Bytes ya cargados en memoria (para pintar sin parpadeo al recomponer). */
     fun cachedImageBytesSync(url: String): ByteArray? = imageBytesLock.synchronized {
-        imageBytesMemory[url]
+        val bytes = imageBytesMemory.remove(url)
+        if (bytes != null) imageBytesMemory[url] = bytes
+        bytes
     }
 
     /**
@@ -141,11 +150,11 @@ object NoteImagesRepository {
         cachedImageBytesSync(url)?.let { return it }
         val key = "img_${url.hashCode().toUInt().toString(16)}_${url.length}"
         com.obinot.core.platformImageCacheRead(key)?.let { bytes ->
-            imageBytesLock.synchronized { imageBytesMemory[url] = bytes }
+            imageBytesLock.synchronized { putImageBytesInMemory(url, bytes) }
             return bytes
         }
         val bytes = download(url) ?: return null
-        imageBytesLock.synchronized { imageBytesMemory[url] = bytes }
+        imageBytesLock.synchronized { putImageBytesInMemory(url, bytes) }
         com.obinot.core.platformImageCacheWrite(key, bytes)
         return bytes
     }
