@@ -5,7 +5,7 @@ package com.obinot.app.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import com.obinot.app.ui.components.FloatingPillNavBar
 import com.obinot.app.ui.components.LocalBlurEnabled
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.frostedSource
 import com.obinot.app.ui.components.isLiveBlurSupported
 import com.obinot.app.ui.components.rememberFrostedBackdrop
@@ -45,6 +47,7 @@ import com.obinot.app.ui.screens.OnboardingScreen
 import com.obinot.app.ui.screens.RecordScreen
 import com.obinot.app.ui.screens.ResultScreen
 import com.obinot.app.ui.screens.SettingsScreen
+import com.obinot.app.ui.screens.settings.StorageSettingsScreen
 import com.obinot.app.ui.screens.TrashScreen
 import com.obinot.app.ui.screens.settings.AiSettingsScreen
 import com.obinot.app.ui.screens.settings.AppearanceSettingsScreen
@@ -70,6 +73,7 @@ private sealed interface IosScreen {
     data object SettingsAppearance : IosScreen
     data object SettingsAudio : IosScreen
     data object SettingsBackup : IosScreen
+    data object SettingsStorage : IosScreen
 }
 
 /**
@@ -80,6 +84,23 @@ private sealed interface IosScreen {
 @Composable
 fun IosComposeApp() {
     val container = sharedIosContainer
+    // En iOS el motor local (llama.cpp/whisper.cpp) aún no está integrado:
+    // el enrutamiento debe quedar siempre en la nube aunque haya ajustes viejos.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.obinot.app.data.local.LocalAiState.localTextOnly = false
+        com.obinot.app.data.local.LocalAiState.whisperLocalEnabled = false
+        com.obinot.app.data.local.LocalAiState.fallbackToLocal = false
+        launch {
+            container.settingsRepository.localLlmTierFlow.collect {
+                com.obinot.app.data.local.LocalAiState.llmTier = it
+            }
+        }
+        launch {
+            container.settingsRepository.localWhisperSizeFlow.collect {
+                com.obinot.app.data.local.LocalAiState.whisperSize = it
+            }
+        }
+    }
     val settingsViewModel = remember {
         SettingsViewModel(
             settingsRepository = container.settingsRepository,
@@ -88,8 +109,16 @@ fun IosComposeApp() {
         )
     }
     val storedThemeMode by settingsViewModel.themeMode.collectAsState()
+    val amoledEnabled by settingsViewModel.amoledEnabled.collectAsState()
+    val desertEnabled by settingsViewModel.desertEnabled.collectAsState()
     val storedColorStyle by settingsViewModel.colorStyle.collectAsState()
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
+    val reduceMotionSetting by settingsViewModel.reduceMotion.collectAsState()
+    val systemReduceMotion = com.obinot.app.platform.rememberSystemReduceMotion()
+    val reduceMotion = reduceMotionSetting || systemReduceMotion
+    androidx.compose.runtime.SideEffect {
+        com.obinot.app.ui.components.ReduceMotionOverride.enabled = reduceMotion
+    }
     val colorStyle = if (storedColorStyle == ColorStyle.DUO_MODE.ordinal) {
         ColorStyle.DUO_MODE
     } else {
@@ -98,10 +127,22 @@ fun IosComposeApp() {
     val useFrostedBar = blurEnabled && isLiveBlurSupported
     val frostedBackdrop = rememberFrostedBackdrop()
 
-    PlatformBinotTheme(themeMode = storedThemeMode, colorStyle = colorStyle) {
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val baseDark = when (storedThemeMode) {
+        1 -> false
+        2 -> true
+        else -> systemDark
+    }
+    val effectiveThemeMode = when {
+        baseDark && amoledEnabled -> 3
+        !baseDark && desertEnabled -> 4
+        else -> storedThemeMode
+    }
+    PlatformBinotTheme(themeMode = effectiveThemeMode, colorStyle = colorStyle) {
         CompositionLocalProvider(
             LocalBlurEnabled provides blurEnabled,
-            LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null)
+            LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null),
+            LocalReduceMotion provides reduceMotion
         ) {
             IosGate(settingsViewModel)
         }
@@ -136,9 +177,10 @@ private fun IosNavigationHost(
     val container = sharedIosContainer
     val platformContext = rememberPlatformContext()
     val frostedBackdrop = LocalFrostedBackdrop.current
+    val reduceMotion = LocalReduceMotion.current
 
     val historyViewModel = remember {
-        HistoryViewModel(container.noteRepository, container.labelRepository)
+        HistoryViewModel(container.noteRepository, container.labelRepository, container.folderRepository, container.settingsRepository)
     }
     val geminiKey by settingsViewModel.apiKey.collectAsState()
     val groqKey by settingsViewModel.groqApiKey.collectAsState()
@@ -229,14 +271,17 @@ private fun IosNavigationHost(
             SharedTransitionLayout {
                 AnimatedContent(
                     targetState = currentScreen,
-                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(180)) },
+                    transitionSpec = {
+                        val fade = tween<Float>(if (reduceMotion) 0 else 180)
+                        fadeIn(fade) togetherWith fadeOut(fade)
+                    },
                     label = "ios_navigation"
                 ) { target ->
                     val avScope = this
                     when (target) {
                         IosScreen.Onboarding -> OnboardingScreen(
                             settingsViewModel = settingsViewModel,
-                            onComplete = { name, provider, key, task, format, compression, aiLanguage ->
+                            onComplete = { name, provider, key, task, format, compression, aiLanguage, recordMode ->
                                 settingsViewModel.completeOnboardingUserName(name)
                                 settingsViewModel.saveAiProvider(provider)
                                 if (provider == 0) settingsViewModel.saveApiKey(key)
@@ -245,6 +290,7 @@ private fun IosNavigationHost(
                                 settingsViewModel.saveAiFormat(format)
                                 settingsViewModel.saveAutoCompressionMode(compression)
                                 settingsViewModel.saveAiLanguage(aiLanguage)
+                                settingsViewModel.saveRecordMode(recordMode)
                                 stack = listOf(IosScreen.Record)
                             }
                         )
@@ -299,6 +345,7 @@ private fun IosNavigationHost(
                             onOpenAi = { push(IosScreen.SettingsAi) },
                             onOpenAppearance = { push(IosScreen.SettingsAppearance) },
                             onOpenAudioShare = { push(IosScreen.SettingsAudio) },
+                            onOpenStorage = { push(IosScreen.SettingsStorage) },
                             onOpenBackupAbout = { push(IosScreen.SettingsBackup) }
                         )
 
@@ -329,6 +376,12 @@ private fun IosNavigationHost(
                                     }
                                 }
                             }
+                        )
+
+                        IosScreen.SettingsStorage -> StorageSettingsScreen(
+                            viewModel = settingsViewModel,
+                            animatedVisibilityScope = avScope,
+                            onNavigateBack = { pop() }
                         )
 
                         IosScreen.SettingsBackup -> BackupAboutSettingsScreen(

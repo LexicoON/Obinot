@@ -5,10 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,8 +59,9 @@ fun AudioWaveform(
 
     // Fase pasiva: oscila 0f ↔ 1f en ~4 segundos, con easing lineal para que
     // el movimiento sea parejo y calmado. Se reinicia sola (RepeatMode.Reverse).
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "waveform_passive")
-    val passivePhase by infinite.animateFloat(
+    val animatedPassivePhase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -72,6 +70,7 @@ fun AudioWaveform(
         ),
         label = "waveform_passive_phase"
     )
+    val passivePhase = if (reduceMotion) 0.5f else animatedPassivePhase
 
     Canvas(
         modifier = modifier

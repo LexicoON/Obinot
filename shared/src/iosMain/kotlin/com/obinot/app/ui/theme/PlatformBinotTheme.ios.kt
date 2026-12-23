@@ -227,33 +227,34 @@ actual fun PlatformBinotTheme(
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
+    val isDesert = themeMode == 4
     val isDark = when (themeMode) {
-        1 -> false
+        1, 4 -> false
         2, 3 -> true
         else -> isSystemDark
     }
     val isAmoled = themeMode == 3
+    val isDuo = colorStyle == ColorStyle.DUO_MODE
     IosStatusBarAppearance(darkIcons = !isDark)
 
-    if (colorStyle == ColorStyle.DUO_MODE) {
-        val duoScheme = if (isDark) DuoDarkColorScheme else DuoLightColorScheme
-        CompositionLocalProvider(LocalIsDuoMode provides true) {
-            MaterialTheme(
-                colorScheme = duoScheme,
-                shapes = ExpressiveShapes,
-                typography = Typography,
-                content = content
-            )
-        }
-        return
+    val scheme: ColorScheme = when {
+        isDuo && isDesert -> DuoDesertColorScheme
+        isDuo -> if (isDark) DuoDarkColorScheme else DuoLightColorScheme
+        isDesert -> DesertLightColorScheme
+        isDark -> materialDarkColorScheme(isAmoled)
+        else -> MaterialLightColorScheme
     }
 
-    val scheme = if (isDark) materialDarkColorScheme(isAmoled) else MaterialLightColorScheme
-    CompositionLocalProvider(LocalIsDuoMode provides false) {
+    // Un solo MaterialTheme con el scheme calculado arriba: si el contenido se
+    // monta en ramas distintas, cambiar de tema lo desmonta y se pierde el estado.
+    CompositionLocalProvider(
+        LocalIsDuoMode provides isDuo,
+        LocalIsAmoled provides isAmoled
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             shapes = ExpressiveShapes,
-            typography = Typography,
+            typography = obinotTypography(),
             content = content
         )
     }

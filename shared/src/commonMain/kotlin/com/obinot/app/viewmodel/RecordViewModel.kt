@@ -236,7 +236,7 @@ class RecordViewModel(
         viewModelScope.launch(ioDispatcher) {
             try {
                 val apiKeys = buildApiKeysMap(provider)
-                if (apiKeys.isEmpty()) return@launch
+                if (apiKeys.isEmpty() && !com.obinot.app.data.local.LocalAiState.localTextOnly && !com.obinot.app.data.local.LocalAiState.fallbackReady) return@launch
 
                 val systemPrompt = "You are a title generator. Output ONLY a 3-5 word title in the same language as the input. No quotes, no explanation."
                 val userPrompt = "Text:\n${text.take(500)}"
@@ -246,6 +246,8 @@ class RecordViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
+                    maxOutputTokens = 36,
+                    temperature = 0.2f,
                     // Dynamic: los títulos van a Groq para no gastar cuota de Gemini.
                     preferredProviderId = if (provider == 2 && apiKeys.containsKey("groq")) "groq" else null
                 )

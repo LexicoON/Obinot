@@ -1,5 +1,6 @@
 package com.obinot.app.data.providers
 
+import com.obinot.app.data.local.LocalAiState
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.core.data.providers.ProviderModel
 import io.ktor.client.plugins.ResponseException
@@ -15,6 +16,44 @@ data class ProviderCandidate(
 ) {
     val providerId: String get() = provider.id
     val modelId: String get() = model.id
+}
+
+/**
+ * Provider + modelo que REALMENTE respondió (no el que estaba configurado).
+ * [preferredProviderId] es lo que se pidió como preferido; si difiere de
+ * [providerId] significa que hubo fallback/mismatch de configuración.
+ */
+data class ProviderUsed(
+    val providerId: String,
+    val providerName: String,
+    val modelId: String,
+    val modelName: String,
+    val local: Boolean,
+    val preferredProviderId: String? = null
+) {
+    val usedFallback: Boolean
+        get() = preferredProviderId != null && preferredProviderId != providerId
+}
+
+/** Lee el provider/modelo persistido en el meta tag `<!--BINOT_META:...-->` del summary. */
+fun parseProviderFromMeta(summary: String?): ProviderUsed? {
+    if (summary.isNullOrBlank()) return null
+    val match = Regex("<!--BINOT_META:([^>]*?)-->").find(summary) ?: return null
+    val parts = match.groupValues[1].split("|")
+    if (parts.size < 5) return null
+    val providerId = parts[1].trim()
+    val modelId = parts[2].trim()
+    val providerName = parts[3].trim()
+    val modelName = parts[4].trim()
+    if (providerId.isBlank() || providerName.isBlank()) return null
+    return ProviderUsed(
+        providerId = providerId,
+        providerName = providerName,
+        modelId = modelId,
+        modelName = modelName.ifBlank { modelId },
+        local = providerId.startsWith("local"),
+        preferredProviderId = null
+    )
 }
 
 /**
@@ -45,8 +84,23 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         capability: ProviderCapability,
         apiKeys: Map<String, List<String>>
     ): List<ProviderCandidate> {
+        val isTranscription = capability == ProviderCapability.TRANSCRIPTION
         return providers
-            .filter { it.supports(capability) }
+            .filter { provider ->
+                when (provider.id) {
+                    // Texto local solo se usa en modo Local y nunca para transcribir.
+                    LocalLlmProvider.PROVIDER_ID -> !isTranscription && (
+                        LocalAiState.localTextOnly || LocalAiState.fallbackReady
+                        )
+                    // Whisper local solo si su interruptor está activo y es transcripción.
+                    LocalWhisperProvider.PROVIDER_ID -> isTranscription && LocalAiState.whisperLocalEnabled
+                    else -> {
+                        // En modo Local el texto no debe caer a la nube.
+                        val allowedByMode = isTranscription || !LocalAiState.localTextOnly
+                        allowedByMode && provider.supports(capability)
+                    }
+                }
+            }
             .filter { provider ->
                 if (!provider.requiresApiKey) true
                 else apiKeys[provider.id]?.any { it.isNotBlank() } == true
@@ -59,10 +113,20 @@ class ProviderRouter(private val providers: List<AiProvider>) {
     /** Los del [preferredProviderId] primero; el resto conserva su orden. */
     private fun orderCandidates(
         candidates: List<ProviderCandidate>,
-        preferredProviderId: String?
+        preferredProviderId: String?,
+        capability: ProviderCapability? = null
     ): List<ProviderCandidate> {
-        if (preferredProviderId == null) return candidates
-        return candidates.sortedBy { if (it.providerId == preferredProviderId) 0 else 1 }
+        val ordered = if (preferredProviderId == null) candidates
+        else candidates.sortedBy { if (it.providerId == preferredProviderId) 0 else 1 }
+        // Whisper local manda cuando su interruptor está activo, sin importar
+        // qué provider de API esté preferido.
+        if (capability == ProviderCapability.TRANSCRIPTION && LocalAiState.whisperLocalEnabled) {
+            val local = ordered.filter { it.providerId == LocalWhisperProvider.PROVIDER_ID }
+            if (local.isNotEmpty()) {
+                return local + ordered.filterNot { it.providerId == LocalWhisperProvider.PROVIDER_ID }
+            }
+        }
+        return ordered
     }
 
     /**
@@ -83,17 +147,33 @@ class ProviderRouter(private val providers: List<AiProvider>) {
     private suspend fun <T> runWithFallback(
         candidates: List<ProviderCandidate>,
         apiKeys: Map<String, List<String>>,
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {},
         call: suspend (ProviderCandidate, String) -> T?
     ): T? {
         var lastError: Exception? = null
         for (candidate in candidates) {
-            val orderedKeys = orderKeys(candidate.providerId, apiKeys[candidate.providerId].orEmpty())
+            val isLocal = !candidate.provider.requiresApiKey
+            val orderedKeys = if (isLocal) listOf("__local__")
+                else orderKeys(candidate.providerId, apiKeys[candidate.providerId].orEmpty())
             for (key in orderedKeys) {
                 try {
-                    awaitSlot(candidate.providerId)
+                    if (!isLocal) awaitSlot(candidate.providerId)
                     val result = call(candidate, key)
                     if (result != null && (result !is String || result.isNotBlank())) {
-                        recordSuccess(candidate.providerId, key)
+                        if (!isLocal) recordSuccess(candidate.providerId, key)
+                        runCatching {
+                            onUsed(
+                                ProviderUsed(
+                                    providerId = candidate.providerId,
+                                    providerName = candidate.provider.displayName,
+                                    modelId = candidate.modelId,
+                                    modelName = candidate.model.displayName,
+                                    local = isLocal,
+                                    preferredProviderId = preferredProviderId
+                                )
+                            )
+                        }
                         return result
                     }
                 } catch (e: ResponseException) {
@@ -105,8 +185,14 @@ class ProviderRouter(private val providers: List<AiProvider>) {
                     if (!isRetryable(e)) throw e
                     lastError = e
                 } catch (e: Exception) {
-                    if (!isRetryable(e)) throw e
-                    lastError = e
+                    // Un fallo local (modelo no descargado, OOM, etc.) no debe
+                    // bloquear: se intenta el siguiente candidato (p. ej. la API
+                    // para transcribir si Whisper local falla).
+                    if (isLocal || isRetryable(e)) {
+                        lastError = e
+                        continue
+                    }
+                    throw e
                 }
             }
         }
@@ -120,21 +206,51 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         systemPrompt: String,
         userPrompt: String,
         maxOutputTokens: Int? = null,
-        preferredProviderId: String? = null
+        temperature: Float? = null,
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {}
     ): String? = runWithFallback(
-        orderCandidates(candidatesFor(capability, apiKeys), preferredProviderId),
-        apiKeys
+        orderCandidates(candidatesFor(capability, apiKeys), preferredProviderId, capability),
+        apiKeys,
+        preferredProviderId = preferredProviderId,
+        onUsed = onUsed
     ) { c, key ->
-        c.provider.generateText(key, c.model, systemPrompt, userPrompt, maxOutputTokens)
+        c.provider.generateText(key, c.model, systemPrompt, userPrompt, maxOutputTokens, temperature)
+    }
+
+    suspend fun generateWithToolsWithFallback(
+        capability: ProviderCapability,
+        apiKeys: Map<String, List<String>>,
+        systemPrompt: String,
+        userPrompt: String,
+        tools: List<AiToolSpec>,
+        maxOutputTokens: Int? = null,
+        temperature: Float? = null,
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {}
+    ): AiToolResponse? = runWithFallback(
+        orderCandidates(candidatesFor(capability, apiKeys), preferredProviderId, capability),
+        apiKeys,
+        preferredProviderId = preferredProviderId,
+        onUsed = onUsed
+    ) { c, key ->
+        c.provider.generateWithTools(key, c.model, systemPrompt, userPrompt, tools, maxOutputTokens, temperature)
     }
 
     suspend fun transcribeWithFallback(
         apiKeys: Map<String, List<String>>,
         audioFile: Path,
-        preferredProviderId: String? = null
+        preferredProviderId: String? = null,
+        onUsed: (ProviderUsed) -> Unit = {}
     ): String? = runWithFallback(
-        orderCandidates(candidatesFor(ProviderCapability.TRANSCRIPTION, apiKeys), preferredProviderId),
-        apiKeys
+        orderCandidates(
+            candidatesFor(ProviderCapability.TRANSCRIPTION, apiKeys),
+            preferredProviderId,
+            ProviderCapability.TRANSCRIPTION
+        ),
+        apiKeys,
+        preferredProviderId = preferredProviderId,
+        onUsed = onUsed
     ) { c, key ->
         c.provider.transcribe(key, c.model, audioFile)
     }
@@ -144,7 +260,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         apiKeys: Map<String, List<String>>,
         preferredProviderId: String? = null
     ): ProviderCandidate? =
-        orderCandidates(candidatesFor(capability, apiKeys), preferredProviderId).firstOrNull()
+        orderCandidates(candidatesFor(capability, apiKeys), preferredProviderId, capability).firstOrNull()
 
     fun usableKeyCount(providerId: String, keys: List<String>): Int =
         keys.count { !isOnCooldown(providerId, it) }
@@ -245,7 +361,9 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         fun markOnCooldown(providerId: String, apiKey: String) = recordRateLimit(providerId, apiKey)
         fun clearCooldown(providerId: String, apiKey: String) = recordSuccess(providerId, apiKey)
 
-        /** Providers finales: Gemini y Groq. */
-        fun default(): ProviderRouter = ProviderRouter(listOf(GeminiProvider(), GroqProvider()))
+        /** Providers: Gemini, Groq y los motores locales (Liquid LFM2 + Whisper). */
+        fun default(): ProviderRouter = ProviderRouter(
+            listOf(GeminiProvider(), GroqProvider(), LocalLlmProvider(), LocalWhisperProvider())
+        )
     }
 }

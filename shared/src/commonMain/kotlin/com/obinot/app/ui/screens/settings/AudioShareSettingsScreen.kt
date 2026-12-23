@@ -106,7 +106,6 @@ fun AudioShareSettingsScreen(
                 SectionRowDivider()
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_record_background),
-                    description = stringResource(Res.string.settings_record_background_desc),
                     checked = backgroundRecordingEnabled,
                     onCheckedChange = { enabled ->
                         viewModel.saveBackgroundRecording(enabled)
@@ -118,7 +117,6 @@ fun AudioShareSettingsScreen(
                 SectionRowDivider()
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_live_transcript),
-                    description = stringResource(Res.string.settings_live_transcript_desc),
                     checked = liveTranscriptEnabled,
                     onCheckedChange = { viewModel.saveLiveTranscript(it) },
                     badge = FeatureBadge.ALPHA
@@ -140,12 +138,6 @@ fun AudioShareSettingsScreen(
                 }
             }
         ) {
-            Text(
-                stringResource(Res.string.settings_auto_compression_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(12.dp))
             TextToggleGroup(
                 selectedIndex = autoCompressionMode,
                 onSelect = { viewModel.saveAutoCompressionMode(it) },
@@ -160,7 +152,6 @@ fun AudioShareSettingsScreen(
                 SectionRowDivider()
                 SettingsSwitchRow(
                     title = stringResource(Res.string.settings_native_picker),
-                    description = stringResource(Res.string.settings_native_picker_desc),
                     checked = nativePickerEnabled,
                     onCheckedChange = { viewModel.saveNativePicker(it) }
                 )

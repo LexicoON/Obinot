@@ -3,17 +3,20 @@
 package com.obinot.app.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +37,8 @@ import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.ProfileAvatar
 import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.displayLabel
+import com.obinot.app.ui.screens.MYSPACE_READING_FONT_NAMES
+import com.obinot.app.ui.screens.MySpaceFontSheet
 import com.obinot.app.ui.theme.ColorStyle
 import com.obinot.app.ui.theme.availableColorStyles
 import com.obinot.app.ui.theme.colorStyleLabel
@@ -52,11 +57,14 @@ fun AppearanceSettingsScreen(
 
     val userName by viewModel.userName.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
+    val amoledEnabled by viewModel.amoledEnabled.collectAsState()
+    val desertEnabled by viewModel.desertEnabled.collectAsState()
     val colorStyle by viewModel.colorStyle.collectAsState()
     val blurEnabled by viewModel.blurEnabled.collectAsState()
+    val reduceMotion by viewModel.reduceMotion.collectAsState()
     val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
-    val readingFont by viewModel.readingFont.collectAsState()
+    val mySpaceFont by viewModel.mySpaceFont.collectAsState()
     val profileAvatarPath by viewModel.profileAvatarPath.collectAsState()
 
     val avatarPicker = rememberDocumentPicker(arrayOf("image/*"))
@@ -71,6 +79,7 @@ fun AppearanceSettingsScreen(
     var showColorInfoDialog by remember { mutableStateOf(false) }
     var showColorPaletteSheet by remember { mutableStateOf(false) }
     var showAppLanguageSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
 
     val supportedAppLanguages = remember { AppLanguage.entries.toList() }
     val currentAppLanguage = remember(appLanguage) { AppLanguage.fromCode(appLanguage) }
@@ -168,23 +177,42 @@ fun AppearanceSettingsScreen(
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(10.dp))
+            val systemDark = isSystemInDarkTheme()
+            val effectiveDark = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> systemDark
+            }
             ExpressiveToggleGroup(
-                selectedIndex = themeMode,
-                onSelect = { viewModel.saveThemeMode(it) },
+                selectedIndex = themeMode.coerceIn(0, 2),
+                onSelect = { index -> viewModel.saveThemeMode(index) },
                 labels = listOf(
                     stringResource(Res.string.settings_theme_auto),
                     stringResource(Res.string.settings_theme_light),
-                    stringResource(Res.string.settings_theme_dark),
-                    stringResource(Res.string.settings_theme_amoled)
+                    stringResource(Res.string.settings_theme_dark)
                 ),
                 icons = listOf(
                     Icons.Default.PhoneAndroid,
                     Icons.Default.LightMode,
-                    Icons.Default.DarkMode,
-                    Icons.Default.Contrast
+                    Icons.Default.DarkMode
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+            SectionRowDivider()
+            // Interruptor contextual: en oscuro se ofrece AMOLED; en claro, Desértico.
+            if (effectiveDark) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_theme_amoled),
+                    checked = amoledEnabled,
+                    onCheckedChange = { viewModel.saveAmoledEnabled(it) }
+                )
+            } else {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_theme_desert),
+                    checked = desertEnabled,
+                    onCheckedChange = { viewModel.saveDesertEnabled(it) }
+                )
+            }
             SectionRowDivider()
             SettingsSelectorRow(
                 icon = Icons.Default.Palette,
@@ -193,33 +221,27 @@ fun AppearanceSettingsScreen(
                 onClick = { showColorPaletteSheet = true }
             )
             SectionRowDivider()
-            Text(
-                stringResource(Res.string.result_section_reading_font),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            TextToggleGroup(
-                selectedIndex = readingFont,
-                onSelect = { viewModel.saveReadingFont(it) },
-                labels = listOf(
-                    stringResource(Res.string.result_font_sans),
-                    stringResource(Res.string.result_font_serif),
-                    stringResource(Res.string.result_font_mono)
-                ),
-                modifier = Modifier.fillMaxWidth()
+            SettingsSelectorRow(
+                icon = Icons.Default.FormatSize,
+                label = stringResource(Res.string.result_section_reading_font),
+                value = MYSPACE_READING_FONT_NAMES.getOrElse(mySpaceFont) { MYSPACE_READING_FONT_NAMES.first() },
+                onClick = { showFontSheet = true }
             )
             SectionRowDivider()
             SettingsSwitchRow(
                 title = stringResource(Res.string.settings_blur),
-                description = stringResource(Res.string.settings_blur_desc),
                 checked = blurEnabled,
                 onCheckedChange = { viewModel.saveBlurEnabled(it) }
             )
             SectionRowDivider()
             SettingsSwitchRow(
+                title = stringResource(Res.string.settings_reduce_motion),
+                checked = reduceMotion,
+                onCheckedChange = { viewModel.saveReduceMotion(it) }
+            )
+            SectionRowDivider()
+            SettingsSwitchRow(
                 title = stringResource(Res.string.settings_note_images),
-                description = stringResource(Res.string.settings_note_images_desc),
                 checked = noteImagesEnabled,
                 onCheckedChange = { viewModel.saveNoteImagesEnabled(it) }
             )
@@ -259,6 +281,17 @@ fun AppearanceSettingsScreen(
                 viewModel.saveColorStyle(picked.ordinal)
                 showColorPaletteSheet = false
             }
+        )
+    }
+
+    if (showFontSheet) {
+        MySpaceFontSheet(
+            selectedIndex = mySpaceFont,
+            onSelect = { index ->
+                viewModel.saveMySpaceFont(index)
+                showFontSheet = false
+            },
+            onDismiss = { showFontSheet = false }
         )
     }
 

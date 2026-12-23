@@ -3,9 +3,7 @@ package com.obinot.app.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +21,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
+    val reduceMotion = LocalReduceMotion.current
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
     // Se lee dentro de drawBehind: anima solo la fase de dibujo sin
     // recomponer el árbol de Compose en cada frame.
@@ -43,7 +42,7 @@ fun ShimmerBox(modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .drawBehind {
-                val offsetX = offsetXState.value
+                val offsetX = if (reduceMotion) 700f else offsetXState.value
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(color1, color2, color1),

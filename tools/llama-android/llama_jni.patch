@@ -1,0 +1,89 @@
+diff --git a/library/src/main/jni/llama_jni.cpp b/library/src/main/jni/llama_jni.cpp
+index f479b0f..134a313 100644
+--- a/library/src/main/jni/llama_jni.cpp
++++ b/library/src/main/jni/llama_jni.cpp
+@@ -25,6 +25,10 @@ struct LlamaCtx {
+     llama_model *model = nullptr;
+     llama_context *ctx = nullptr;
+     int n_threads = 4;
++    // Tokens of the last prompt kept in the KV cache, for prefix reuse between
++    // consecutive complete() calls (e.g. same system prompt, different note,
++    // or a retry).
++    std::vector<llama_token> cached_prompt;
+ };
+ 
+ bool g_backend_ready = false;
+@@ -97,10 +101,16 @@ std::string build_prompt(const llama_model *model, const std::string &system,
+ llama_sampler *make_sampler(float temp, float topP, int topK, int seed) {
+     llama_sampler *smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+     if (temp <= 0.0f) {
++        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.05f, 0.0f, 0.0f));
+         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+     } else {
++        // Liquid's recommended intermediate penalties: repeat 1.05, last 64
++        // tokens. The AAR's Kotlin config has no fields for these, so they are
++        // applied here for every request.
++        llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, 1.05f, 0.0f, 0.0f));
+         llama_sampler_chain_add(smpl, llama_sampler_init_top_k(topK));
+         llama_sampler_chain_add(smpl, llama_sampler_init_top_p(topP, 1));
++        llama_sampler_chain_add(smpl, llama_sampler_init_min_p(0.05f, 1));
+         llama_sampler_chain_add(smpl, llama_sampler_init_temp(temp));
+         llama_sampler_chain_add(smpl, llama_sampler_init_dist(
+                 seed < 0 ? LLAMA_DEFAULT_SEED : (uint32_t) seed));
+@@ -170,19 +180,43 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeComplete(
+     const llama_vocab *vocab = llama_model_get_vocab(h->model);
+     const std::string text = build_prompt(h->model, jstr(env, system), jstr(env, prompt));
+ 
+-    // Each complete() is a fresh single turn: reset the KV cache so successive calls
+-    // on the same model don't bleed context into one another.
+-    llama_memory_clear(llama_get_memory(h->ctx), true);
+-
+     std::vector<llama_token> tokens = tokenize(vocab, text, true);
+     const int n_prompt = (int) tokens.size();
++    if (n_prompt <= 0) {
++        return env->NewStringUTF("{\"text\":\"\",\"error\":\"empty prompt\"}");
++    }
++
++    // Keep the shared prefix of the previous prompt in the KV cache and only
++    // decode the new tail. Always re-decode at least the last prompt token so
++    // the logits at position n_prompt-1 are freshly computed.
++    int n_common = 0;
++    // Partial KV reuse is only safe for pure attention models; hybrid/recurrent
++    // architectures (e.g. LFM2's short-conv state) cannot rewind their state.
++    if (!llama_model_is_recurrent(h->model) && !llama_model_is_hybrid(h->model)) {
++        const int max_common = n_prompt - 1;
++        while (n_common < max_common &&
++               n_common < (int) h->cached_prompt.size() &&
++               h->cached_prompt[n_common] == tokens[n_common]) {
++            n_common++;
++        }
++        if (n_common > 0 &&
++            !llama_memory_seq_rm(llama_get_memory(h->ctx), 0, n_common, -1)) {
++            n_common = 0;
++        }
++    }
++    if (n_common == 0) {
++        llama_memory_clear(llama_get_memory(h->ctx), true);
++    }
++    h->cached_prompt = tokens;
+ 
+     llama_sampler *smpl = make_sampler(temp, topP, topK, seed);
+ 
+     const int64_t t0 = llama_time_us();
+-    llama_batch batch = llama_batch_get_one(tokens.data(), (int32_t) tokens.size());
++    llama_batch batch = llama_batch_get_one(tokens.data() + n_common,
++                                            (int32_t) (n_prompt - n_common));
+     if (llama_decode(h->ctx, batch) != 0) {
+         llama_sampler_free(smpl);
++        h->cached_prompt.clear();
+         return env->NewStringUTF("{\"text\":\"\",\"error\":\"decode failed\"}");
+     }
+     const int64_t t1 = llama_time_us();
+@@ -228,6 +262,7 @@ Java_dev_ffmpegkit_llama_LlamaJNI_nativeEmbed(
+     // Toggle it on for this call and restore generation mode afterwards.
+     llama_set_embeddings(h->ctx, true);
+     llama_memory_clear(llama_get_memory(h->ctx), true);
++    h->cached_prompt.clear();
+     llama_batch batch = llama_batch_get_one(tokens.data(), (int32_t) n_tok);
+     if (llama_decode(h->ctx, batch) != 0) {
+         llama_set_embeddings(h->ctx, false);

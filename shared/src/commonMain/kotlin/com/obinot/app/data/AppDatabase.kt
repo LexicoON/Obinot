@@ -9,14 +9,15 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 @Database(
-    entities = [NoteEntity::class, LabelEntity::class, NoteFtsEntity::class],
-    version = 13,
+    entities = [NoteEntity::class, LabelEntity::class, NoteFtsEntity::class, FolderEntity::class],
+    version = 14,
     exportSchema = false
 )
 @ConstructedBy(AppDatabaseConstructor::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun labelDao(): LabelDao
+    abstract fun folderDao(): FolderDao
 
     companion object {
         val MIGRATION_3_4 = object : Migration(3, 4) {
@@ -156,6 +157,21 @@ abstract class AppDatabase : RoomDatabase() {
                 connection.execSQL("ALTER TABLE notes ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
                 // Mejor aproximación para notas existentes: su última fecha conocida.
                 connection.execSQL("UPDATE notes SET createdAt = timestamp WHERE createdAt = 0")
+            }
+        }
+
+        /** 13 → 14: MySpace (espacio, carpeta y portada) + tabla de carpetas. */
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE notes ADD COLUMN space TEXT NOT NULL DEFAULT 'audio'")
+                connection.execSQL("ALTER TABLE notes ADD COLUMN folderId INTEGER DEFAULT NULL")
+                connection.execSQL("ALTER TABLE notes ADD COLUMN coverJson TEXT DEFAULT NULL")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS folders (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "name TEXT NOT NULL, " +
+                    "createdAt INTEGER NOT NULL)"
+                )
             }
         }
     }

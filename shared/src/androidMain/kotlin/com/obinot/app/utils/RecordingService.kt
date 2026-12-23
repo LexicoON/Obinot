@@ -89,9 +89,13 @@ class RecordingService : Service() {
     }
 
     private fun beginWatching() {
-        if (watcherJob != null) return // Ya está corriendo
-
-        elapsedSeconds = 0
+        // startForeground() SIEMPRE, incluso si ya había un watcher activo:
+        // cada startForegroundService() debe llamar a startForeground() en
+        // menos de 5 s o Android mata el proceso con
+        // ForegroundServiceDidNotStartInTimeException. Antes había un
+        // `if (watcherJob != null) return` justo aquí y un doble inicio de
+        // grabación tumbaba la app.
+        if (watcherJob == null) elapsedSeconds = 0
 
         try {
             val notification = buildNotification(elapsedSeconds)
@@ -112,6 +116,8 @@ class RecordingService : Service() {
             stopSelfCleanly()
             return
         }
+
+        if (watcherJob != null) return // Ya está corriendo el cronómetro
 
         val audioRecorderManager = (applicationContext as BinotApplication).container.audioRecorderManager
 

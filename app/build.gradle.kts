@@ -10,8 +10,8 @@ android {
     applicationId = "com.obinot.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "3.1.1"
+    versionCode = 8
+    versionName = "3.2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -50,6 +50,10 @@ android {
   }
   sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/jniLibs").get().asFile)
   packaging {
+    jniLibs {
+      // llama-android y whisper-android traen ambos libc++_shared.so.
+      pickFirsts += listOf("**/libc++_shared.so")
+    }
     resources {
       excludes += setOf(
         "META-INF/AL2.0",
@@ -80,6 +84,8 @@ val cargoNdkBuild = tasks.register<Exec>("cargoNdkBuild") {
   inputs.file(rootProject.file("rust/obinot-diagrams/uniffi.toml"))
   outputs.dir(outDir)
   doFirst { outDir.mkdirs() }
+  // Android 15+/17 exige librerías nativas alineadas a páginas de 16 KB.
+  environment("RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
   commandLine(
     buildList {
       add("cargo")

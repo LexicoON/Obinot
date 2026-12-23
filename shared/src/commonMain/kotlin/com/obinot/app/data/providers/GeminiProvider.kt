@@ -5,6 +5,8 @@ import com.obinot.core.data.api.FileData
 import com.obinot.core.data.api.GenerateContentRequest
 import com.obinot.core.data.api.GenerateContentResponse
 import com.obinot.core.data.api.GeminiFile
+import com.obinot.core.data.api.GeminiFunctionDeclaration
+import com.obinot.core.data.api.GeminiTool
 import com.obinot.core.data.api.Part
 import com.obinot.core.data.providers.ProviderCapability
 import com.obinot.core.data.providers.ProviderModel
@@ -57,10 +59,11 @@ class GeminiProvider : AiProvider() {
         model: ProviderModel,
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int?
+        maxOutputTokens: Int?,
+        temperature: Float?
     ): String? = withContentRetries {
         val request = GenerateContentRequest(
-            systemInstruction = Content(parts = listOf(Part(text = systemPrompt))),
+            systemInstruction = Content(parts = listOf(Part(text = AiPrompts.forProvider(id, systemPrompt)))),
             contents = listOf(Content(parts = listOf(Part(text = userPrompt))))
         )
         val response = ProviderHttp.geminiGenerateContent(
@@ -69,6 +72,47 @@ class GeminiProvider : AiProvider() {
             request = request
         )
         extractTextOrThrow(response)
+    }
+
+    override suspend fun generateWithTools(
+        apiKey: String,
+        model: ProviderModel,
+        systemPrompt: String,
+        userPrompt: String,
+        tools: List<AiToolSpec>,
+        maxOutputTokens: Int?,
+        temperature: Float?
+    ): AiToolResponse? = withContentRetries {
+        val request = GenerateContentRequest(
+            systemInstruction = Content(parts = listOf(Part(text = AiPrompts.forProvider(id, systemPrompt)))),
+            contents = listOf(Content(parts = listOf(Part(text = userPrompt)))),
+            tools = listOf(
+                GeminiTool(
+                    functionDeclarations = tools.map { t ->
+                        GeminiFunctionDeclaration(
+                            name = t.name,
+                            description = t.description,
+                            parameters = t.parameters.normalizeSchemaTypes(upper = true)
+                        )
+                    }
+                )
+            )
+        )
+        val response = ProviderHttp.geminiGenerateContent(
+            model = model.id,
+            apiKey = apiKey,
+            request = request
+        )
+        response.error?.let { err -> throw RuntimeException("Gemini API error: ${err.message ?: "unknown"}") }
+        val candidates = response.candidates
+        if (candidates.isNullOrEmpty()) throw TransientApiException("Gemini returned no candidates")
+        val parts = candidates.firstOrNull()?.content?.parts.orEmpty()
+        val calls = parts.mapNotNull { p ->
+            p.functionCall?.let { fc -> AiToolCall(fc.name, fc.args ?: kotlinx.serialization.json.JsonObject(emptyMap())) }
+        }
+        val text = parts.mapNotNull { it.text }.joinToString("").trim().ifBlank { null }
+        if (calls.isEmpty() && text == null) throw TransientApiException("Gemini returned empty tool response")
+        AiToolResponse(text = text, toolCalls = calls)
     }
 
     override suspend fun transcribe(
@@ -99,7 +143,8 @@ class GeminiProvider : AiProvider() {
                 val response = ProviderHttp.geminiGenerateContent(
                     model = model.id,
                     apiKey = apiKey,
-                    request = request
+                    request = request,
+                    longTimeoutMs = 600_000L
                 )
                 extractTextOrThrow(response)
             }

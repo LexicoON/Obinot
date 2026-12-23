@@ -17,3 +17,7 @@ local.properties
 .env
 debug.keystore
 **/target/
+
+# Gradle module build outputs
+shared/build/
+app/build/

@@ -15,10 +15,10 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
+import com.obinot.app.ui.components.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
@@ -145,8 +146,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import com.obinot.app.ui.components.BouncyButton
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.BouncyCapsule
 import com.obinot.app.ui.components.BouncyChip
+import com.obinot.app.ui.theme.readerBackgroundColor
 import com.obinot.app.ui.components.BouncyIconButton
 import com.obinot.app.ui.components.BouncySegmentedRow
 import com.obinot.app.ui.components.ChatSheet
@@ -155,6 +158,9 @@ import com.obinot.app.ui.components.NoteImagesSection
 import com.obinot.app.ui.components.SummaryEditorSheet
 import com.obinot.app.ui.components.observeBouncyPress
 import com.obinot.app.ui.theme.resolveLabelColors
+import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.providers.ProviderUsed
+import com.obinot.app.data.providers.parseProviderFromMeta
 import com.obinot.app.viewmodel.ResultViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -174,6 +180,12 @@ fun ResultScreen(
     val shareBinotText = stringResource(Res.string.result_share_text, note?.title ?: "")
     val isLoading by viewModel.isLoading.collectAsState()
     val loadingMessage by viewModel.loadingMessage.collectAsState()
+    val loadingKind by viewModel.loadingKind.collectAsState()
+    val processingAi by viewModel.processingAi.collectAsState()
+    val transcriptionAi by viewModel.transcriptionAi.collectAsState()
+    val aiNotice by viewModel.aiNotice.collectAsState()
+    val whisperProgress by LocalAiState.whisperProgress.collectAsState()
+    val persistedProcessingAi = remember(note?.summary) { parseProviderFromMeta(note?.summary) }
     val error by viewModel.error.collectAsState()
 
     val allLabels by viewModel.allLabels.collectAsState()
@@ -209,14 +221,11 @@ fun ResultScreen(
     var newLabelInput by remember { mutableStateOf("") }
     var searchHighlightQuery by remember { mutableStateOf("") }
     var temporaryHighlight by remember { mutableStateOf("") }
-    val readingFontIndex by viewModel.readingFont.collectAsState()
+    val mySpaceFontIndex by viewModel.mySpaceFont.collectAsState()
     val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
-    val selectedFont: FontFamily = when (readingFontIndex) {
-        1 -> FontFamily.Serif
-        2 -> FontFamily.Monospace
-        else -> FontFamily.SansSerif
-    }
+    val selectedFont: FontFamily = mySpaceReadingFontFamily(mySpaceFontIndex)
+    var showFontSheet by remember { mutableStateOf(false) }
 
     var showHighlightDialog by remember { mutableStateOf(false) }
     var currentHighlightWord by remember { mutableStateOf("") }
@@ -233,6 +242,7 @@ fun ResultScreen(
     var showChatTooltip by remember { mutableStateOf(false) }
     var showSummaryEditor by remember { mutableStateOf(false) }
     var showEmojiDialog by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
 
     val aiChatTooltipShown by viewModel.aiChatTooltipShown.collectAsState()
 
@@ -255,6 +265,12 @@ fun ResultScreen(
     val rawTextScrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(aiNotice) {
+        val msg = aiNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.consumeAiNotice()
+    }
     val audioPicker = rememberDocumentPicker(arrayOf("audio/*"))
     val replaceAudioFromPicker: (PlatformUri) -> Unit = { uri ->
         showAudioPicker = false
@@ -329,7 +345,7 @@ fun ResultScreen(
 
     val hasTransientState = isTextSelected || showCustomMenu || showCancelConfirmDialog ||
         (showSidePanel && !isLandscape) || isEditMode || isTitleFocused ||
-        showChatSheet || showChatTooltip || showSummaryEditor
+        showChatSheet || showChatTooltip || showSummaryEditor || showExportSheet
 
     BackHandler(enabled = hasTransientState) {
         when {
@@ -341,6 +357,7 @@ fun ResultScreen(
             showChatSheet -> showChatSheet = false
             showChatTooltip -> showChatTooltip = false
             showSummaryEditor -> showSummaryEditor = false
+            showExportSheet -> showExportSheet = false
         }
     }
 
@@ -416,6 +433,63 @@ fun ResultScreen(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // ============ Card: Ver (Resumen / Transcripción) ============
+            val panelHasSummary = !note!!.summary.isNullOrEmpty()
+            val panelHasRawText = note!!.rawText.isNotBlank() &&
+                note!!.rawText != AudioMarkers.PENDING_TRANSCRIPTION
+            if (panelHasSummary && panelHasRawText) {
+                SidePanelCard(
+                    icon = Icons.Default.Description,
+                    title = stringResource(Res.string.result_section_view)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val summarySelected = !forceTranscript
+                        BouncyCapsule(
+                            onClick = { forceTranscript = false; showSidePanel = false },
+                            containerColor = if (summarySelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = if (summarySelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                stringResource(Res.string.result_tab_summary),
+                                color = if (summarySelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        val transcriptSelected = forceTranscript
+                        BouncyCapsule(
+                            onClick = { forceTranscript = true; showSidePanel = false },
+                            containerColor = if (transcriptSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                Icons.Default.Description,
+                                contentDescription = null,
+                                tint = if (transcriptSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                stringResource(Res.string.result_tab_transcript),
+                                color = if (transcriptSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+            }
+
             // ============ Card: Organización (Labels) ============
             SidePanelCard(
                 icon = Icons.AutoMirrored.Filled.Label,
@@ -634,34 +708,44 @@ fun ResultScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
-                val selectedFontIndex = when (selectedFont) {
-                    FontFamily.Serif -> 1
-                    FontFamily.Monospace -> 2
-                    else -> 0
-                }
-                BouncySegmentedRow(
-                    selectedIndex = selectedFontIndex,
-                    onSelect = { viewModel.saveReadingFont(it) },
-                    count = 3,
-                    modifier = Modifier.fillMaxWidth()
-                ) { index, _ ->
-                    Text(
-                        text = stringResource(
-                            when (index) {
-                                1 -> Res.string.result_font_serif
-                                2 -> Res.string.result_font_mono
-                                else -> Res.string.result_font_sans
-                            }
-                        ),
-                        fontFamily = when (index) {
-                            1 -> FontFamily.Serif
-                            2 -> FontFamily.Monospace
-                            else -> FontFamily.SansSerif
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                // Mismo selector y catálogo de fuentes que MySpace.
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            showSidePanel = false
+                            showFontSheet = true
+                        }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "Aa",
+                            fontFamily = selectedFont,
+                            fontSize = 20.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(40.dp)
+                        )
+                        Text(
+                            text = MYSPACE_READING_FONT_NAMES.getOrElse(mySpaceFontIndex) { MYSPACE_READING_FONT_NAMES.first() },
+                            fontFamily = selectedFont,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -728,90 +812,19 @@ fun ResultScreen(
 
                     item {
                         BouncyCapsule(
-                            onClick = {
-                                val cleanSummaryToCopy = note!!.summary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trimEnd()
-                                clipboardManager.setText(AnnotatedString(cleanSummaryToCopy ?: note!!.rawText))
-                                coroutineScope.launch { snackbarHostState.showSnackbar(getString(Res.string.result_text_copied)) }
-                                showSidePanel = false
-                            },
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Icon(
-                                Icons.Default.ContentCopy,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                stringResource(Res.string.result_copy),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-
-                    item {
-                        BouncyCapsule(
-                            onClick = {
-                                viewModel.shareBinotToDocuments(context) { uri, msg ->
-                                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                    if (uri != null) {
-                                        fileSharer(
-                                            uri,
-                                            "application/zip",
-                                            shareBinotText
-                                        )
-                                    }
-                                }
-                                showSidePanel = false
-                            },
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            onClick = { showExportSheet = true },
+                            containerColor = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Icon(
                                 Icons.Default.Share,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                stringResource(Res.string.result_share_binot),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-
-                    item {
-                        BouncyCapsule(
-                            onClick = {
-                                val safeTitle = note!!.title
-                                    .ifBlank { "Obinot_Note" }
-                                    .replace(Regex("[^a-zA-Z0-9.-]"), "_")
-                                exportMarkdownLauncher.launch("${safeTitle}.md") { uri ->
-                                    uri?.let {
-                                        viewModel.exportMarkdownToUri(context, it) { _, msg ->
-                                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                                        }
-                                    }
-                                }
-                                showSidePanel = false
-                            },
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Icon(
-                                Icons.Default.Description,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                stringResource(Res.string.result_export_markdown),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                stringResource(Res.string.result_export),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.labelMedium
                             )
@@ -858,6 +871,7 @@ fun ResultScreen(
     // ============================================================
     // MAIN LAYOUT
     // ============================================================
+    val readerBg = readerBackgroundColor()
     with(sharedTransitionScope) {
         Scaffold(
             snackbarHost = {
@@ -866,7 +880,7 @@ fun ResultScreen(
         modifier = Modifier.padding(bottom = com.obinot.app.ui.components.LocalBottomBarInset.current)
     )
 },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = readerBg,
             modifier = Modifier
                 .graphicsLayer {
                     val p = predictiveBackProgress
@@ -880,8 +894,8 @@ fun ResultScreen(
                 TopAppBar(
                     windowInsets = WindowInsets(top = safeTopMargin),
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface
+                        containerColor = readerBg,
+                        scrolledContainerColor = readerBg
                     ),
                     title = {
                         if (note != null && showContent) {
@@ -1163,13 +1177,6 @@ fun ResultScreen(
                                     }
                             ) {
                                 Column {
-                                        if (!isEditMode) {
-                                            ResultHeroHeader(
-                                                note = note!!,
-                                                hasPhoneTranscription = hasPhoneTranscription
-                                            )
-                                        }
-
                                         if (showAnalyzeChip) {
                                             Box(
                                                 modifier = Modifier
@@ -1199,35 +1206,6 @@ fun ResultScreen(
                                             }
                                         }
 
-                                        val hasSummary = !note!!.summary.isNullOrEmpty()
-                                        val hasRawText = note!!.rawText.isNotBlank()
-                                            && note!!.rawText != AudioMarkers.PENDING_TRANSCRIPTION
-                                        if (hasSummary && hasRawText && !isLoading && !isEditMode) {
-                                            BouncySegmentedRow(
-                                                selectedIndex = if (forceTranscript) 1 else 0,
-                                                onSelect = { forceTranscript = it == 1 },
-                                                count = 2,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                                            ) { index, _ ->
-                                                Icon(
-                                                    imageVector = if (index == 0) Icons.Default.AutoAwesome else Icons.Default.Description,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(
-                                                    text = stringResource(
-                                                        if (index == 0) Res.string.result_tab_summary else Res.string.result_tab_transcript
-                                                    ),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-
                                     if (note!!.audioPath != null && !isLoading) {
                                         ResultAudioPlayer(
                                             viewModel = viewModel,
@@ -1236,14 +1214,46 @@ fun ResultScreen(
                                                 .padding(horizontal = 16.dp, vertical = 4.dp)
                                         )
                                     }
+                                    if (!isLoading) {
+                                        val headerAi = buildList {
+                                            if (!forceTranscript && !note!!.summary.isNullOrEmpty()) {
+                                                (processingAi ?: persistedProcessingAi)?.let { add(it) }
+                                            }
+                                            val trans = transcriptionAi
+                                            val mainAi = processingAi ?: persistedProcessingAi
+                                            if (trans != null && (mainAi == null || trans.providerId != mainAi.providerId || trans.modelId != mainAi.modelId)) {
+                                                add(trans)
+                                            }
+                                        }
+                                        if (headerAi.isNotEmpty()) {
+                                            Row(
+                                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                            ) {
+                                                headerAi.forEach { used -> AiUsedChip(used) }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
                             Column(modifier = Modifier.fillMaxSize()) {
                             // ============ LOADING ============
                             if (isLoading) {
+                                val reduceMotion = LocalReduceMotion.current
+                                var elapsedSec by remember { mutableIntStateOf(0) }
+                                LaunchedEffect(isLoading, loadingMessage) {
+                                    elapsedSec = 0
+                                    while (isLoading) {
+                                        delay(1000)
+                                        elapsedSec += 1
+                                    }
+                                }
                                 val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-                                val alpha by infiniteTransition.animateFloat(
+                                val animatedAlpha by infiniteTransition.animateFloat(
                                     initialValue = 0.2f,
                                     targetValue = 0.6f,
                                     animationSpec = infiniteRepeatable(
@@ -1252,6 +1262,7 @@ fun ResultScreen(
                                     ),
                                     label = "shimmer_alpha"
                                 )
+                                val alpha = if (reduceMotion) 0.4f else animatedAlpha
                                 val skeletonColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
 
                                 Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
@@ -1274,23 +1285,32 @@ fun ResultScreen(
                                         horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        val compressingText = stringResource(Res.string.loading_compressing)
-                                        val loadPhase = when {
-                                            loadingMessage.contains('%') || loadingMessage == compressingText -> com.obinot.app.ui.components.LoadPhase.COMPRESSING
-                                            loadingMessage == stringResource(Res.string.loading_transcribing_groq) ||
-                                                loadingMessage == stringResource(Res.string.loading_uploading_google) -> com.obinot.app.ui.components.LoadPhase.TRANSCRIBING
+                                        val loadPhase = when (loadingKind) {
+                                            "compress" -> com.obinot.app.ui.components.LoadPhase.COMPRESSING
+                                            "transcribe" -> com.obinot.app.ui.components.LoadPhase.TRANSCRIBING
                                             else -> com.obinot.app.ui.components.LoadPhase.PROCESSING
                                         }
                                         androidx.compose.animation.Crossfade(targetState = loadPhase, label = "phase_swap") { ph ->
                                             com.obinot.app.ui.components.PhaseLoader(phase = ph, size = 40.dp)
                                         }
                                         Spacer(modifier = Modifier.width(16.dp))
-                                        Text(
-                                            text = loadingMessage.ifBlank { stringResource(Res.string.result_processing) },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Column {
+                                            Text(
+                                                text = loadingMessage.ifBlank { stringResource(Res.string.result_processing) } +
+                                                    (whisperProgress?.let { " · ${(it * 100).toInt().coerceIn(0, 100)}%" } ?: "") +
+                                                    if (elapsedSec >= 3) " · ${elapsedSec}s" else "",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (loadingKind == "transcribe") {
+                                                androidx.compose.material3.TextButton(
+                                                    onClick = { viewModel.cancelLoading() }
+                                                ) {
+                                                    Text(stringResource(Res.string.common_cancel))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1305,7 +1325,14 @@ fun ResultScreen(
                                     Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
                                         Spacer(modifier = Modifier.height(16.dp))
-                                        Text(stringResource(Res.string.result_error_api_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                        val localModelError = stringResource(Res.string.error_local_model_missing)
+                                        Text(
+                                            text = if (error == localModelError) stringResource(Res.string.result_error_local_title)
+                                            else stringResource(Res.string.result_error_api_title),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = MaterialTheme.colorScheme.error,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(error!!, color = MaterialTheme.colorScheme.onErrorContainer, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                                         Spacer(modifier = Modifier.height(32.dp))
@@ -1370,8 +1397,9 @@ fun ResultScreen(
                                                             if (isTitleFocused) focusManager.clearFocus()
                                                         }
                                                 ) {
-                                                    val cleanSummary = remember(note!!.summary) {
-                                                        note!!.summary!!.replace(Regex("<!--BINOT_META:.*?-->"), "").trimEnd()
+                                                    val summarySnapshot = note!!.summary.orEmpty()
+                                                    val cleanSummary = remember(summarySnapshot) {
+                                                        summarySnapshot.replace(Regex("<!--BINOT_META:.*?-->"), "").trimEnd()
                                                     }
                                                     MarkdownText(
                                                         text = cleanSummary,
@@ -1397,8 +1425,8 @@ fun ResultScreen(
                                                         fontFamily = selectedFont,
                                                         linePositions = markdownLinePositions,
                                                         topPadding = headerHeightDp,
-                                                        footer = if (noteImagesEnabled) {
-                                                            {
+                                                        footer = {
+                                                            if (noteImagesEnabled) {
                                                                 NoteImagesSection(
                                                                     title = note!!.title,
                                                                     labels = note!!.label
@@ -1411,7 +1439,11 @@ fun ResultScreen(
                                                                     summary = note!!.summary.orEmpty()
                                                                 )
                                                             }
-                                                        } else null,
+                                                            ResultHeroHeader(
+                                                                note = note!!,
+                                                                hasPhoneTranscription = hasPhoneTranscription
+                                                            )
+                                                        },
                                                         modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)
                                                     )
                                                 }
@@ -1464,6 +1496,13 @@ fun ResultScreen(
                                             onReanalyze = { viewModel.reanalyzeWithAI() },
                                             onRawTextLayout = { rawTextLayoutResult = it },
                                             onRawTextBounds = { rawTextWindowBounds = it },
+                                            footer = {
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                ResultHeroHeader(
+                                                    note = note!!,
+                                                    hasPhoneTranscription = hasPhoneTranscription
+                                                )
+                                            },
                                             onHighlightClick = { word, noteText, line, start, end ->
                                                 currentHighlightWord = word
                                                 highlightNoteInput = noteText
@@ -1860,6 +1899,99 @@ fun ResultScreen(
             sidePanelContent(Modifier.fillMaxWidth())
         }
     }
+
+    if (showFontSheet) {
+        MySpaceFontSheet(
+            selectedIndex = mySpaceFontIndex,
+            onSelect = { index ->
+                viewModel.saveMySpaceFont(index)
+                showFontSheet = false
+            },
+            onDismiss = { showFontSheet = false }
+        )
+    }
+
+    // Export sheet: un solo botón Exportar con tres salidas.
+    if (showExportSheet && note != null) {
+        FrostedModalBottomSheet(
+            onDismissRequest = { showExportSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(Res.string.result_export_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                BouncyButton(
+                    onClick = {
+                        showExportSheet = false
+                        viewModel.shareBinotToDocuments(context) { uri, msg ->
+                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                            if (uri != null) {
+                                fileSharer(uri, "application/zip", shareBinotText)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.result_export_share), fontWeight = FontWeight.Bold)
+                }
+                BouncyButton(
+                    onClick = {
+                        val cleanSummaryToCopy = note!!.summary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trimEnd()
+                        clipboardManager.setText(AnnotatedString(cleanSummaryToCopy ?: note!!.rawText))
+                        showExportSheet = false
+                        coroutineScope.launch { snackbarHostState.showSnackbar(getString(Res.string.result_text_copied)) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.result_export_copy), fontWeight = FontWeight.Bold)
+                }
+                BouncyButton(
+                    onClick = {
+                        showExportSheet = false
+                        val safeTitle = note!!.title
+                            .ifBlank { "Obinot_Note" }
+                            .replace(Regex("[^a-zA-Z0-9.-]"), "_")
+                        exportMarkdownLauncher.launch("${safeTitle}.md") { uri ->
+                            uri?.let {
+                                viewModel.exportMarkdownToUri(context, it) { _, msg ->
+                                    coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                ) {
+                    Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(Res.string.result_export_markdown), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 // ============================================================
@@ -2028,6 +2160,37 @@ private fun ResultHeroHeader(
 }
 
 @Composable
+private fun AiUsedChip(used: ProviderUsed) {
+    val prefLabel = when (used.preferredProviderId) {
+        "gemini" -> "Gemini"
+        "groq" -> "Groq"
+        "local" -> "Local"
+        "local_whisper" -> "Whisper local"
+        else -> null
+    }
+    val fallback = used.usedFallback && prefLabel != null
+    val text = if (fallback) {
+        stringResource(Res.string.ai_provider_chip_fallback, used.providerName, used.modelName, prefLabel!!)
+    } else {
+        stringResource(Res.string.ai_provider_chip, used.providerName, used.modelName)
+    }
+    MetaChip(
+        icon = Icons.Default.AutoAwesome,
+        text = text,
+        containerColor = when {
+            fallback -> MaterialTheme.colorScheme.errorContainer
+            used.local -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+            else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+        },
+        contentColor = when {
+            fallback -> MaterialTheme.colorScheme.onErrorContainer
+            used.local -> MaterialTheme.colorScheme.onTertiaryContainer
+            else -> MaterialTheme.colorScheme.onSecondaryContainer
+        }
+    )
+}
+
+@Composable
 private fun MetaChip(
     icon: ImageVector,
     text: String,
@@ -2159,6 +2322,7 @@ private fun RawTranscriptView(
     onReanalyze: () -> Unit,
     onRawTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit,
     onRawTextBounds: (Rect) -> Unit,
+    footer: (@Composable () -> Unit)? = null,
     onHighlightClick: (String, String, Int, Int, Int) -> Unit
 ) {
     val rawHighlights = remember(note.highlightsInfo) { parseRawHighlights(note.highlightsInfo) }
@@ -2255,6 +2419,7 @@ private fun RawTranscriptView(
                 }
             )
         }
+        footer?.invoke()
     }
 }
 
@@ -2479,8 +2644,9 @@ fun buildHighlightedString(
 
 @Composable
 private fun AiThinkingAnimation(color: Color) {
+    val reduceMotion = LocalReduceMotion.current
     val infiniteTransition = rememberInfiniteTransition(label = "ai_thinking")
-    val heights = List(4) { index ->
+    val animatedHeights = List(4) { index ->
         infiniteTransition.animateFloat(
             initialValue = 0.3f,
             targetValue = 1f,
@@ -2491,17 +2657,19 @@ private fun AiThinkingAnimation(color: Color) {
             label = "height_$index"
         )
     }
+    val staticHeights = listOf(0.45f, 0.7f, 0.55f, 0.85f)
+    val barHeights = if (reduceMotion) staticHeights else List(4) { animatedHeights[it].value }
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.height(32.dp)
     ) {
-        heights.forEach { height ->
+        barHeights.forEach { height ->
             Box(
                 modifier = Modifier
                     .width(8.dp)
-                    .fillMaxHeight(height.value)
+                    .fillMaxHeight(height)
                     .clip(CircleShape)
                     .background(color)
             )

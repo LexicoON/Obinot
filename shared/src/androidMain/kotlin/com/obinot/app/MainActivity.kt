@@ -13,11 +13,12 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import com.obinot.app.ui.components.LocalBlurEnabled
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.bouncyClickable
 import com.obinot.app.ui.components.frostedSource
 import com.obinot.app.ui.components.frostedSurface
@@ -51,7 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +80,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -135,6 +139,45 @@ class MainActivity : AppCompatActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        com.obinot.app.platform.AndroidAppContext.appContext = applicationContext
+
+        // Mantener sincronizado el estado de enrutamiento de IA local
+        // (usa DataStore de forma continua) para que ProviderRouter decida
+        // entre API y modelos locales sin conocer SettingsRepository.
+        lifecycleScope.launch {
+            val settings = (application as BinotApplication).container.settingsRepository
+            launch {
+                kotlinx.coroutines.flow.combine(
+                    settings.aiProcessingModeFlow,
+                    settings.localWhisperEnabledFlow
+                ) { mode, enabled -> mode to enabled }.collect { (mode, enabled) ->
+                    com.obinot.app.data.local.LocalAiState.localTextOnly = (mode == 1)
+                    com.obinot.app.data.local.LocalAiState.whisperLocalEnabled = (mode == 1) || enabled
+                }
+            }
+            launch {
+                settings.localFallbackEnabledFlow.collect { enabled ->
+                    com.obinot.app.data.local.LocalAiState.fallbackToLocal = enabled
+                }
+            }
+            launch {
+                settings.localLlmTierFlow.collect { tier ->
+                    com.obinot.app.data.local.LocalAiState.llmTier = tier
+                }
+            }
+            launch {
+                settings.localWhisperSizeFlow.collect { size ->
+                    com.obinot.app.data.local.LocalAiState.whisperSize = size
+                }
+            }
+            launch {
+                settings.aiLanguageFlow.collect { lang ->
+                    val resolved = com.obinot.app.data.SettingsRepository.resolveAiLanguage(lang)
+                    com.obinot.app.data.local.LocalAiState.whisperLanguage =
+                        com.obinot.app.data.local.LocalAiState.isoFromLanguageName(resolved)
+                }
+            }
+        }
 
         // Aplicar idioma ANTES de setContent. Idempotente con el LaunchedEffect
         // de BinotApp — acá solo cubrimos el arranque limpio.
@@ -158,6 +201,8 @@ class MainActivity : AppCompatActivity() {
                 )
             )
             val themeMode by settingsViewModel.themeMode.collectAsState()
+            val amoledEnabled by settingsViewModel.amoledEnabled.collectAsState()
+            val desertEnabled by settingsViewModel.desertEnabled.collectAsState()
             val colorStyleInt by settingsViewModel.colorStyle.collectAsState()
             val userName by settingsViewModel.userName.collectAsState()
             val duoModePrompted by settingsViewModel.duoModeMigrationPrompted.collectAsState()
@@ -171,8 +216,22 @@ class MainActivity : AppCompatActivity() {
             }
             val colorStyle = ColorStyle.entries.getOrElse(effectiveColorStyleInt) { ColorStyle.DUO_MODE }
 
+            // themeMode guardado es 0..2 (auto/claro/oscuro). Los interruptores
+            // AMOLED (en oscuro) y Desértico (en claro) se aplican encima.
+            val systemDark = isSystemInDarkTheme()
+            val baseDark = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> systemDark
+            }
+            val effectiveThemeMode = when {
+                baseDark && amoledEnabled -> 3
+                !baseDark && desertEnabled -> 4
+                else -> themeMode
+            }
+
             BinotTheme(
-                themeMode = themeMode,
+                themeMode = effectiveThemeMode,
                 colorStyle = colorStyle
             ) {
                 BinotApp(appContainer, settingsViewModel, this)
@@ -345,12 +404,19 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
     val tabFadeSpec = spring<Float>(dampingRatio = 1.0f, stiffness = 1600f)
 
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
+    val reduceMotionSetting by settingsViewModel.reduceMotion.collectAsState()
+    val systemReduceMotion = com.obinot.app.platform.rememberSystemReduceMotion()
+    val reduceMotion = reduceMotionSetting || systemReduceMotion
+    SideEffect {
+        com.obinot.app.ui.components.ReduceMotionOverride.enabled = reduceMotion
+    }
     val useFrostedBar = blurEnabled && isLiveBlurSupported
     val frostedBackdrop = rememberFrostedBackdrop()
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalBlurEnabled provides blurEnabled,
-        LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null)
+        LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null),
+        LocalReduceMotion provides reduceMotion
     ) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -398,42 +464,46 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                 enterTransition = {
                     val fromOnboarding = initialState.destination.route == "onboarding"
                     val toRecord = targetState.destination.route == "record"
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (fromOnboarding && toRecord) {
-                        fadeIn(tween(700, easing = androidx.compose.animation.core.LinearEasing))
+                        fadeIn(tween(if (reduceMotion) 160 else 700, easing = androidx.compose.animation.core.LinearEasing))
                     } else if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true) {
-                        fadeIn(tween(0))
+                        fadeIn(tween(if (reduceMotion) 110 else 0))
                     } else {
-                        fadeIn(tabFadeSpec)
+                        fadeIn(tabSpec)
                     }
                 },
                 exitTransition = {
                     val fromOnboarding = initialState.destination.route == "onboarding"
                     val toRecord = targetState.destination.route == "record"
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (fromOnboarding && toRecord) {
-                        fadeOut(tween(700, easing = androidx.compose.animation.core.LinearEasing))
+                        fadeOut(tween(if (reduceMotion) 160 else 700, easing = androidx.compose.animation.core.LinearEasing))
                     } else if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true) {
-                        fadeOut(tween(0))
+                        fadeOut(tween(if (reduceMotion) 110 else 0))
                     } else {
-                        fadeOut(tabFadeSpec)
+                        fadeOut(tabSpec)
                     }
                 },
                 popEnterTransition = {
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true)
-                        fadeIn(tween(0))
+                        fadeIn(tween(if (reduceMotion) 110 else 0))
                     else
-                        fadeIn(tabFadeSpec)
+                        fadeIn(tabSpec)
                 },
                 popExitTransition = {
+                    val tabSpec = if (reduceMotion) tween<Float>(110) else tabFadeSpec
                     if (targetState.destination.route?.startsWith("result") == true || initialState.destination.route?.startsWith("result") == true)
-                        fadeOut(tween(0))
+                        fadeOut(tween(if (reduceMotion) 110 else 0))
                     else
-                        fadeOut(tabFadeSpec)
+                        fadeOut(tabSpec)
                 }
             ) {
                 composable("onboarding") {
                     OnboardingScreen(
                         settingsViewModel = settingsViewModel,
-                        onComplete = { name, provider, key, task, format, compression, aiLanguage ->
+                        onComplete = { name, provider, key, task, format, compression, aiLanguage, recordMode ->
                             settingsViewModel.completeOnboardingUserName(name)
                             settingsViewModel.saveAiProvider(provider)
                             if (provider == 0) settingsViewModel.saveApiKey(key) else settingsViewModel.saveGroqApiKey(key)
@@ -441,6 +511,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                             settingsViewModel.saveAiFormat(format)
                             settingsViewModel.saveAutoCompressionMode(compression)
                             settingsViewModel.saveAiLanguage(aiLanguage)
+                            settingsViewModel.saveRecordMode(recordMode)
                             navController.navigate("record") { popUpTo("onboarding") { inclusive = true } }
                         }
                     )
@@ -497,7 +568,9 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                     val historyViewModel: HistoryViewModel = viewModel(
                         factory = HistoryViewModel.provideFactory(
                             repository = appContainer.noteRepository,
-                            labelRepository = appContainer.labelRepository
+                            labelRepository = appContainer.labelRepository,
+                            folderRepository = appContainer.folderRepository,
+                            settingsRepository = appContainer.settingsRepository
                         )
                     )
                     HistoryScreen(
@@ -521,7 +594,9 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                     val historyViewModel: HistoryViewModel = viewModel(
                         factory = HistoryViewModel.provideFactory(
                             repository = appContainer.noteRepository,
-                            labelRepository = appContainer.labelRepository
+                            labelRepository = appContainer.labelRepository,
+                            folderRepository = appContainer.folderRepository,
+                            settingsRepository = appContainer.settingsRepository
                         )
                     )
                     TrashScreen(
@@ -535,6 +610,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                         onOpenAi = { navController.navigate("settings/ai") },
                         onOpenAppearance = { navController.navigate("settings/appearance") },
                         onOpenAudioShare = { navController.navigate("settings/audio") },
+                        onOpenStorage = { navController.navigate("settings/storage") },
                         onOpenBackupAbout = { navController.navigate("settings/backup") }
                     )
                 }
@@ -583,6 +659,20 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                             val path = appContainer.audioRecorderManager.stopRecording()
                             if (path != null) try { java.io.File(path).delete() } catch (e: Exception) {}
                         }
+                    )
+                }
+                composable("settings/storage") {
+                    val settingsVm: SettingsViewModel = viewModel(
+                        factory = SettingsViewModel.provideFactory(
+                            appContainer.settingsRepository,
+                            appContainer.noteRepository,
+                            appContainer.labelRepository
+                        )
+                    )
+                    com.obinot.app.ui.screens.settings.StorageSettingsScreen(
+                        viewModel = settingsVm,
+                        animatedVisibilityScope = this@composable,
+                        onNavigateBack = { navController.popBackStack() }
                     )
                 }
                 composable("settings/backup") {
@@ -663,7 +753,7 @@ private fun FloatingPillNavBar(
                           else MaterialTheme.colorScheme.onPrimaryContainer
     val items = listOf(
         Triple("record", Icons.Default.Mic, R.string.nav_record),
-        Triple("history", Icons.Default.History, R.string.nav_history),
+        Triple("history", Icons.AutoMirrored.Filled.StickyNote2, R.string.nav_history),
         Triple("settings", Icons.Default.Settings, R.string.nav_settings)
     )
 

@@ -9,8 +9,13 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.local.LocalPrompts
+import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
+import com.obinot.app.data.providers.ProviderUsed
+import com.obinot.app.data.providers.parseProviderFromMeta
 import com.obinot.app.data.providers.httpErrorBodyOrNull
 import com.obinot.app.data.providers.httpStatusOrNull
 import com.obinot.app.platform.AppStrings
@@ -29,6 +34,7 @@ import com.obinot.app.platform.exportNoteToBinotFile
 import com.obinot.app.platform.localFileExists
 import com.obinot.app.platform.localFileSize
 import com.obinot.app.platform.replaceAudioFile
+import com.obinot.app.platform.supportsAudioTrim
 import com.obinot.app.utils.AudioCompressor
 import com.obinot.core.data.AudioMarkers
 import com.obinot.core.data.TextChunker
@@ -70,6 +76,8 @@ data class ChatMessage(
     val content: String
 )
 
+private val CHECKLIST_LINE_REGEX = Regex("""^(\s*)([-*+])\s+\[([ xX])\](.*)$""")
+
 class ResultViewModel(
     private val noteId: Int,
     private val noteRepository: NoteRepository,
@@ -96,6 +104,57 @@ class ResultViewModel(
 
     private val _loadingMessage = MutableStateFlow("")
     val loadingMessage: StateFlow<String> = _loadingMessage.asStateFlow()
+
+    /** "compress" | "transcribe" | "process" | "" — para elegir la animación de fase. */
+    private val _loadingKind = MutableStateFlow("")
+    val loadingKind: StateFlow<String> = _loadingKind.asStateFlow()
+
+    /** Provider+modelo que REALMENTE procesó el análisis de la nota actual. */
+    private val _processingAi = MutableStateFlow<ProviderUsed?>(null)
+    val processingAi: StateFlow<ProviderUsed?> = _processingAi.asStateFlow()
+
+    /** Provider+modelo que REALMENTE transcribió la nota actual. */
+    private val _transcriptionAi = MutableStateFlow<ProviderUsed?>(null)
+    val transcriptionAi: StateFlow<ProviderUsed?> = _transcriptionAi.asStateFlow()
+
+    /** Aviso cuando la respuesta real no coincide con lo configurado (fallback). */
+    private val _aiNotice = MutableStateFlow<String?>(null)
+    val aiNotice: StateFlow<String?> = _aiNotice.asStateFlow()
+
+    fun consumeAiNotice() {
+        _aiNotice.value = null
+    }
+
+    private fun preferredLabel(id: String?): String? = when (id) {
+        "gemini" -> "Gemini"
+        "groq" -> "Groq"
+        "local" -> "Local"
+        "local_whisper" -> "Whisper local"
+        else -> null
+    }
+
+    /** Preferencia efectiva (config + modo local/whisper) para detectar fallbacks. */
+    private fun effectivePreference(provider: Int, picked: String?): String? = when {
+        LocalAiState.localTextOnly -> "local"
+        provider == 0 -> "gemini"
+        provider == 1 -> "groq"
+        else -> picked
+    }
+
+    private fun recordProviderUsed(used: ProviderUsed, transcription: Boolean) {
+        if (transcription) _transcriptionAi.value = used else _processingAi.value = used
+        if (used.usedFallback) {
+            val pref = preferredLabel(used.preferredProviderId)
+            if (pref != null) {
+                _aiNotice.value = strings.get(
+                    "ai_fallback_notice",
+                    used.providerName,
+                    used.modelName,
+                    pref
+                )
+            }
+        }
+    }
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
@@ -169,6 +228,13 @@ class ResultViewModel(
         initialValue = 0
     )
 
+    /** Fuente de lectura compartida con MySpace (mismo catálogo y selector). */
+    val mySpaceFont: StateFlow<Int> = settingsRepository.mySpaceFontFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
     /** Toggle de imágenes relacionadas (Wikipedia) al final del resumen. */
     val noteImagesEnabled: StateFlow<Boolean> = settingsRepository.noteImagesEnabledFlow.stateIn(
         scope = viewModelScope,
@@ -206,6 +272,13 @@ class ResultViewModel(
     )
 
     init {
+        // Apertura instantánea: pinta la nota desde la caché de precarga antes
+        // de que termine la lectura de SQLite.
+        com.obinot.app.data.NotePreloadCache.get(noteId)?.let { cached ->
+            _note.value = cached
+            _processingAi.value = parseProviderFromMeta(cached.summary)
+            _chatMessages.value = parseChatHistory(cached.chatHistory)
+        }
         loadNote()
     }
 
@@ -214,6 +287,9 @@ class ResultViewModel(
             val fetchedNote = noteRepository.getNoteById(noteId)
             _note.value = fetchedNote
             _processingFailed.value = false
+            _transcriptionAi.value = null
+            _processingAi.value = parseProviderFromMeta(fetchedNote?.summary)
+            _aiNotice.value = null
 
 
             // Restaurar el historial del chat desde la nota persistida.
@@ -275,9 +351,19 @@ class ResultViewModel(
 
         viewModelScope.launch {
             val lang = com.obinot.app.data.SettingsRepository.resolveAiLanguage(settingsRepository.aiLanguageFlow.first())
-            val task = settingsRepository.aiTaskFlow.first()
             val format = settingsRepository.aiFormatFlow.first()
-            val currentMeta = "<!--BINOT_META:${lang}_${task}_${format}-->"
+            // En modo local el chip "Analizar" SIEMPRE ejecuta tarea 2
+            // (analizar), aunque en Ajustes haya otra tarea para el
+            // auto-procesado: antes usaba aiTaskFlow (por defecto 0 = Ordenar)
+            // y guardaba un texto ordenado/confirmación con meta ..._0_....
+            // En modo API se mantiene la tarea configurada de siempre.
+            val localOnly = LocalAiState.localTextOnly
+            val task = if (localOnly) LocalPrompts.TASK_ANALYZE else settingsRepository.aiTaskFlow.first()
+            val currentMeta = if (localOnly) {
+                LocalPrompts.analysisMeta(lang, format)
+            } else {
+                "<!--BINOT_META:${lang}_${task}_${format}-->"
+            }
             val provider = settingsRepository.aiProviderFlow.first()
             processTextAuto(currentNote, lang, task, format, currentMeta, provider)
         }
@@ -285,6 +371,10 @@ class ResultViewModel(
 
     fun saveReadingFont(mode: Int) {
         viewModelScope.launch { settingsRepository.saveReadingFont(mode) }
+    }
+
+    fun saveMySpaceFont(index: Int) {
+        viewModelScope.launch { settingsRepository.saveMySpaceFont(index) }
     }
 
     /**
@@ -505,17 +595,10 @@ class ResultViewModel(
         val lines = cleanSummary.split("\n").toMutableList()
         if (lineIndex !in lines.indices) return
 
-        val line = lines[lineIndex]
-        val trimmed = line.trimStart()
-        val indent = line.substring(0, line.length - trimmed.length)
-
-        val newTrimmed = when {
-            trimmed.startsWith("- [ ]") -> "- [x]" + trimmed.removePrefix("- [ ]")
-            trimmed.startsWith("- [x]") -> "- [ ]" + trimmed.removePrefix("- [x]")
-            trimmed.startsWith("- [X]") -> "- [ ]" + trimmed.removePrefix("- [X]")
-            else -> return
-        }
-        lines[lineIndex] = indent + newTrimmed
+        val match = CHECKLIST_LINE_REGEX.matchEntire(lines[lineIndex]) ?: return
+        val checked = match.groupValues[3].equals("x", ignoreCase = true)
+        val newMark = if (checked) " " else "x"
+        lines[lineIndex] = "${match.groupValues[1]}${match.groupValues[2]} [$newMark]${match.groupValues[4]}"
 
         val newClean = lines.joinToString("\n")
         val newSummary = if (metaTag != null) "$newClean\n\n$metaTag" else newClean
@@ -676,7 +759,7 @@ class ResultViewModel(
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
 
-                if (apiKeys.isEmpty()) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !LocalAiState.fallbackReady) {
                     launch(Dispatchers.Main) {
                         _explainResult.value = strings.get("error_api_key_missing")
                         _isExplaining.value = false
@@ -690,7 +773,7 @@ class ResultViewModel(
                 // Los overrides de Groq (math isolation, mermaid explícito) se
                 // incorporan en el mismo prompt, así no importa qué provider
                 // termine ganando en el router.
-                val systemPrompt = """
+                val systemPrompt = if (LocalAiState.localTextOnly) LocalPrompts.explain(targetLanguage) else """
                     You are an expert encyclopedia. Explain the given term/sentence purely, briefly, and with high relevance.
                     STRICT RULES YOU MUST OBEY:
                     1. Output language MUST follow: $targetLanguage.
@@ -718,6 +801,8 @@ class ResultViewModel(
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
+                    maxOutputTokens = 600,
+                    temperature = 0.3f,
                     preferredProviderId = preferred
                 )
 
@@ -812,6 +897,18 @@ class ResultViewModel(
     // TRANSCRIBE
     // ============================================================
 
+    private var transcribeJob: Job? = null
+
+    /** Cancela la transcripción en curso (Whisper local corta entre bloques de 30 s). */
+    fun cancelLoading() {
+        transcribeJob?.cancel()
+        transcribeJob = null
+        LocalAiState.whisperProgress.value = null
+        _isLoading.value = false
+        _loadingKind.value = ""
+        _loadingMessage.value = ""
+    }
+
     private fun transcribeAudio() {
         val currentNote = _note.value ?: return
         val audioPath = currentNote.audioPath ?: return
@@ -819,11 +916,11 @@ class ResultViewModel(
         _isLoading.value = true
         _error.value = null
 
-        viewModelScope.launch(ioDispatcher) {
+        transcribeJob = viewModelScope.launch(ioDispatcher) {
             val provider = settingsRepository.aiProviderFlow.first()
             val apiKeys = buildApiKeysMap(provider)
 
-            if (apiKeys.isEmpty()) {
+            if (apiKeys.isEmpty() && !LocalAiState.whisperLocalEnabled) {
                 launch(Dispatchers.Main) {
                     _error.value = strings.get("error_api_key_required_transcribe")
                     _isLoading.value = false
@@ -833,9 +930,11 @@ class ResultViewModel(
 
             try {
                 if (!localFileExists(audioPath)) throw Exception(strings.get("error_audio_not_found_pending"))
+                _transcriptionAi.value = null
 
                 var transcript: String? = null
                 var fileToUpload = audioPath
+                var tempUploadFile: String? = null
                 var workingNote = currentNote
                 val compressionMode = settingsRepository.autoCompressionModeFlow.first()
 
@@ -849,7 +948,7 @@ class ResultViewModel(
                 val estimate = AudioCompressor.estimate(durationMs, originalSize, groqLimit, targetSizeMB)
                 val fitsGroqRaw = originalSize <= groqLimit
 
-                if (provider == 1 && !fitsGroqRaw) {
+                if (provider == 1 && !fitsGroqRaw && !LocalAiState.whisperLocalEnabled) {
                     val msgKey = when {
                         compressionMode == 0 -> "error_file_exceeds_groq"
                         !estimate.canFitLimit -> "error_audio_cannot_fit_groq"
@@ -864,30 +963,61 @@ class ResultViewModel(
                     }
                 }
 
-                // 1) COMPRESIÓN. Lo que se comprime es lo que se envía a los
-                //    modelos (cualquier provider) y REEMPLAZA al original en
-                //    la nota y en disco: así queda siempre el respaldo más barato.
+                // 1) COMPRESIÓN / RECORTE DE SILENCIOS. Para audios largos
+                //    (25 min+) también quitamos silencios reales con VAD muy
+                //    conservador, para reducir segundos facturados (Groq) sin
+                //    cortar voz bajita. Si solo recortamos, el audio original de
+                //    la nota se conserva y el recorte es temporal para subirlo.
                 val targetBitrate = estimate.targetBitrate
-                if (compressionMode > 0 && estimate.worthCompressing && targetBitrate != null) {
-                    launch(Dispatchers.Main) { _loadingMessage.value = strings.get("loading_compressing") }
-                    val audioDir = audioRecordsDirPath(appContext)
-                    val outPath = "$audioDir/RECORD_${platformNowMillis()}.mp4"
-                    val compressed = compressAudio(audioPath, outPath, targetBitrate) { percent ->
-                        launch(Dispatchers.Main) { _loadingMessage.value = strings.get("loading_compressing_pct", percent) }
+                val doCompress = compressionMode > 0 && estimate.worthCompressing && targetBitrate != null
+                val wantsSilenceTrim = supportsAudioTrim && !LocalAiState.whisperLocalEnabled && durationMs >= 25 * 60 * 1000L
+                if (doCompress || wantsSilenceTrim) {
+                    val trimOnly = !doCompress
+                    val bitrate = if (doCompress) {
+                        targetBitrate!!
+                    } else {
+                        ((originalSize * 8.0) / (durationMs / 1000.0)).toInt().coerceIn(48_000, 96_000)
                     }
-                    if (compressed != null && compressed.newSize in 1 until compressed.originalSize) {
+                    val trimLabel = strings.get("loading_trimming_silence")
+                    launch(Dispatchers.Main) {
+                        _loadingKind.value = "compress"
+                        _loadingMessage.value = if (trimOnly) trimLabel else strings.get("loading_compressing")
+                    }
+                    val audioDir = audioRecordsDirPath(appContext)
+                    val outPath = "$audioDir/${if (trimOnly) "TRIM" else "RECORD"}_${platformNowMillis()}.mp4"
+                    val compressed = compressAudio(
+                        inputPath = audioPath,
+                        outputPath = outPath,
+                        targetBitrate = bitrate,
+                        onProgress = { percent ->
+                            launch(Dispatchers.Main) {
+                                _loadingMessage.value = if (trimOnly) "$trimLabel $percent%"
+                                else strings.get("loading_compressing_pct", percent)
+                            }
+                        },
+                        trimSilence = wantsSilenceTrim
+                    )
+                    val trimmedDuration = if (trimOnly && compressed != null) {
+                        audioDurationMs(compressed.outputPath)
+                    } else 0L
+                    val trimUseful = !trimOnly || (trimmedDuration in 1 until (durationMs - 500L))
+                    if (compressed != null && compressed.newSize in 1 until compressed.originalSize && trimUseful) {
                         fileToUpload = compressed.outputPath
-                        workingNote = currentNote.copy(audioPath = compressed.outputPath)
-                        _note.value = workingNote
-                        noteRepository.update(workingNote)
-                        deleteLocalFile(audioPath)
+                        if (doCompress) {
+                            workingNote = currentNote.copy(audioPath = compressed.outputPath)
+                            _note.value = workingNote
+                            noteRepository.update(workingNote)
+                            deleteLocalFile(audioPath)
+                        } else {
+                            tempUploadFile = compressed.outputPath
+                        }
                     } else {
                         deleteLocalFile(outPath)
                     }
                 }
 
                 // 2) Groq solo: si aun comprimido no entra, error claro.
-                if (provider == 1 && localFileSize(fileToUpload) > groqLimit) {
+                if (provider == 1 && localFileSize(fileToUpload) > groqLimit && !LocalAiState.whisperLocalEnabled) {
                     launch(Dispatchers.Main) {
                         _error.value = strings.get("error_audio_cannot_fit_groq")
                         _isLoading.value = false
@@ -900,19 +1030,47 @@ class ResultViewModel(
                 //    para audio grande y no gasta cuota en lo corto).
                 val audioTask = if (localFileSize(fileToUpload) <= groqLimit) MixTask.SHORT_AUDIO else MixTask.LONG_AUDIO
                 val preferred: String? = pickPreferredProvider(provider, audioTask)
+                val whisperLocal = LocalAiState.whisperLocalEnabled
+                val effectivePreferred = if (whisperLocal) "local_whisper" else effectivePreference(provider, preferred)
 
-                val loadingMsgKey = if (preferred == "groq" || provider == 1) {
-                    "loading_transcribing_groq"
-                } else {
-                    "loading_uploading_google"
+                val loadingText = when {
+                    whisperLocal -> strings.get(
+                        "loading_transcribing_local",
+                        LocalAiState.selectedWhisper.displayName
+                    )
+                    effectivePreferred == "groq" -> strings.get("loading_transcribing_groq")
+                    else -> strings.get("loading_transcribing_gemini")
                 }
-                launch(Dispatchers.Main) { _loadingMessage.value = strings.get(loadingMsgKey) }
+                launch(Dispatchers.Main) {
+                    _loadingKind.value = "transcribe"
+                    _loadingMessage.value = loadingText
+                }
 
-                transcript = router.transcribeWithFallback(
-                    apiKeys = apiKeys,
-                    audioFile = fileToUpload.toPath(),
-                    preferredProviderId = preferred
-                )
+                // Contador visible: en audios largos Groq/Gemini pueden tardar
+                // minutos; así el usuario ve que sigue trabajando y no cancela.
+                val transcribeTicker = launch {
+                    var secs = 0
+                    while (true) {
+                        delay(1000)
+                        secs++
+                        if (secs >= 2) {
+                            launch(Dispatchers.Main) {
+                                _loadingMessage.value = "$loadingText ($secs s)"
+                            }
+                        }
+                    }
+                }
+                try {
+                    transcript = router.transcribeWithFallback(
+                        apiKeys = apiKeys,
+                        audioFile = fileToUpload.toPath(),
+                        preferredProviderId = effectivePreferred,
+                        onUsed = { used -> recordProviderUsed(used, transcription = true) }
+                    )
+                } finally {
+                    transcribeTicker.cancel()
+                    tempUploadFile?.let { runCatching { deleteLocalFile(it) } }
+                }
 
                 launch(Dispatchers.Main) {
                     if (transcript != null && !transcript.contains("[No speech detected]")) {
@@ -945,11 +1103,20 @@ class ResultViewModel(
                         _error.value = strings.get("error_ai_empty_transcript")
                     }
                     _isLoading.value = false
+                    _loadingKind.value = ""
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                launch(Dispatchers.Main) {
+                    _isLoading.value = false
+                    _loadingKind.value = ""
+                    _loadingMessage.value = ""
+                    LocalAiState.whisperProgress.value = null
                 }
             } catch (e: Exception) {
                 launch(Dispatchers.Main) {
                     _error.value = handleExceptionError(e)
                     _isLoading.value = false
+                    _loadingKind.value = ""
                 }
             }
         }
@@ -961,13 +1128,15 @@ class ResultViewModel(
         provider: Int
     ): NoteEntity? {
         val apiKeys = buildApiKeysMap(provider)
-        if (apiKeys.isEmpty()) return null
+        if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !LocalAiState.fallbackReady) return null
 
-        val systemPrompt = """
-            Buat judul singkat 3-5 kata dalam bahasa yang sama dengan teks yang diberikan pengguna.
-            RULES: Hanya output judulnya saja. Tanpa tanda kutip, tanpa titik di akhir, dan tanpa penjelasan apapun.
+        val localOnly = LocalAiState.localTextOnly
+        val systemPrompt = if (localOnly) LocalPrompts.title() else """
+            You write a short title for a personal note.
+            Output ONLY the title (3-5 words) in the same language as the text.
+            No quotes, no final period, no emojis, no explanations or commentary.
         """.trimIndent()
-        val userPrompt = "Teks:\n${transcript.take(500)}"
+        val userPrompt = "Texto:\n${transcript.take(500)}"
 
         val preferred = pickPreferredProvider(provider, MixTask.TITLE)
 
@@ -976,6 +1145,8 @@ class ResultViewModel(
             apiKeys = apiKeys,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
+            maxOutputTokens = if (localOnly && LocalAiState.selectedLlm.reasoning) 1100 else 32,
+            temperature = 0.2f,
             preferredProviderId = preferred
         )
 
@@ -1003,13 +1174,20 @@ class ResultViewModel(
         _isLoading.value = true
         _error.value = null
         _processingFailed.value = false
-        _loadingMessage.value = strings.get("loading_ai_structuring")
+        _processingAi.value = null
+        _loadingKind.value = "process"
+        _loadingMessage.value = if (LocalAiState.localTextOnly) {
+            strings.get("loading_ai_local", LocalAiState.selectedLlm.displayName)
+        } else {
+            strings.get("loading_ai_structuring")
+        }
 
         viewModelScope.launch(ioDispatcher) {
             try {
                 val apiKeys = buildApiKeysMap(provider)
+                val localOnly = LocalAiState.localTextOnly
 
-                if (apiKeys.isEmpty()) {
+                if (apiKeys.isEmpty() && !localOnly && !LocalAiState.fallbackReady) {
                     launch(Dispatchers.Main) {
                         _error.value = strings.get("error_api_key_required_engine")
                         _processingFailed.value = true
@@ -1019,9 +1197,9 @@ class ResultViewModel(
                 }
 
                 val taskInstruction = when (task) {
-                    0 -> "Task: TIDY UP. Fix typos, grammar, and remove filler words/false starts. Be precise. TRANSCRIPTION ERROR CORRECTION (CRITICAL): This text comes from speech-to-text, so it may contain words that the transcriber misheard — especially proper nouns, technical terms, and names. When a word looks phonetically close to a plausible real word or name, INFER the intended word from context and replace it. Only apply when the word is clearly not a real word in the target language OR when the context strongly indicates a proper noun. Example: the misheard 'clatney' should become 'Chladny' or 'Chladney'; 'open AI' should become 'OpenAI'. Do NOT flatten the speaker's voice into generic corporate or robotic prose — keep their natural tone, word choices, and register exactly as it was (casual stays casual, formal stays formal, funny stays funny). You're cleaning up how it was said, not rewriting who said it. DO NOT add outside facts. If it's a multi-sentence text, divide it logically into sections."
-                    1 -> "Task: SUMMARIZE. Extract the core information and make a concise summary. Ignore filler words. Keep it under 30% of the original length."
-                    2 -> "Task: ANALYZE. Extract the main points, underlying sentiments, and any action items or decisions."
+                    0 -> "Task: TIDY UP. Fix typos, grammar, and remove filler words/false starts. Be precise. TRANSCRIPTION ERROR CORRECTION (CRITICAL): This text comes from speech-to-text, so it may contain words that the transcriber misheard — especially proper nouns, technical terms, and names. When a word looks phonetically close to a plausible real word or name, INFER the intended word from context and replace it. Only apply when the word is clearly not a real word in the target language OR when the context strongly indicates a proper noun. Example: the misheard 'clatney' should become 'Chladny' or 'Chladney'; 'open AI' should become 'OpenAI'. Do NOT flatten the speaker's voice into generic corporate or robotic prose — keep their natural tone, word choices, and register exactly as it was (casual stays casual, formal stays formal, funny stays funny). You're cleaning up how it was said, not rewriting who said it. DO NOT add outside facts. If it's a multi-sentence text, divide it logically into sections. BREVITY: drop repetitions, tangents and filler; aim for 50-60% of the original length."
+                    1 -> "Task: SUMMARIZE. Extract ONLY the essential ideas as a short, easy-to-read summary. Ignore examples, repetitions, tangents and filler. Target length: at most 25% of the original and never more than 110 words. Use short sentences and simple vocabulary."
+                    2 -> "Task: ANALYZE. Extract the main points, the overall sentiment and any decisions or action items. Be concise: short phrases, no repetition. Target length: at most 140 words total."
                     else -> "Task: TIDY UP."
                 }
 
@@ -1041,7 +1219,15 @@ class ResultViewModel(
                 // Prompt unificado. Incorpora los overrides específicos de
                 // Groq (math isolation, mermaid enforcement) al prompt general
                 // para que sirva con cualquier provider que gane el router.
-                val systemPrompt = """
+                val localSystemPrompt = LocalPrompts.process(
+                    task = task,
+                    format = format,
+                    language = language,
+                    reasoning = LocalAiState.selectedLlm.reasoning
+                )
+                val localUserContent = currentNote.rawText
+
+                val systemPrompt = if (localOnly) localSystemPrompt else """
                     [SYSTEM: TEXT PROCESSOR MODE]
                     You process text for a note-taking app, not a chatbot: never chat, greet, or comment — just return the processed text. Within that, write like a careful human editor, not a corporate style guide: match the register of the source instead of defaulting to stiff, formal phrasing.
                     TARGET LANGUAGE: $language. You MUST translate the output to $language if the input is different.
@@ -1071,19 +1257,43 @@ class ResultViewModel(
                     7. MERMAID ALLOWANCE: Rule #2 forbids global wrapping, but you MUST use ` ```mermaid ` blocks for diagrams. DO NOT avoid backticks for diagrams!
                     8. MERMAID ENFORCEMENT: If the text explains a system flow, login steps, conditions, or processes, YOU ARE FORCED to output a flowchart. Do not ignore logic.
                     9. STRICT MATH ISOLATION: Equations inside `${'$'}${'$'}` or `${'$'}` MUST remain in standard universal symbols (Latin/Greek/Numbers). DO NOT translate variables or put Arabic, Chinese, Korean, or any Non-Latin characters INSIDE the math blocks. Put all translated text OUTSIDE the LaTeX blocks.
+                    10. BREVITY / BREVIDAD Y LECTURA: la nota debe ser fácil de leer de un vistazo. Párrafos de 2-3 frases como máximo; cada viñeta una sola idea en una línea. No repitas lo mismo en dos secciones. No agregues datos que no estén en el texto original. Si el texto es corto, no lo infles.
                 """.trimIndent()
 
-                val userContent = "Process this text strictly into $language:\n\n${currentNote.rawText}"
+                val userContent = if (localOnly) localUserContent else "Process this text strictly into $language:\n\n${currentNote.rawText}"
 
                 val taskType = if (currentNote.rawText.length > 600) MixTask.LONG_TEXT else MixTask.SHORT_TEXT
                 val preferred = pickPreferredProvider(provider, taskType)
+                val effectivePreferred = effectivePreference(provider, preferred)
+                val processingLabel = when (effectivePreferred) {
+                    "local" -> strings.get("loading_ai_local", LocalAiState.selectedLlm.displayName)
+                    "gemini" -> strings.get("loading_gemini_processing")
+                    "groq" -> strings.get("loading_groq_processing")
+                    else -> strings.get("loading_ai_structuring")
+                }
+                launch(Dispatchers.Main) {
+                    _loadingKind.value = "process"
+                    _loadingMessage.value = processingLabel
+                }
 
                 val processedText = router.generateTextWithFallback(
                     capability = ProviderCapability.QUALITY,
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userContent,
-                    preferredProviderId = preferred
+                    maxOutputTokens = if (localOnly) {
+                        // Topes cortos: en teléfonos el decode domina el tiempo
+                        // (700 tokens ≈ 60-90 s en un A256E). 2.6B suma margen
+                        // para su razonamiento (necesita >= 1.100 tokens).
+                        LocalPrompts.processMaxTokens(task, currentNote.rawText, LocalAiState.selectedLlm.reasoning)
+                    } else when (task) {
+                        0 -> 2400  // ordenar: no truncar información de audios largos
+                        1 -> 1000  // resumen (el prompt ya pide <=110 palabras)
+                        else -> 1400 // análisis (el prompt ya pide <=140 palabras)
+                    },
+                    temperature = 0.25f,
+                    preferredProviderId = effectivePreferred,
+                    onUsed = { used -> recordProviderUsed(used, transcription = false) }
                 )
 
                 launch(Dispatchers.Main) {
@@ -1091,7 +1301,14 @@ class ResultViewModel(
                         val cleanedText = processedText.trim().removeSurrounding("'", "'").removeSurrounding("\"", "\"")
                         // El summary se guarda tal cual (Markdown estándar); el color
                         // se deriva del MaterialTheme en el renderer, no del texto.
-                        val finalOutput = cleanedText + "\n\n" + metaTag
+                        // El meta tag guarda también qué provider/modelo lo generó
+                        // realmente para mostrarlo aunque se reinicie la app.
+                        val used = _processingAi.value
+                        val metaWithAi = if (used != null) {
+                            val inner = metaTag.removePrefix("<!--BINOT_META:").removeSuffix("-->")
+                            "<!--BINOT_META:$inner|${used.providerId}|${used.modelId}|${used.providerName}|${used.modelName}-->"
+                        } else metaTag
+                        val finalOutput = cleanedText + "\n\n" + metaWithAi
 
                         val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = null, timestamp = platformNowMillis())
                         _note.value = updatedNote
@@ -1101,18 +1318,24 @@ class ResultViewModel(
                         _processingFailed.value = true
                     }
                     _isLoading.value = false
+                    _loadingKind.value = ""
                 }
             } catch (e: Exception) {
                 launch(Dispatchers.Main) {
                     _error.value = handleExceptionError(e)
                     _processingFailed.value = true
                     _isLoading.value = false
+                    _loadingKind.value = ""
                 }
             }
         }
     }
 
     private suspend fun handleExceptionError(e: Exception): String {
+        val rawMsg = e.message.orEmpty()
+        if (rawMsg.contains("not downloaded", ignoreCase = true)) {
+            return strings.get("error_local_model_missing")
+        }
         val status = e.httpStatusOrNull()
         if (status != null) {
             // Prioridad 1: mensaje del servidor. Suele ser específico (quota
@@ -1203,8 +1426,10 @@ class ResultViewModel(
             try {
                 val provider = settingsRepository.aiProviderFlow.first()
                 val apiKeys = buildApiKeysMap(provider)
+                val localModelReady = LocalAiEngine.supported && LocalAiEngine.isModelDownloaded(LocalAiState.selectedLlm.fileName)
+                val useLocalChat = localModelReady && LocalAiState.localTextOnly
 
-                if (apiKeys.isEmpty()) {
+                if (apiKeys.isEmpty() && !LocalAiState.localTextOnly && !useLocalChat && !LocalAiState.fallbackReady) {
                     launch(Dispatchers.Main) {
                         _chatMessages.value = _chatMessages.value + ChatMessage(
                             "assistant",
@@ -1269,7 +1494,13 @@ class ResultViewModel(
 
                 val summaryForContext = cleanSummary ?: "(no summary yet)"
 
-                val systemPrompt = """
+                val systemPrompt = if (useLocalChat) LocalPrompts.chat(
+                    language = targetLanguage,
+                    title = currentNote.title,
+                    summary = summaryForContext,
+                    noteText = rawTextForContext,
+                    reasoning = LocalAiState.selectedLlm.reasoning
+                ) else """
                     You are an AI assistant helping the user understand their own note.
                     Output language: $targetLanguage. If the user writes in a different language, reply in the user's language instead.
 
@@ -1300,7 +1531,11 @@ class ResultViewModel(
                 // Historial: solo los últimos N mensajes, con cap total de
                 // caracteres por si los mensajes son inusualmente largos.
                 val recentMessages = _chatMessages.value.takeLast(MAX_CHAT_HISTORY_MESSAGES)
-                val conversationHistory = recentMessages
+                val priorMessages = recentMessages.dropLast(1)
+                val localHistory = priorMessages.takeLast(4).joinToString("\n") { msg ->
+                    (if (msg.role == "user") "Usuario: " else "Asistente: ") + msg.content.take(400)
+                }.let { h -> if (h.length > 1600) h.takeLast(1600) else h }
+                val apiHistory = recentMessages
                     .joinToString("\n\n") { msg ->
                         when (msg.role) {
                             "user" -> "User: ${msg.content}"
@@ -1308,20 +1543,28 @@ class ResultViewModel(
                         }
                     }
                     .let { history ->
-                        if (history.length > MAX_CHAT_HISTORY_CHARS) {
-                            history.takeLast(MAX_CHAT_HISTORY_CHARS)
-                        } else {
-                            history
-                        }
+                        if (history.length > MAX_CHAT_HISTORY_CHARS) history.takeLast(MAX_CHAT_HISTORY_CHARS) else history
                     }
+                // Para el modelo local la pregunta actual va sola (o tras un
+                // resumen breve): mandar "User: ..." dentro del turno user hacía
+                // que los modelos 230M/350M repitieran la pregunta.
+                val userPrompt = if (useLocalChat) {
+                    LocalPrompts.chatUser(trimmed, localHistory)
+                } else {
+                    apiHistory
+                }
 
-                val preferred = pickPreferredProvider(provider, MixTask.CHAT)
+                val preferred = if (useLocalChat) "local" else pickPreferredProvider(provider, MixTask.CHAT)
 
                 val responseText = router.generateTextWithFallback(
                     capability = ProviderCapability.CHAT,
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
-                    userPrompt = conversationHistory,
+                    userPrompt = userPrompt,
+                    maxOutputTokens = if (useLocalChat) {
+                        LocalPrompts.chatMaxTokens(LocalAiState.selectedLlm.reasoning)
+                    } else 900,
+                    temperature = if (useLocalChat) 0.3f else 0.55f,
                     preferredProviderId = preferred
                 )
 

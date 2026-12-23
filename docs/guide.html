@@ -36,7 +36,7 @@ d.setAttribute('data-theme',t);})();
       <img src="assets/icon.png" alt="" width="36" height="36">
       <span class="brand-word">Obinot<i>.</i></span>
     </a>
-    <nav class="nav-links" id="navLinks" aria-label="Menu" data-i18n-attrs="aria-label:nav.menu"><a href="index.html#features"><span data-i18n="nav.features">Features</span></a><a href="index.html#how"><span data-i18n="nav.how">How it works</span></a><a href="index.html#platforms"><span data-i18n="nav.platforms">Platforms</span></a><a href="guide.html" aria-current="page"><span data-i18n="nav.guide">Guide</span></a><a href="changelog.html"><span data-i18n="nav.changelog">Changelog</span></a><a href="faq.html"><span data-i18n="nav.faq">FAQ</span></a></nav>
+    <nav class="nav-links" id="navLinks" aria-label="Menu" data-i18n-attrs="aria-label:nav.menu"><a href="index.html#features"><span data-i18n="nav.features">Features</span></a><a href="index.html#how"><span data-i18n="nav.how">How it works</span></a><a href="index.html#platforms"><span data-i18n="nav.platforms">Platforms</span></a><a href="guide.html" aria-current="page"><span data-i18n="nav.guide">Guide</span></a><a href="docs.html"><span data-i18n="nav.docs">Docs</span></a><a href="changelog.html"><span data-i18n="nav.changelog">Changelog</span></a><a href="faq.html"><span data-i18n="nav.faq">FAQ</span></a></nav>
     <div class="nav-actions">
       <div class="seg" role="group" aria-label="Language" data-i18n-attrs="aria-label:nav.lang">
         <button type="button" data-lang="en" aria-pressed="true">EN</button>
@@ -90,16 +90,16 @@ d.setAttribute('data-theme',t);})();
       <li class="g-step reveal"><span class="sn">2</span><div><h3 data-i18n="guide.ios.2.t">Install it with AltStore or SideStore</h3><p data-i18n="guide.ios.2.b">Open the IPA with your sideload tool (AltStore, SideStore or another tool you trust) and sign it with your Apple ID. Free Apple ID installs need to be refreshed periodically; AltStore and SideStore can automate that.</p></div></li>
       <li class="g-step reveal"><span class="sn">3</span><div><h3 data-i18n="guide.ios.3.t">Trust the developer profile</h3><p data-i18n="guide.ios.3.b" data-i18n-html>If iOS asks, open <b>Settings → General → VPN &amp; Device Management</b> and trust the profile you used to sign the app. Then open Obinot.</p></div></li>
     </ol>
-    <div class="callout warn reveal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg><p><span data-i18n="guide.ios.note">iOS updates are manual: download the new IPA from GitHub Releases and install it again. Obinot follows your iPhone or iPad language (English, Spanish, German). Fast mode, live transcript, background recording, the custom file picker and the in-app language override are Android-only.</span></p></div>
+    <div class="callout warn reveal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg><p><span data-i18n="guide.ios.note">iOS updates are manual: download the new IPA from GitHub Releases and install it again. Obinot follows your iPhone or iPad language (English, Spanish, German). Fast mode, live transcript, background recording, the custom file picker, the in-app language override and local AI are Android-only.</span></p></div>
   </div>
 </section>
 <section class="g-section" id="why-key">
   <div class="container narrow">
     <h2 class="reveal" data-i18n="guide.key.title">3. What is an API key, and why do I need one?</h2>
-    <p class="reveal" data-i18n="guide.key.body" data-i18n-html>Obinot doesn't run its own servers. To turn speech into text and structure it, it asks an AI service — Groq or Google Gemini — directly from your phone. An <b>API key</b> is a long password that tells that service the request is yours. Both offer free tiers that are plenty for personal use.</p>
+    <p class="reveal" data-i18n="guide.key.body" data-i18n-html>Obinot doesn’t run its own servers. To turn speech into text and structure it, it asks an AI service — Groq or Google Gemini — directly from your phone. An <b>API key</b> is a long password that tells that service the request is yours. Groq is the recommended default: it’s fast, doesn’t train on your content and doesn’t retain requests by default. Gemini is worth it only for very long recordings; its free tier may use your content to improve Google products and has stricter limits. You can also skip keys entirely and download a local AI model (beta) to work offline — cloud API models still give better results and not every local model supports every feature.</p>
     <div class="choose reveal">
-      <div class="card"><h3>Groq</h3><p data-i18n="guide.groq.desc">Very fast. Great for everyday notes and short or medium recordings. Has a 25 MB file limit (Obinot can compress audio to fit).</p></div>
-      <div class="card"><h3>Gemini</h3><p data-i18n="guide.gemini.desc">Handles very long recordings, like a full lecture or meeting. Slightly slower (not recommended for free API).</p></div>
+      <div class="card"><h3>Groq</h3><p data-i18n="guide.groq.desc">Recommended. Very fast and privacy-friendly: Groq doesn’t train on your content or keep your requests by default. Great for everyday notes. 25 MB file limit (Obinot can compress audio to fit).</p></div>
+      <div class="card"><h3>Gemini</h3><p data-i18n="guide.gemini.desc">Only for very long recordings, like a full lecture or meeting. Its free tier may use what you send to improve Google products; limits are stricter.</p></div>
       <div class="card"><h3>Dynamic</h3><p data-i18n="guide.dynamic.desc">Add both keys and Obinot picks the best provider for each task, saving your free quota.</p></div>
     </div>
     <div class="callout warn reveal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12.65 10A5.99 5.99 0 0 0 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6a5.99 5.99 0 0 0 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg><p><span data-i18n="guide.key.warn" data-i18n-html><b>Treat your key like a password.</b> Don't post it in screenshots, chats or public forums. Obinot stores it on your device only.</span></p></div>
@@ -119,7 +119,7 @@ d.setAttribute('data-theme',t);})();
 </section>
 <section class="g-section" id="gemini">
   <div class="container narrow">
-    <div class="g-badge alt reveal"><span data-i18n="guide.gemini.badge">Best for long recordings</span></div>
+    <div class="g-badge alt reveal"><span data-i18n="guide.gemini.badge">Only for long recordings</span></div>
     <h2 class="reveal" data-i18n="guide.gemini.title">4b. Get a free Gemini key</h2>
     <ol class="g-steps">
       <li class="g-step reveal"><span class="sn">1</span><div><h3 data-i18n="guide.gemini.1.t">Open Google AI Studio</h3><p data-i18n="guide.gemini.1.b" data-i18n-html>Go to <a href="https://aistudio.google.com/app/apikey" rel="noopener">aistudio.google.com/app/apikey</a> and sign in with your Google account.</p></div></li>
@@ -135,7 +135,7 @@ d.setAttribute('data-theme',t);})();
     <h2 class="reveal" data-i18n="guide.first.title">5. Record your first note</h2>
     <ol class="g-steps">
       <li class="g-step reveal"><span class="sn">1</span><div><h3 data-i18n="guide.first.1.t">Press Record</h3><p data-i18n="guide.first.1.b" data-i18n-html>On the first tab, tap <b>Record</b> and talk. Pause or stop with the buttons. Already have audio? Use the music-note button to import it; on Android you can also share audio from another app straight to Obinot.</p></div></li>
-      <li class="g-step reveal"><span class="sn">2</span><div><h3 data-i18n="guide.first.2.t">Open the note</h3><p data-i18n="guide.first.2.b" data-i18n-html>Go to <b>History</b> and open it. Obinot transcribes and structures it, then shows the <b>Summary</b> and the <b>Transcript</b>.</p></div></li>
+      <li class="g-step reveal"><span class="sn">2</span><div><h3 data-i18n="guide.first.2.t">Open the note</h3><p data-i18n="guide.first.2.b" data-i18n-html>Go to <b>Notes</b> and open it. Obinot transcribes and structures it, and shows the <b>Summary</b> and the <b>Transcript</b>.</p></div></li>
       <li class="g-step reveal"><span class="sn">3</span><div><h3 data-i18n="guide.first.3.t">Ask, edit, organize</h3><p data-i18n="guide.first.3.b" data-i18n-html>Long-press the options button to chat about the note, or tap it for labels, editing, export and more.</p></div></li>
     </ol>
   </div>
@@ -144,7 +144,7 @@ d.setAttribute('data-theme',t);})();
   <div class="container narrow">
     <h2 class="reveal" data-i18n="guide.trouble.title">Troubleshooting</h2>
     <div class="faq-list">
-      <details class="faq-item reveal"><summary><span data-i18n="trouble.key.t">“API key required”</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg></summary><div class="faq-body"><p data-i18n="trouble.key.b" data-i18n-html>Add your key in Settings. Recording and reading notes work without it; AI does not.</p></div></details>
+      <details class="faq-item reveal"><summary><span data-i18n="trouble.key.t">“API key required”</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg></summary><div class="faq-body"><p data-i18n="trouble.key.b" data-i18n-html>Add your key in Settings for cloud AI, or switch to local processing (beta) and download a local model in Settings → AI. Recording and reading notes always work offline without a key.</p></div></details>
       <details class="faq-item reveal"><summary><span data-i18n="trouble.size.t">“Audio is too long for Groq” / file over 25 MB</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg></summary><div class="faq-body"><p data-i18n="trouble.size.b" data-i18n-html>Turn on <b>Compression</b>, or switch to <b>Gemini</b> or <b>Dynamic</b>, which handle long audio. Compression works on both Android and iOS.</p></div></details>
       <details class="faq-item reveal"><summary><span data-i18n="trouble.limit.t">Rate limit / “try again in a moment”</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg></summary><div class="faq-body"><p data-i18n="trouble.limit.b" data-i18n-html>Free tiers have limits. Wait a bit, add a second key from the other provider, or enable <b>API Key Rotation</b> in Advanced settings.</p></div></details>
       <details class="faq-item reveal"><summary><span data-i18n="trouble.speech.t">“No clear speech detected”</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg></summary><div class="faq-body"><p data-i18n="trouble.speech.b" data-i18n-html>Record closer to the source, or in a quieter place, and try again.</p></div></details>
@@ -176,6 +176,7 @@ d.setAttribute('data-theme',t);})();
       <div class="footer-col">
         <h4 data-i18n="footer.learn">Learn</h4>
         <a href="guide.html"><span data-i18n="footer.guide">Get started guide</span></a>
+        <a href="docs.html"><span data-i18n="footer.manual">Docs & manual</span></a>
         <a href="faq.html">FAQ</a>
         <a href="privacy.html"><span data-i18n="footer.privacy">Privacy policy</span></a>
       </div>
@@ -190,7 +191,7 @@ d.setAttribute('data-theme',t);})();
     </div>
     <div class="footer-bottom">
       <p data-i18n="footer.license" data-i18n-html>Licensed under Apache 2.0, with the original Binot code under MIT. Obinot is a community fork of <a href="https://github.com/DENSLnetion/Binot" rel="noopener">Binot</a> by DENSLnetion.</p>
-      <p class="muted">Obinot. · <span data-version>v3.1</span></p>
+      <p class="muted">Obinot. · <span data-version>v3.2</span></p>
     </div>
   </div>
 </footer>

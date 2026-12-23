@@ -71,7 +71,8 @@ abstract class AiProvider {
         model: ProviderModel,
         systemPrompt: String,
         userPrompt: String,
-        maxOutputTokens: Int? = null
+        maxOutputTokens: Int? = null,
+        temperature: Float? = null
     ): String?
 
     /**
@@ -91,4 +92,19 @@ abstract class AiProvider {
         model: ProviderModel,
         audioFile: Path
     ): String?
+
+    /**
+     * Variante con function calling / tools. Devuelve null si el provider no
+     * soporta tools (p. ej. modelos locales pequeños); el caller cae al modo
+     * texto normal.
+     */
+    open suspend fun generateWithTools(
+        apiKey: String,
+        model: ProviderModel,
+        systemPrompt: String,
+        userPrompt: String,
+        tools: List<AiToolSpec>,
+        maxOutputTokens: Int? = null,
+        temperature: Float? = null
+    ): AiToolResponse? = null
 }

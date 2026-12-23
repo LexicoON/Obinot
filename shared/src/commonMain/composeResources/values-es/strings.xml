@@ -10,9 +10,6 @@
     <string name="mode_fast">Rápido (Google)</string>
     <string name="mode_accurate">Preciso (Gemini)</string>
     <string name="mode_info_title">Modos de grabación</string>
-    <string name="mode_info_desc">Rápido (Google):\nMás veloz, eficiente en batería, precisión moderada. Transcripción en tiempo real.\n\nPreciso (Gemini):\nMayor precisión, requiere internet. La transcripción se procesa después, cuando abrís la nota. La transcripción en vivo está desactivada.</string>
-    <string name="direct_record_live_text">El modo de grabación directa está activo.\nLa transcripción en vivo está desactivada.</string>
-    <string name="pending_transcription_text">Transcripción pendiente</string>
 
     <!-- ============================================================ -->
     <!-- Common                                                        -->
@@ -134,17 +131,17 @@
     <string name="onboarding_format_paragraphs">Párrafos</string>
     <string name="onboarding_format_bullets">Puntos</string>
     <string name="onboarding_provider_title">Conectá el cerebro.</string>
-    <string name="onboarding_provider_body">Elegí un proveedor de IA. Todos tienen capa gratis.</string>
+    <string name="onboarding_provider_body">Elegí un proveedor de IA. Groq es el recomendado por defecto.</string>
     <string name="onboarding_provider_gemini">Gemini</string>
     <string name="onboarding_provider_groq">Groq</string>
     <string name="onboarding_provider_dynamic">Dinámico</string>
-    <string name="onboarding_provider_groq_hint">Recomendado por su velocidad excepcional.</string>
-    <string name="onboarding_provider_gemini_hint">Ideal para grabaciones de audio muy largas.</string>
-    <string name="onboarding_provider_dynamic_hint">Varios proveedores trabajando juntos. Agregá más claves después desde Ajustes.</string>
+    <string name="onboarding_provider_groq_hint">Recomendado: rápido y amigable con tu privacidad. Groq no entrena con tu contenido ni guarda tus solicitudes por defecto.</string>
+    <string name="onboarding_provider_gemini_hint">Para grabaciones muy largas. Su plan gratuito puede usar lo que enviás para mejorar productos de Google.</string>
+    <string name="onboarding_provider_dynamic_hint">Groq primero; Gemini solo para audio o texto muy largos. Rota claves cuando una llega a su límite.</string>
     <string name="onboarding_get_api_key">Obtener clave API gratis</string>
     <string name="onboarding_api_key_hint">Pegá tu clave API acá</string>
-    <string name="onboarding_last_thing_title">Una última cosa.</string>
-    <string name="onboarding_last_thing_body">Obinot puede achicar grabaciones largas para que entren en el límite.</string>
+    <string name="onboarding_last_thing_title">Ajustá tu audio.</string>
+    <string name="onboarding_last_thing_body">Elegí cómo escucha Obinot y si las grabaciones largas se comprimen.</string>
     <string name="onboarding_ai_language_title">Hablame a tu manera.</string>
     <string name="onboarding_ai_language_body">La IA responderá en este idioma. Dejalo en el idioma del dispositivo para que coincida con tu sistema automáticamente.</string>
     <string name="onboarding_blur_toggle_title">Elegí tu estilo.</string>
@@ -409,20 +406,20 @@
 
     <string name="profile_title">Perfil</string>
     <string name="profile_photo">Foto de perfil</string>
-    <string name="profile_photo_hint">Tocá el avatar para elegir una foto local.</string>
+    <string name="profile_photo_hint">Tocá el avatar para cambiar la foto.</string>
     <string name="profile_choose_photo">Elegir foto</string>
     <string name="profile_remove_photo">Quitar foto</string>
 
     <string name="settings_appearance">Apariencia</string>
-    <string name="settings_appearance_subtitle">Tema, colores, idioma</string>
+    <string name="settings_appearance_subtitle">Tema, color e idioma</string>
     <string name="settings_theme_title">Tema</string>
     <string name="settings_theme_auto">Auto</string>
     <string name="settings_theme_light">Claro</string>
     <string name="settings_theme_dark">Oscuro</string>
-    <string name="settings_theme_amoled">Amoled</string>
+    <string name="settings_theme_amoled">AMOLED</string>
 
     <string name="settings_color_palette">Paleta de colores</string>
-    <string name="settings_color_palette_desc">Cambia el ánimo general de la app.</string>
+    <string name="settings_color_palette_desc">Cambia el estilo de color de la app.</string>
     <string name="settings_color_style">Estilo</string>
 
     <string name="duo_migration_title">Conocé el Modo Duo</string>
@@ -445,28 +442,22 @@
     <string name="language_name_german">Alemán</string>
 
     <string name="settings_section_ia">Procesamiento con IA</string>
-    <string name="settings_ia_subtitle">Tareas, formatos, idioma de salida</string>
-    <string name="settings_global_ai_prefs">Preferencias globales de IA</string>
-    <string name="settings_global_ai_prefs_desc">Se usan para auto-procesar notas.</string>
+    <string name="settings_ia_subtitle">Modelos, tareas y claves</string>
+    <string name="settings_global_ai_prefs">Preferencias de notas</string>
     <string name="settings_output_language">Idioma de salida</string>
-    <string name="settings_processing_task">Tarea de procesamiento</string>
-    <string name="settings_output_format">Formato de salida</string>
+    <string name="settings_processing_task">Tarea</string>
+    <string name="settings_output_format">Formato</string>
     <string name="settings_save_apply_all">Guardar y aplicar a todas las notas</string>
-    <string name="settings_auto_process">Auto-procesar</string>
-    <string name="settings_auto_process_desc">Procesá las notas apenas estén listas.</string>
+    <string name="settings_auto_process">Procesar automáticamente</string>
 
     <string name="settings_section_recording">Grabación</string>
-    <string name="settings_recording_subtitle">Modo de grabación, compresión, transcripción</string>
+    <string name="settings_recording_subtitle">Grabación y compresión</string>
     <string name="settings_fast">Rápido</string>
     <string name="settings_accurate">Preciso</string>
     <string name="settings_live_transcript">Texto en vivo</string>
-    <string name="settings_live_transcript_desc">Voz a texto en vivo. Falla en muchos dispositivos.</string>
     <string name="settings_record_background">Grabación fondo</string>
-    <string name="settings_record_background_desc">Seguí grabando con la pantalla apagada.</string>
-    <string name="settings_native_picker">Navegador audio</string>
-    <string name="settings_native_picker_desc">Explorá audio dentro de Obinot.</string>
-    <string name="settings_auto_compression">Compresión</string>
-    <string name="settings_auto_compression_desc">Reduce el audio para que entre en el límite.</string>
+    <string name="settings_native_picker">Buscador de audio</string>
+    <string name="settings_auto_compression">Compresión automática</string>
     <string name="settings_compression_off">Apagada</string>
     <string name="settings_compression_balanced">Equilibrada</string>
     <string name="settings_compression_max">Máxima</string>
@@ -491,28 +482,21 @@
 
 
     <string name="settings_advanced">Avanzado</string>
-    <string name="settings_advanced_subtitle">Opciones avanzadas</string>
-    <string name="settings_advanced_rotation_title">Rotación de API Keys</string>
-    <string name="settings_advanced_rotation_desc">Rota entre varias claves API por proveedor cuando una llega al límite.</string>
+    <string name="settings_advanced_rotation_title">Rotación de claves</string>
     <string name="settings_rotation_key_primary">Clave principal</string>
     <string name="settings_rotation_key_backup">Clave %1$d</string>
     <string name="settings_rotation_key_remove_cd">Eliminar esta clave</string>
     <string name="settings_rotation_key_add">Agregar otra clave</string>
     <string name="settings_rotation_key_limit">Se alcanzó el máximo de %1$d claves</string>
     <string name="settings_rotation_alpha_title">Desbloquear más claves</string>
-    <string name="settings_rotation_alpha_desc">Extiende el límite de rotación de 3 a 6 claves por proveedor.</string>
-    <string name="settings_rotation_alpha_unlocked_desc">Extendido a 6 claves por proveedor.</string>
     <string name="settings_rotation_alpha_button">Desbloquear</string>
 
     <string name="settings_updates_card_title">Actualizaciones</string>
     <string name="settings_backup_card_title">Respaldo y restauración</string>
-    <string name="settings_data_system">Datos y sistema</string>
     <string name="settings_full_backup">Respaldo completo</string>
-    <string name="settings_full_backup_desc">Notas, audio, etiquetas, preferencias.</string>
     <string name="settings_import">Importar</string>
     <string name="settings_backup">Respaldar</string>
     <string name="settings_legacy_backup">Respaldo heredado</string>
-    <string name="settings_legacy_backup_desc">Solo notas y audio, para restaurar en Binot 1.x.</string>
     <string name="settings_backup_legacy_button">Respaldo heredado</string>
     <string name="settings_app_version">Versión de la app</string>
     <string name="settings_check_update">Buscar actualización</string>
@@ -529,10 +513,9 @@
 
     <string name="settings_about">Acerca de</string>
     <string name="settings_about_subtitle">Info de la app, licencia, links</string>
-    <string name="settings_backup_about_summary">Copias, actualizaciones, información de la app</string>
-    <string name="settings_about_fork_notice">Obinot es un fork comunitario de Binot, creado originalmente por DENSLnetion (github.com/DENSLnetion/Binot), bajo licencia MIT.</string>
+    <string name="settings_backup_about_summary">Copias, updates y app</string>
     <string name="settings_github_repo">Repositorio de GitHub</string>
-    <string name="settings_github_repo_desc">Marcá o reportá un problema</string>
+    <string name="settings_github_repo_desc">Código y releases</string>
 
     <string name="settings_search_placeholder">Buscar…</string>
 
@@ -543,11 +526,11 @@
 
     <string name="settings_dialog_providers">Proveedores de IA</string>
     <string name="settings_dialog_gemini_title">Google Gemini</string>
-    <string name="settings_dialog_gemini_body">Ideal para contenido complejo: matemática, química y diagramas de Mermaid. Maneja audios muy largos sin límite de tamaño. Capa gratuita generosa.</string>
+    <string name="settings_dialog_gemini_body">Solo si necesitás grabaciones muy largas. Su plan gratuito puede usar tu contenido para mejorar productos de Google, con revisión humana posible, y sus límites son más estrictos que los de Groq. Los planes pagos cambian estas condiciones.</string>
     <string name="settings_dialog_groq_title">Groq AI</string>
-    <string name="settings_dialog_groq_body">Extremadamente rápido, ideal para el uso diario. Funciona con modelos de código abierto. Las cargas de audio están limitadas a 25 MB por archivo.</string>
+    <string name="settings_dialog_groq_body">Recomendado. Extremadamente rápido, ideal para el uso diario. Groq no entrena con tu contenido ni retiene tus solicitudes por defecto (puede guardar registros hasta 30 días por seguridad). Los audios se limitan a 25 MB por archivo.</string>
     <string name="settings_dialog_dynamic_title">Dinámico</string>
-    <string name="settings_dialog_dynamic_body">Elige el mejor proveedor para cada tarea con Gemini + Groq. Gemini se protege para audio largo y texto largo; lo demás va primero a Groq. Las claves rotan solas cuando una llega a su límite.</string>
+    <string name="settings_dialog_dynamic_body">Usa Groq primero y reserva Gemini solo para audio o texto muy largos. Rota las claves automáticamente cuando una llega a su límite.</string>
 
     <string name="settings_dialog_tasks">Tareas de procesamiento</string>
     <string name="settings_dialog_tidy_title">Ordenar</string>
@@ -574,7 +557,7 @@
     <string name="settings_dialog_compression_tip">Tip: Gemini no tiene límite de tamaño. Si tenés Gemini configurado, podés dejar la compresión automática apagada para máxima calidad de audio.</string>
 
     <string name="settings_dialog_color_palette">Paleta de colores</string>
-    <string name="settings_dialog_color_palette_body">Material 3 genera una paleta completa a partir de una semilla. Cada estilo cambia el ánimo manteniendo el contraste y la accesibilidad.\n\n• Tonal Spot: equilibrado, el default de Material.\n• Vibrant: más saturado y vivo.\n• Expressive: mayor contraste, acentos más audaces.\n• Fruit Salad: colorido, tres familias cromáticas distintas.\n• Neutral: colores suaves y apagados con baja saturación.\n• Fidelity: mantiene el color semilla cerca del original.\n• Monochrome: escala de grises, sin color.&#10;• Modo Duo: blanco y negro cómodo con etiquetas y acentos a color.</string>
+    <string name="settings_dialog_color_palette_body">Elegí un estilo de color. Duo es el aspecto de la app; el resto son paletas Material 3 generadas desde la misma semilla.</string>
 
     <string name="settings_dialog_backup">Respaldo de notas</string>
     <string name="settings_dialog_backup_full_title">Respaldo completo (.obinotbak)</string>
@@ -665,7 +648,7 @@
     <!-- ============================================================ -->
 
     <string name="nav_record">Grabar</string>
-    <string name="nav_history">Historial</string>
+    <string name="nav_history">Notas</string>
     <string name="nav_settings">Ajustes</string>
     <string name="main_import_failed">No se pudo importar la nota.</string>
     <string name="main_unpacking">Descomprimiendo Obinot…</string>
@@ -686,12 +669,10 @@
     <string name="settings_dynamic_desc">Usa Gemini y Groq juntos y cuida la cuota: Groq hace lo rápido y Gemini se reserva para lo que solo él puede hacer.</string>
     <string name="settings_dynamic_bullets">• Audio largo → Gemini (sin límite de tamaño)\n• Audio corto → Groq Whisper\n• Texto largo → Gemini\n• Títulos, chat y explicaciones → Groq\n• Rota tus claves y cambia de proveedor automáticamente</string>
     <string name="settings_blur">Desenfoque esmerilado</string>
-    <string name="settings_blur_desc">Efecto de vidrio esmerilado en vivo en barras y menús. Desactivarlo ahorra batería en teléfonos antiguos.</string>
     <string name="error_audio_cannot_fit_groq">Aun comprimido, este audio no entra en Groq. Cambiá a Gemini o a Dinámico.</string>
 
     <!-- Note images (Wikipedia carousel) -->
     <string name="settings_note_images">Imágenes relacionadas</string>
-    <string name="settings_note_images_desc">Muestra una galería de imágenes relacionadas con la nota desde Wikipedia al final del resumen. Requiere internet; las imágenes nunca se guardan en las notas ni en los respaldos.</string>
     <string name="note_images_title">Imágenes relacionadas</string>
     <string name="note_images_open">Abrir</string>
     <string name="note_images_download">Descargar</string>
@@ -704,4 +685,148 @@
     <string name="diagram_expand">Ampliar diagrama</string>
     <string name="diagram_close">Cerrar diagrama</string>
     <string name="diagram_render_error">No se pudo mostrar el diagrama</string>
+    <string name="onboarding_provider_privacy">Tu audio y tu texto viajan directo de tu dispositivo al proveedor que elijas, con tu propia clave. Obinot nunca los ve ni los guarda.</string>
+    <string name="onboarding_mode_label">Modo de grabación</string>
+    <string name="onboarding_mode_accurate">Preciso</string>
+    <string name="onboarding_mode_fast">Rápido</string>
+    <string name="onboarding_mode_accurate_desc">Graba el audio completo y lo transcribe con IA al abrir la nota. El más preciso, recomendado.</string>
+    <string name="onboarding_mode_fast_desc">Usa el reconocimiento de voz del teléfono. Más rápido y liviano, pero la precisión varía según el dispositivo.</string>
+    <string name="result_export">Exportar</string>
+    <string name="result_export_title">Exportar nota</string>
+    <string name="result_export_copy">Copiar texto</string>
+    <string name="result_export_share">Compartir .binot</string>
+    <string name="result_section_view">Vista</string>
+    <string name="history_view_section">Vista</string>
+    <string name="history_view_grid">Cuadrícula</string>
+    <string name="history_view_list">Lista</string>
+    <string name="notes_space_audio">Audio</string>
+    <string name="notes_space_myspace">MySpace</string>
+    <string name="myspace_new_note">Nueva nota</string>
+    <string name="myspace_edit_note">Editar nota</string>
+    <string name="myspace_title_hint">Título</string>
+    <string name="myspace_body_hint">Escribí tus ideas en Markdown…</string>
+    <string name="myspace_save">Guardar</string>
+    <string name="myspace_cover">Portada</string>
+    <string name="myspace_cover_customize">Personalizar portada</string>
+    <string name="myspace_cover_pattern">Patrón</string>
+    <string name="myspace_cover_color">Color</string>
+    <string name="myspace_cover_font">Fuente</string>
+    <string name="myspace_folders">Carpetas</string>
+    <string name="myspace_folder_new">Nueva carpeta</string>
+    <string name="myspace_folder_name_hint">Nombre de la carpeta</string>
+    <string name="myspace_folder_all">Todas</string>
+    <string name="myspace_folder_none">Sin carpeta</string>
+    <string name="myspace_empty_title">Tu espacio está vacío</string>
+    <string name="myspace_empty_subtitle">Escribí una nota de texto o mové notas de audio desde la pestaña Audio.</string>
+    <string name="myspace_ai_restyle">Reorganizar con IA</string>
+    <string name="myspace_ai_working">Reorganizando…</string>
+    <string name="myspace_ai_unavailable">Agregá una clave API en Ajustes para usar la IA.</string>
+    <string name="myspace_ai_confirm_title">¿Reorganizar con IA?</string>
+    <string name="myspace_ai_confirm_body">Tu texto se enviará al proveedor de IA que configuraste. El resultado reemplaza lo que hay en el editor; guardá para conservarlo.</string>
+    <string name="myspace_ai_error">La IA no pudo reorganizar la nota</string>
+    <string name="myspace_move_to">Mover a MySpace</string>
+    <string name="myspace_move_single">Una sola nota</string>
+    <string name="myspace_move_split">Separar en varias notas</string>
+    <string name="myspace_move_title">Mover a MySpace</string>
+    <string name="myspace_move_success">Movida a MySpace</string>
+    <string name="myspace_move_success_many">%1$d notas movidas a MySpace</string>
+    <string name="myspace_move_failed">No se pudieron mover las notas</string>
+    <string name="delete_audio_keep_text">Borrar audio, conservar texto</string>
+    <string name="delete_audio_confirm_title">¿Borrar el audio?</string>
+    <string name="delete_audio_confirm_body">Se borrará el archivo de audio. La transcripción, el resumen y las etiquetas quedan intactos.</string>
+    <string name="delete_audio_done">Audio borrado</string>
+    <string name="settings_storage_title">Almacenamiento</string>
+    <string name="settings_storage_summary">Notas, audios y caché</string>
+    <string name="storage_notes">Notas (base de datos)</string>
+    <string name="storage_audio">Audios</string>
+    <string name="storage_cache">Caché</string>
+    <string name="storage_images">Caché de imágenes y diagramas</string>
+    <string name="storage_total">Total usado</string>
+    <string name="storage_clear_cache">Vaciar caché</string>
+    <string name="storage_clear_cache_done">Caché vaciada</string>
+    <string name="storage_delete_all_audio">Borrar todos los audios</string>
+    <string name="storage_delete_all_audio_title">¿Borrar todos los audios?</string>
+    <string name="storage_delete_all_audio_body">Se borrarán los audios de %1$d notas. Se conservan transcripciones, resúmenes y etiquetas; no se puede deshacer.</string>
+    <string name="storage_delete_all_audio_done">Se borraron %1$d audios</string>
+    <string name="storage_calculating">Calculando…</string>
+    <string name="storage_empty">Todavía no hay datos</string>
+    <string name="settings_reduce_motion">Reducir animaciones</string>
+    <string name="myspace_note_title_fallback">Sin título</string>
+    <string name="myspace_folder_delete_body">Las notas que contiene se conservan, sin carpeta.</string>
+    <string name="common_duplicate">Duplicar</string>
+    <string name="myspace_duplicate_suffix"> (copia)</string>
+    <string name="result_export_share_text">Compartir texto</string>
+    <string name="myspace_merge_ai">Mezclar con IA</string>
+    <string name="myspace_merge_ai_working">Mezclando…</string>
+    <string name="myspace_merge_ai_confirm_title">¿Mezclar con IA?</string>
+    <string name="myspace_merge_ai_confirm_body">Las notas seleccionadas se envían al proveedor de IA que configuraste y se reemplazan por una nota nueva. Las originales van a la papelera.</string>
+    <string name="myspace_merge_ai_done">Notas mezcladas</string>
+    <string name="myspace_merge_ai_failed">La IA no pudo mezclar las notas</string>
+    <string name="myspace_duplicated">Notas duplicadas</string>
+    <string name="myspace_selection_count">%1$d seleccionadas</string>
+    <string name="myspace_font_title">Fuente de la nota</string>
+    <string name="myspace_move_mode_title">¿Cómo querés moverlas?</string>
+    <string name="myspace_move_keep">Sin modificar</string>
+    <string name="myspace_move_keep_desc">Cada nota pasa a MySpace sin cambios.</string>
+    <string name="myspace_move_merge">Unir en una sola nota</string>
+    <string name="myspace_move_merge_desc">Todo el texto seleccionado queda en una sola nota.</string>
+    <string name="myspace_move_ai">Separar por temas con IA</string>
+    <string name="myspace_move_ai_desc">La IA lee el contenido y crea una nota por tema, incluso dentro de una misma grabación.</string>
+    <string name="myspace_move_destination">Carpeta</string>
+    <string name="myspace_move_action">Mover</string>
+    <string name="myspace_move_ai_working">Analizando temas…</string>
+    <string name="myspace_cover_edit_hint">Personalizar portada</string>
+    <string name="myspace_font_cd">Cambiar fuente de la nota</string>
+    <string name="settings_theme_desert">Desértico</string>
+    <string name="myspace_move_to_folder_title">Mover a carpeta</string>
+    <string name="myspace_folder_create">Crear</string>
+    <string name="onboarding_photo_add">Agregar una foto (opcional)</string>
+    <string name="myspace_intro_title">MySpace</string>
+    <string name="myspace_intro_body">• Tocá una carpeta para filtrar; usá el chat para preguntar por sus notas.
+• Mantené presionada una nota para mezclarla, moverla o duplicarla.</string>
+    <string name="myspace_intro_ok">Entendido</string>
+    <string name="settings_processing_mode">Método de procesamiento</string>
+    <string name="settings_processing_api">Nube</string>
+    <string name="settings_processing_local">Local</string>
+    <string name="settings_local_ram_detected">Recomendado: %4$s</string>
+    <string name="settings_local_unavailable">La IA local está solo en Android por ahora.</string>
+    <string name="settings_local_model_size">%1$s MB</string>
+    <string name="settings_local_tier_light_desc">4 GB+ de RAM · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">6 GB+ de RAM · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">8 GB+ de RAM · %1$s MB</string>
+    <string name="local_download_failed">No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.</string>
+    <string name="settings_local_whisper_title">Whisper local</string>
+    <string name="settings_local_whisper_switch">Usar Whisper local</string>
+    <string name="settings_local_model_cd_download">Descargar modelo</string>
+    <string name="settings_local_model_cd_delete">Eliminar modelo</string>
+    <string name="myspace_chat_title">Chat con esta carpeta</string>
+    <string name="myspace_chat_cd">Chatear sobre las notas de esta carpeta</string>
+    <string name="myspace_chat_empty">Pregúntale a la IA lo que quieras sobre las notas de esta carpeta (o de “Sin carpeta”).</string>
+    <string name="myspace_chat_no_notes">Esta carpeta aún no tiene notas.</string>
+    <string name="settings_active_provider">Proveedor activo: %1$s</string>
+    <string name="loading_transcribing_local">Transcribiendo en el teléfono con %1$s…</string>
+    <string name="loading_transcribing_gemini">Transcribiendo con Gemini…</string>
+    <string name="loading_ai_local">Procesando localmente con %1$s…</string>
+    <string name="loading_groq_processing">Groq está procesando…</string>
+    <string name="ai_provider_chip">Con %1$s · %2$s</string>
+    <string name="ai_provider_chip_fallback">Se usó %1$s · %2$s (configurado: %3$s)</string>
+    <string name="ai_fallback_notice">La IA respondió con %1$s · %2$s en vez de %3$s</string>
+    <string name="ai_role_transcription">Transcripción</string>
+    <string name="ai_role_processing">Análisis</string>
+    <string name="storage_ai_models">Modelos de IA</string>
+    <string name="storage_ai_models_desc">Modelos locales descargados (Liquid LFM2.5 / Whisper).</string>
+    <string name="storage_ai_model_deleted">Modelo eliminado</string>
+    <string name="error_local_model_missing">El modelo local no está descargado. Descárgalo en Ajustes → Procesamiento con IA.</string>
+    <string name="result_error_local_title">No se pudo transcribir</string>
+    <string name="settings_local_whisper_recommended">Recomendado: %1$s</string>
+    <string name="settings_local_whisper_low_desc">Rápido · %1$s MB</string>
+    <string name="settings_local_whisper_mid_desc">Equilibrado · %1$s MB</string>
+    <string name="settings_local_whisper_high_desc">Preciso · %1$s MB</string>
+    <string name="settings_local_whisper_auto">Se activa automáticamente en modo Local.</string>
+    <string name="storage_summary">Notas, audios y caché</string>
+    <string name="settings_local_fallback">Fallback a local</string>
+    <string name="storage_audio_artwork">Portadas de audio</string>
+    <string name="settings_about_fork_notice">Fork comunitario de Binot (MIT).</string>
+    <string name="settings_blur_desc">Cristal esmerilado en barras y menús.</string>
+    <string name="loading_trimming_silence">Quitando silencios…</string>
 </resources>

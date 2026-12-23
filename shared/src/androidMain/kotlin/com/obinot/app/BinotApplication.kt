@@ -5,9 +5,12 @@ import androidx.room.Room
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import com.obinot.app.data.AppDatabase
+import com.obinot.app.data.FolderRepository
 import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteImagesRepository
 import com.obinot.app.data.NoteRepository
@@ -20,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import okio.Path.Companion.toPath
 
 class BinotApplication : Application(), SingletonImageLoader.Factory {
 
@@ -47,7 +51,43 @@ class BinotApplication : Application(), SingletonImageLoader.Factory {
                 add(SvgDecoder.Factory())
                 add(OkHttpNetworkFetcherFactory(callFactory = { client }))
             }
+            // 12% de la RAM máxima (Coil usa 25% por defecto): suficiente para
+            // las imágenes de notas y deja más heap para las pantallas pesadas.
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.12)
+                    .build()
+            }
+            // Caché en disco de imágenes (Wikimedia/Wikipedia): evita bajarlas de
+            // nuevo al reabrir una nota y se refleja en Ajustes -> Almacenamiento.
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(java.io.File(context.cacheDir, "image_cache").absolutePath.toPath())
+                    .maxSizeBytes(128L * 1024 * 1024)
+                    .build()
+            }
             .build()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Android 17/18: límites de memoria más estrictos en segundo plano
+        // (incluido el servicio de grabación). Soltamos cachés y modelos al
+        // ocultar la UI o si la memoria está baja.
+        if (level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) return
+        applicationScope.launch {
+            runCatching { SingletonImageLoader.get(this@BinotApplication).memoryCache?.clear() }
+            runCatching { com.obinot.core.DiagramRenderer.trimMemory() }
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                runCatching { com.obinot.app.data.NotePreloadCache.clear() }
+                runCatching { com.obinot.app.data.local.LocalAiEngine.trimMemory(releaseModels = true) }
+            }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
     }
 
     override fun onCreate() {
@@ -80,7 +120,8 @@ class AppContainer(private val application: Application) {
             AppDatabase.MIGRATION_8_9,
             AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11,
             AppDatabase.MIGRATION_11_12,
-            AppDatabase.MIGRATION_12_13
+            AppDatabase.MIGRATION_12_13,
+            AppDatabase.MIGRATION_13_14
         )
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
@@ -92,6 +133,10 @@ class AppContainer(private val application: Application) {
 
     val labelRepository: LabelRepository by lazy {
         LabelRepository(database.labelDao())
+    }
+
+    val folderRepository: FolderRepository by lazy {
+        FolderRepository(database.folderDao())
     }
 
     val settingsRepository: SettingsRepository by lazy {

@@ -6,7 +6,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -18,7 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.materialkolor.PaletteStyle
-import com.materialkolor.material3.DynamicMaterialExpressiveTheme
+import com.materialkolor.material3.rememberDynamicColorScheme
 
 private val ExpressiveShapes = Shapes(
     small = RoundedCornerShape(16.dp),
@@ -144,38 +143,25 @@ private val DuoDarkColorScheme = darkColorScheme(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BinotTheme(
-    themeMode: Int, // 0 = System, 1 = Light, 2 = Dark, 3 = Amoled
+    themeMode: Int, // 0 = System, 1 = Light, 2 = Dark, 3 = Amoled, 4 = Desert (light cálido)
     colorStyle: ColorStyle = ColorStyle.DUO_MODE,
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val isDark = when (themeMode) {
-        1 -> false
+        1, 4 -> false
         2, 3 -> true
         else -> isSystemDark
     }
     val isAmoled = themeMode == 3
+    val isDesert = themeMode == 4
+    val isDuo = colorStyle == ColorStyle.DUO_MODE
 
-    // Duo Mode: paleta propia blanco/negro que no depende del wallpaper.
-    if (colorStyle == ColorStyle.DUO_MODE) {
-        val duoScheme = if (isDark) DuoDarkColorScheme else DuoLightColorScheme
-        CompositionLocalProvider(LocalIsDuoMode provides true) {
-            MaterialTheme(
-                colorScheme = duoScheme,
-                shapes = ExpressiveShapes,
-                typography = Typography,
-                content = content
-            )
-        }
-        return
-    }
+    val context = LocalContext.current
+    val useWallpaper = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val seed = if (useWallpaper) dynamicLightColorScheme(context).primary else PrimaryPurple
 
-    // Mapeo de nuestro enum al PaletteStyle de MaterialKolor.
-    // Se usa FruitSalad en vez de Rainbow porque la variante "Rainbow" real de Google
-    // tiene chroma 0 en el fondo (gris puro) y es la MENOS colorida de todas a propósito.
-    // FruitSalad tiene tres familias cromáticas con alta variedad, que es lo que el
-    // usuario espera al elegir "Fruit Salad".
     val paletteStyle = when (colorStyle) {
         ColorStyle.TONAL_SPOT -> PaletteStyle.TonalSpot
         ColorStyle.VIBRANT -> PaletteStyle.Vibrant
@@ -187,56 +173,33 @@ fun BinotTheme(
         ColorStyle.DUO_MODE -> PaletteStyle.TonalSpot
     }
 
-    val context = LocalContext.current
-
-    // Si el dispositivo soporta wallpaper colors, se usa el primary del sistema como
-    // SEED para el estilo elegido. El estilo SIEMPRE se aplica; el wallpaper solo
-    // decide el color base.
-    val useWallpaper = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
-    val seed = if (useWallpaper) {
-        dynamicLightColorScheme(context).primary
-    } else {
-        PrimaryPurple
-    }
-
-    DynamicMaterialExpressiveTheme(
+    // Se calcula siempre (aunque Duo Mode no lo use) para no cambiar de rama de
+    // composición: antes cada tema vivo en su propio `if (...) { MaterialTheme ... return }`
+    // y cambiar de tema desmontaba todo el árbol (se reiniciaba la navegación).
+    val dynamicScheme = rememberDynamicColorScheme(
         seedColor = seed,
-        motionScheme = MotionScheme.expressive(),
         isDark = isDark,
         isAmoled = isAmoled,
-        style = paletteStyle,
-        shapes = ExpressiveShapes,
-        typography = Typography
-    ) {
-        // Dark mode rework: MaterialKolor (y Material 3 en general) producen
-        // tokens de superficie "gris puro" en modo oscuro. Es técnicamente
-        // correcto según la spec, pero para una app con tanta personalidad
-        // visual se siente plana y muerta.
-        //
-        // Acá mezclamos un porcentaje bajo del SEED color en cada token de
-        // superficie. El resultado es un canvas con un tinte sutil de la
-        // paleta elegida — no Vibrant, no Expressive, simplemente "vivo".
-        // Los porcentajes son intencionalmente bajos (10-16%): suficiente
-        // para verse claramente, no tanto como para pelear con el contenido.
-        //
-        // Se desactiva en AMOLED: el punto de ese modo es negro puro, así
-        // que tintar lo arruinaría.
-        val baseScheme = MaterialTheme.colorScheme
-        val tintedScheme = if (isDark && !isAmoled) {
-            baseScheme.tintedForDarkMode(seed)
-        } else {
-            baseScheme
-        }
+        style = paletteStyle
+    )
 
-        CompositionLocalProvider(LocalIsDuoMode provides false) {
-            MaterialTheme(
-                colorScheme = tintedScheme,
-                shapes = ExpressiveShapes,
-                typography = Typography,
-                content = content
-            )
-        }
+    val scheme: ColorScheme = when {
+        isDuo && isDesert -> DuoDesertColorScheme
+        isDuo -> if (isDark) DuoDarkColorScheme else DuoLightColorScheme
+        isDark && !isAmoled -> dynamicScheme.tintedForDarkMode(seed)
+        else -> dynamicScheme
+    }
+
+    CompositionLocalProvider(
+        LocalIsDuoMode provides isDuo,
+        LocalIsAmoled provides isAmoled
+    ) {
+        MaterialTheme(
+            colorScheme = scheme,
+            shapes = ExpressiveShapes,
+            typography = obinotTypography(),
+            content = content
+        )
     }
 }
 

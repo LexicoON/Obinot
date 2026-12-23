@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
@@ -57,7 +58,8 @@ data class NoteImage(
 internal data class SearchPlan(
     val exactTitle: String?,
     val contentQuery: String?,
-    val keywordQuery: String?
+    val keywordQuery: String?,
+    val keywords: List<String> = emptyList()
 ) {
     val isEmpty: Boolean get() = exactTitle == null && contentQuery == null && keywordQuery == null
 
@@ -120,6 +122,42 @@ object NoteImagesRepository {
     /** LRU en memoria (access-order manual: `LinkedHashMap` de common no lo soporta). */
     private val cache = LinkedHashMap<String, List<NoteImage>>()
     private val cacheLock = PlatformLock()
+    private val imageBytesLock = PlatformLock()
+    private val imageBytesMemory = LinkedHashMap<String, ByteArray>()
+
+    private fun putImageBytesInMemory(url: String, bytes: ByteArray) {
+        imageBytesMemory.remove(url)
+        imageBytesMemory[url] = bytes
+        while (imageBytesMemory.size > 12) {
+            val eldest = imageBytesMemory.keys.firstOrNull() ?: break
+            imageBytesMemory.remove(eldest)
+        }
+    }
+
+    /** Bytes ya cargados en memoria (para pintar sin parpadeo al recomponer). */
+    fun cachedImageBytesSync(url: String): ByteArray? = imageBytesLock.synchronized {
+        val bytes = imageBytesMemory.remove(url)
+        if (bytes != null) imageBytesMemory[url] = bytes
+        bytes
+    }
+
+    /**
+     * Descarga la imagen con Ktor (mismo cliente/UA que la búsqueda, que ya
+     * funciona) y la guarda en memoria + disco. Evita depender del fetcher de
+     * red de Coil, que devolvía el recuadro gris en release.
+     */
+    suspend fun loadImageBytes(url: String): ByteArray? {
+        cachedImageBytesSync(url)?.let { return it }
+        val key = "img_${url.hashCode().toUInt().toString(16)}_${url.length}"
+        com.obinot.core.platformImageCacheRead(key)?.let { bytes ->
+            imageBytesLock.synchronized { putImageBytesInMemory(url, bytes) }
+            return bytes
+        }
+        val bytes = download(url) ?: return null
+        imageBytesLock.synchronized { putImageBytesInMemory(url, bytes) }
+        com.obinot.core.platformImageCacheWrite(key, bytes)
+        return bytes
+    }
 
     private fun cacheGet(key: String): List<NoteImage>? = cacheLock.synchronized {
         val value = cache.remove(key)
@@ -239,6 +277,9 @@ object NoteImagesRepository {
         for (lang in candidateLanguages(language)) {
             cacheGet(noteKey(lang, plan))?.let { return it }
         }
+        cacheGet(noteKey("openverse", plan))?.let { return it }
+        cacheGet(noteKey("commons", plan))?.let { return it }
+        cacheGet(noteKey("artic", plan))?.let { return it }
         return null
     }
 
@@ -289,7 +330,201 @@ object NoteImagesRepository {
                 return images
             }
         }
-        return emptyList()
+        // Proveedor extra: Openverse (imágenes CC de múltiples fuentes) cuando
+        // Wikipedia/Wikimedia no tienen nada relevante.
+        val openverseKey = noteKey("openverse", plan)
+        cacheGet(openverseKey)?.let { return it }
+        val extra = searchOpenverse(plan)
+        if (extra.isNotEmpty()) {
+            cachePut(openverseKey, extra)
+            return extra
+        }
+        // Proveedor extra 2: búsqueda directa en Wikimedia Commons (archivos de todos los wikis).
+        val commonsKey = noteKey("commons", plan)
+        cacheGet(commonsKey)?.let { return it }
+        val commons = searchCommons(plan)
+        if (commons.isNotEmpty()) {
+            cachePut(commonsKey, commons)
+            return commons
+        }
+        // Proveedor extra 3: Art Institute of Chicago (obras en dominio público, CC0).
+        val articKey = noteKey("artic", plan)
+        cacheGet(articKey)?.let { return it }
+        val artic = searchArtInstitute(plan)
+        if (artic.isNotEmpty()) cachePut(articKey, artic)
+        return artic
+    }
+
+    private fun providerQuery(plan: SearchPlan): String? =
+        plan.keywords.take(3).joinToString(" ").takeIf { it.isNotBlank() }
+            ?: plan.keywordQuery ?: plan.exactTitle
+
+    /** Wikimedia Commons: búsqueda de archivos bitmap con filtro por términos de la nota. */
+    private suspend fun searchCommons(plan: SearchPlan): List<NoteImage> {
+        val query = providerQuery(plan) ?: return emptyList()
+        val terms = planTerms(plan)
+        val body = try {
+            val response = client.get("https://commons.wikimedia.org/w/api.php") {
+                header("User-Agent", USER_AGENT)
+                header("Accept", "application/json")
+                parameter("action", "query")
+                parameter("format", "json")
+                parameter("generator", "search")
+                parameter("gsrnamespace", "6")
+                parameter("gsrsearch", "$query filetype:bitmap")
+                parameter("gsrlimit", (MAX_RESULTS_PER_KEYWORD + 6).toString())
+                parameter("prop", "imageinfo")
+                parameter("iiprop", "url|extmetadata|mime|size")
+                parameter("iiurlwidth", "1280")
+            }
+            if (!response.status.isSuccess()) {
+                providerLogWarn(TAG, "Commons HTTP ${response.status.value} q=\"$query\"")
+                return emptyList()
+            }
+            response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            providerLogWarn(TAG, "Commons failed q=\"$query\": ${e.message}")
+            return emptyList()
+        }
+        val parsed = parseWikipediaResponse(body)
+            .filter { image -> terms.isEmpty() || imageMatchesTerms(image, terms) }
+            .take(MAX_RESULTS)
+        providerLogDebug(TAG, "Commons q=\"$query\" -> ${parsed.size}")
+        return parsed
+    }
+
+    /** Art Institute of Chicago: obras en dominio público (CC0) con imagen IIIF. */
+    private suspend fun searchArtInstitute(plan: SearchPlan): List<NoteImage> {
+        val query = providerQuery(plan) ?: return emptyList()
+        val terms = planTerms(plan)
+        val body = try {
+            val response = client.get("https://api.artic.edu/api/v1/artworks/search") {
+                header("User-Agent", USER_AGENT)
+                header("Accept", "application/json")
+                parameter("q", query)
+                parameter("limit", "12")
+                parameter("fields", "id,title,image_id,artist_title,is_public_domain,term_titles")
+            }
+            if (!response.status.isSuccess()) {
+                providerLogWarn(TAG, "AIC HTTP ${response.status.value} q=\"$query\"")
+                return emptyList()
+            }
+            response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            providerLogWarn(TAG, "AIC failed q=\"$query\": ${e.message}")
+            return emptyList()
+        }
+        val root = parseJsonObjectOrNull(body) ?: return emptyList()
+        val data = root["data"] as? JsonArray ?: return emptyList()
+        val out = mutableListOf<NoteImage>()
+        for (el in data) {
+            val item = el as? JsonObject ?: continue
+            if ((item["is_public_domain"] as? JsonPrimitive)?.booleanOrNull != true) continue
+            val imageId = item["image_id"].asString()
+            if (imageId.isBlank()) continue
+            val title = item["title"].asString()
+            val artist = item["artist_title"].asString()
+            val tags = (item["term_titles"] as? JsonArray)?.joinToString(" ") { it.asString() }.orEmpty()
+            if (terms.isNotEmpty()) {
+                val haystack = termsFromText("$title $artist $tags", minLen = 3).toSet()
+                if (haystack.none { it in terms }) continue
+            }
+            val id = item["id"].asString().ifBlank { imageId }
+            out += NoteImage(
+                id = "artic:$id",
+                thumbUrl = "https://www.artic.edu/iiif/2/$imageId/full/843,/0/default.jpg",
+                fullUrl = "https://www.artic.edu/iiif/2/$imageId/full/1686,/0/default.jpg",
+                pageUrl = "https://www.artic.edu/artworks/$id",
+                caption = title.ifBlank { "Art Institute of Chicago" },
+                author = artist,
+                license = "CC0",
+                width = 843,
+                height = 843
+            )
+            if (out.size >= MAX_RESULTS) break
+        }
+        providerLogDebug(TAG, "AIC q=\"$query\" -> ${out.size}")
+        return out
+    }
+
+    /**
+     * Búsqueda en la API pública de Openverse (WordPress) como fuente extra de
+     * imágenes con licencia CC. Se filtra por términos de la nota para evitar
+     * resultados sin relación.
+     */
+    private suspend fun searchOpenverse(plan: SearchPlan): List<NoteImage> {
+        val query = plan.keywords.take(3).joinToString(" ").takeIf { it.isNotBlank() }
+            ?: plan.keywordQuery ?: plan.exactTitle ?: return emptyList()
+        val terms = planTerms(plan)
+        val body = try {
+            val response = client.get("https://api.openverse.org/v1/images/") {
+                header("User-Agent", USER_AGENT)
+                header("Accept", "application/json")
+                parameter("q", query)
+                parameter("page_size", "12")
+                parameter("license_type", "all-cc")
+                parameter("mature", "false")
+            }
+            if (!response.status.isSuccess()) {
+                providerLogWarn(TAG, "Openverse HTTP ${response.status.value} q=\"$query\"")
+                return emptyList()
+            }
+            response.bodyAsText()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            providerLogWarn(TAG, "Openverse failed q=\"$query\": ${e.message}")
+            return emptyList()
+        }
+        val parsed = parseOpenverseResponse(body, terms).take(MAX_RESULTS)
+        providerLogDebug(TAG, "Openverse q=\"$query\" -> ${parsed.size}")
+        return parsed
+    }
+
+    internal fun parseOpenverseResponse(rawJson: String, terms: List<String> = emptyList()): List<NoteImage> {
+        val root = parseJsonObjectOrNull(rawJson) ?: return emptyList()
+        val results = root["results"] as? JsonArray ?: return emptyList()
+        val out = mutableListOf<NoteImage>()
+        for (element in results) {
+            val item = element as? JsonObject ?: continue
+            val title = item["title"].asString()
+            val thumb = item["thumbnail"].asString().ifBlank { item["url"].asString() }
+            val full = item["url"].asString().ifBlank { thumb }
+            val pageUrl = item["foreign_landing_url"].asString().ifBlank { full }
+            if (thumb.isBlank() || pageUrl.isBlank()) continue
+            val width = item["width"].asIntOrNull() ?: 0
+            val height = item["height"].asIntOrNull() ?: 0
+            if (width > 0 && width < MIN_WIDTH) continue
+            if (height > 0 && height < MIN_HEIGHT) continue
+            val titleLower = title.lowercase()
+            if (UNWANTED_TITLE_KEYWORDS.any { titleLower.contains(it) }) continue
+            if (terms.isNotEmpty()) {
+                val tags = (item["tags"] as? JsonArray)?.joinToString(" ") { tag ->
+                    ((tag as? JsonObject)?.get("name")).asString()
+                }.orEmpty()
+                val haystack = termsFromText("$title $tags", minLen = 3).toSet()
+                if (haystack.none { it in terms }) continue
+            }
+            val id = item["id"].asString().ifBlank { pageUrl }
+            val license = listOf(item["license"].asString(), item["license_version"].asString())
+                .filter { it.isNotBlank() }.joinToString(" ").uppercase()
+            out += NoteImage(
+                id = "openverse:$id",
+                thumbUrl = thumb,
+                fullUrl = full,
+                pageUrl = pageUrl,
+                caption = title.ifBlank { "Openverse" },
+                author = item["creator"].asString(),
+                license = license,
+                width = width,
+                height = height
+            )
+        }
+        return out.distinctBy { it.pageUrl }
     }
 
     private suspend fun searchLanguage(lang: String, plan: SearchPlan): List<NoteImage> {
@@ -306,16 +541,24 @@ object NoteImagesRepository {
         }
         if (collected.size >= ENOUGH_IMAGES) return collected.take(MAX_RESULTS)
 
-        // 2) Busqueda por contexto (primera clausula del resumen) en articulos.
-        //    Si no hay resultados se prueban consultas cada vez mas cortas.
+        // 2) Busqueda de articulos con contexto. Solo se aceptan resultados cuyo
+        //    TITULO comparte un termino real con la nota: la busqueda de MediaWiki
+        //    devuelve cualquier articulo que case con UNA palabra de la consulta,
+        //    y antes se colaban temas sin relacion (p. ej. "reproducción" -> arte).
+        val terms = planTerms(plan)
         val kw = plan.keywordQuery
         val queries = listOfNotNull(
-            plan.contentQuery,
             kw,
+            plan.contentQuery,
             kw?.split(' ')?.take(3)?.joinToString(" ")
         ).distinct()
         for (query in queries) {
-            val hits = searchArticles(lang, query, MAX_ARTICLES).filterNot { it.title in triedArticles }
+            val rawHits = searchArticles(lang, query, MAX_ARTICLES * 2)
+            val hits = rawHits
+                .filter { it.leadImage != null && it.title !in triedArticles }
+                .filter { terms.isEmpty() || titleMatchesTerms(it.title, terms) }
+                .sortedByDescending { titleMatchScore(it.title, terms) }
+                .take(MAX_ARTICLES)
             if (hits.isEmpty()) continue
             triedArticles += hits.map { it.title }
             val more = imagesForArticles(lang, hits, plan)
@@ -326,17 +569,76 @@ object NoteImagesRepository {
         if (collected.isNotEmpty()) return collected.take(MAX_RESULTS)
 
         // 3) Fallback: busqueda de archivos con las palabras clave locales,
-        //    acotadas a los 3 terminos mas importantes para no exigir demasiado.
+        //    acotadas a los 3 terminos mas importantes. Se filtra por terminos
+        //    de la nota para no colar imagenes sin relacion.
         val fallbackQuery = plan.keywordQuery?.split(' ')?.take(3)?.joinToString(" ")
             ?: plan.contentQuery ?: plan.exactTitle
         if (fallbackQuery != null) {
             val kwKey = keywordKey(lang, "files|$fallbackQuery")
             cacheGet(kwKey)?.let { return it }
-            val images = searchFiles(lang, fallbackQuery).take(MAX_RESULTS)
+            val rawImages = searchFiles(lang, fallbackQuery)
+            val images = if (terms.isEmpty()) rawImages.take(MAX_RESULTS)
+            else rawImages.filter { imageRelevantToTerms(it, terms) }.take(MAX_RESULTS)
             if (images.isNotEmpty()) cachePut(kwKey, images)
             return images
         }
         return emptyList()
+    }
+
+    // ------------------------------------------------------------
+    // Relevancia de resultados de Wikipedia (evita temas sin relacion)
+    // ------------------------------------------------------------
+
+    private fun normalizeForMatch(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw.lowercase()) {
+            val mapped = when (ch) {
+                'á', 'à', 'ä', 'â', 'ã' -> 'a'
+                'é', 'è', 'ë', 'ê' -> 'e'
+                'í', 'ì', 'ï', 'î' -> 'i'
+                'ó', 'ò', 'ö', 'ô', 'õ' -> 'o'
+                'ú', 'ù', 'ü', 'û' -> 'u'
+                'ñ' -> 'n'
+                'ç' -> 'c'
+                else -> ch
+            }
+            if (mapped.isLetterOrDigit()) sb.append(mapped) else sb.append(' ')
+        }
+        return sb.toString()
+    }
+
+    private fun stemWord(word: String): String = when {
+        word.length > 5 && word.endsWith("es") -> word.dropLast(2)
+        word.length > 4 && word.endsWith("s") -> word.dropLast(1)
+        else -> word
+    }
+
+    private fun termsFromText(raw: String, minLen: Int = 3): List<String> =
+        normalizeForMatch(raw).split(' ')
+            .map { it.trim() }
+            .filter { it.length >= minLen && it !in KEYWORD_STOP_WORDS }
+            .map { stemWord(it) }
+            .distinct()
+
+    private fun planTerms(plan: SearchPlan): List<String> {
+        val fromKeywords = plan.keywords.flatMap { termsFromText(it, minLen = 4) }
+        val fromTitle = plan.exactTitle?.let { termsFromText(it, minLen = 4) }.orEmpty()
+        val fromContent = plan.contentQuery?.let { termsFromText(it, minLen = 4) }.orEmpty()
+        return (fromKeywords + fromTitle + fromContent).distinct()
+    }
+
+    private fun titleMatchScore(title: String, terms: List<String>): Int {
+        if (terms.isEmpty()) return 0
+        val titleTerms = termsFromText(title, minLen = 3).toSet()
+        return titleTerms.count { it in terms }
+    }
+
+    private fun titleMatchesTerms(title: String, terms: List<String>): Boolean =
+        titleMatchScore(title, terms) > 0
+
+    private fun imageRelevantToTerms(image: NoteImage, terms: List<String>): Boolean {
+        val haystack = termsFromText(image.id + " " + image.caption, minLen = 3).toSet()
+        return haystack.any { it in terms }
     }
 
     /**
@@ -691,7 +993,8 @@ object NoteImagesRepository {
         return SearchPlan(
             exactTitle = exactTitle,
             contentQuery = contentQuery ?: keywordQuery,
-            keywordQuery = keywordQuery
+            keywordQuery = keywordQuery,
+            keywords = extractKeyphrases(title, labels, summary)
         )
     }
 

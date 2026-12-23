@@ -1,5 +1,6 @@
 package com.obinot.app.viewmodel
 
+import com.obinot.core.data.api.androidApkUrl
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,6 +11,10 @@ import com.obinot.app.data.LabelRepository
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.NoteRepository
 import com.obinot.app.data.SettingsRepository
+import com.obinot.app.data.local.LocalAiEngine
+import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.local.LocalDownloadState
+import com.obinot.app.data.local.allLocalModelFiles
 import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.platform.PlatformContext
 import com.obinot.app.platform.PlatformUri
@@ -129,7 +134,19 @@ class SettingsViewModel(
         initialValue = true
     )
 
+    val reduceMotion: StateFlow<Boolean> = settingsRepository.reduceMotionFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     val readingFont: StateFlow<Int> = settingsRepository.readingFontFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    val mySpaceFont: StateFlow<Int> = settingsRepository.mySpaceFontFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
@@ -147,6 +164,18 @@ class SettingsViewModel(
         initialValue = 0
     )
 
+    val amoledEnabled: StateFlow<Boolean> = settingsRepository.amoledEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val desertEnabled: StateFlow<Boolean> = settingsRepository.desertEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
     val recordMode: StateFlow<Int> = settingsRepository.recordModeFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -158,6 +187,148 @@ class SettingsViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 0
     )
+
+    val aiProcessingMode: StateFlow<Int> = settingsRepository.aiProcessingModeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0
+    )
+
+    val localLlmTier: StateFlow<Int> = settingsRepository.localLlmTierFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 1
+    )
+
+    val localWhisperEnabled: StateFlow<Boolean> = settingsRepository.localWhisperEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val localFallbackEnabled: StateFlow<Boolean> = settingsRepository.localFallbackEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val localWhisperSize: StateFlow<Int> = settingsRepository.localWhisperSizeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 1
+    )
+
+    private val _localDownloads = MutableStateFlow<Map<String, LocalDownloadState>>(emptyMap())
+    val localDownloads: StateFlow<Map<String, LocalDownloadState>> = _localDownloads.asStateFlow()
+
+    /** RAM total del dispositivo (0 si no se puede leer; iOS no soporta local aún). */
+    val localDeviceRamGb: Float get() = LocalAiEngine.deviceRamGb
+    val localEngineSupported: Boolean get() = LocalAiEngine.supported
+
+    init {
+        refreshLocalModels()
+    }
+
+    fun refreshLocalModels() {
+        val current = _localDownloads.value
+        val updated = mutableMapOf<String, LocalDownloadState>()
+        allLocalModelFiles().forEach { file ->
+            val existing = current[file.fileName]
+            updated[file.fileName] = if (existing?.downloading == true) existing
+                else LocalDownloadState(downloaded = LocalAiEngine.isModelDownloaded(file.fileName))
+        }
+        _localDownloads.value = updated
+    }
+
+    fun downloadLocalModel(fileName: String, url: String) {
+        val current = _localDownloads.value[fileName]
+        if (current?.downloading == true) return
+        if (!LocalAiEngine.supported) {
+            _localDownloads.value = _localDownloads.value + (fileName to LocalDownloadState(failed = true))
+            return
+        }
+        viewModelScope.launch {
+            _localDownloads.value = _localDownloads.value + (fileName to LocalDownloadState(downloading = true))
+            val ok = runCatching {
+                LocalAiEngine.downloadModel(url, fileName) { progress ->
+                    val st = _localDownloads.value[fileName] ?: LocalDownloadState(downloading = true)
+                    _localDownloads.value = _localDownloads.value + (fileName to st.copy(progress = progress))
+                }
+            }.getOrDefault(false)
+            _localDownloads.value = _localDownloads.value + (
+                fileName to if (ok) LocalDownloadState(downloaded = true)
+                else LocalDownloadState(failed = true)
+            )
+            if (ok) {
+                // Al terminar la descarga se selecciona automáticamente ese modelo
+                // (evita que quede elegido otro que ni siquiera está descargado).
+                com.obinot.app.data.local.LocalWhisperSize.entries
+                    .firstOrNull { it.fileName == fileName }
+                    ?.let { saveLocalWhisperSize(it.index) }
+                com.obinot.app.data.local.LocalLlmTier.entries
+                    .firstOrNull { it.fileName == fileName }
+                    ?.let { saveLocalLlmTier(it.index) }
+                // Los modelos Whisper de la versión anterior ya no se usan:
+                // se liberan al descargar el nuevo nivel cuantizado.
+                listOf(
+                    "ggml-whisper-tiny.bin",
+                    "ggml-whisper-base.bin",
+                    "ggml-whisper-small.bin",
+                    "ggml-whisper-small-q5_1.bin",
+                    "LFM2-350M-Q4_0.gguf",
+                    "LFM2-700M-Q4_0.gguf",
+                    "LFM2-1.2B-Q4_K_M.gguf",
+                    "LFM2.5-230M-Q4_0.gguf",
+                    "LFM2.5-350M-Q4_0.gguf",
+                    "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+                    "LFM2.5-2.6B-Q5_K_M.gguf"
+                ).forEach { legacy ->
+                    if (legacy != fileName &&
+                        com.obinot.app.data.local.LocalAiEngine.isModelDownloaded(legacy)) {
+                        com.obinot.app.data.local.LocalAiEngine.deleteModel(legacy)
+                    }
+                }
+            }
+        }
+    }
+
+    fun deleteLocalModel(fileName: String) {
+        viewModelScope.launch {
+            LocalAiEngine.deleteModel(fileName)
+            refreshLocalModels()
+        }
+    }
+
+    fun saveAiProcessingMode(mode: Int) {
+        val m = mode.coerceIn(0, 1)
+        LocalAiState.localTextOnly = m == 1
+        if (m == 1) LocalAiState.whisperLocalEnabled = true
+        viewModelScope.launch {
+            val whisperPref = settingsRepository.localWhisperEnabledFlow.first()
+            settingsRepository.saveAiProcessingMode(m)
+            LocalAiState.whisperLocalEnabled = (m == 1) || whisperPref
+        }
+    }
+
+    fun saveLocalLlmTier(tier: Int) {
+        LocalAiState.llmTier = tier.coerceIn(0, 2)
+        viewModelScope.launch { settingsRepository.saveLocalLlmTier(tier) }
+    }
+
+    fun saveLocalWhisperEnabled(enabled: Boolean) {
+        LocalAiState.whisperLocalEnabled = enabled
+        viewModelScope.launch { settingsRepository.saveLocalWhisperEnabled(enabled) }
+    }
+
+    fun saveLocalWhisperSize(size: Int) {
+        LocalAiState.whisperSize = size.coerceIn(0, 2)
+        viewModelScope.launch { settingsRepository.saveLocalWhisperSize(size) }
+    }
+
+    fun saveLocalFallbackEnabled(enabled: Boolean) {
+        LocalAiState.fallbackToLocal = enabled
+        viewModelScope.launch { settingsRepository.saveLocalFallbackEnabled(enabled) }
+    }
 
     val aiLanguage: StateFlow<String> = settingsRepository.aiLanguageFlow.stateIn(
         scope = viewModelScope,
@@ -313,8 +484,36 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveBlurEnabled(enabled) }
     }
 
+    fun saveReduceMotion(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.saveReduceMotion(enabled) }
+    }
+
+    /** Cantidad de notas que todavía tienen audio adjunto. */
+    suspend fun audioNoteCount(): Int =
+        noteRepository.getAllNotesSync().count { !it.audioPath.isNullOrBlank() }
+
+    /** Borra todos los archivos de audio y deja transcripción, resumen y etiquetas. */
+    suspend fun deleteAllAudioKeepingText(): Int {
+        var count = 0
+        noteRepository.getAllNotesSync().forEach { note ->
+            val path = note.audioPath ?: return@forEach
+            com.obinot.app.platform.deleteLocalFile(path)
+            noteRepository.update(note.copy(audioPath = null))
+            count++
+        }
+        return count
+    }
+
     fun saveThemeMode(mode: Int) {
         viewModelScope.launch { settingsRepository.saveThemeMode(mode) }
+    }
+
+    fun saveAmoledEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.saveAmoledEnabled(enabled) }
+    }
+
+    fun saveDesertEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.saveDesertEnabled(enabled) }
     }
 
     fun saveRecordMode(mode: Int) {
@@ -365,6 +564,10 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveReadingFont(mode) }
     }
 
+    fun saveMySpaceFont(index: Int) {
+        viewModelScope.launch { settingsRepository.saveMySpaceFont(index) }
+    }
+
     fun saveAutoProcess(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.saveAutoProcess(enabled) }
     }
@@ -393,6 +596,8 @@ class SettingsViewModel(
 
                 val userName = settingsRepository.userNameFlow.first()
                 val themeMode = settingsRepository.themeModeFlow.first()
+                val amoledEnabled = settingsRepository.amoledEnabledFlow.first()
+                val desertEnabled = settingsRepository.desertEnabledFlow.first()
                 val recordMode = settingsRepository.recordModeFlow.first()
                 val aiProvider = settingsRepository.aiProviderFlow.first()
                 val aiLanguage = settingsRepository.aiLanguageFlow.first()
@@ -421,6 +626,8 @@ class SettingsViewModel(
                 val settingsJson = buildJsonObject {
                     put("userName", userName)
                     put("themeMode", themeMode)
+                    put("amoledEnabled", amoledEnabled)
+                    put("desertEnabled", desertEnabled)
                     put("recordMode", recordMode)
                     put("aiProvider", aiProvider)
                     put("aiLanguage", aiLanguage)
@@ -548,6 +755,8 @@ class SettingsViewModel(
         fun bool(name: String, def: Boolean): Boolean = (obj[name] as? JsonPrimitive)?.booleanOrNull ?: def
         if (obj.containsKey("userName")) settingsRepository.saveUserName(str("userName", ""))
         if (obj.containsKey("themeMode")) settingsRepository.saveThemeMode(int("themeMode", 0))
+        if (obj.containsKey("amoledEnabled")) settingsRepository.saveAmoledEnabled(bool("amoledEnabled", false))
+        if (obj.containsKey("desertEnabled")) settingsRepository.saveDesertEnabled(bool("desertEnabled", false))
         if (obj.containsKey("recordMode")) settingsRepository.saveRecordMode(int("recordMode", 0))
         if (obj.containsKey("aiProvider")) settingsRepository.saveAiProvider(int("aiProvider", 0))
         if (obj.containsKey("aiLanguage")) settingsRepository.saveAiLanguage(str("aiLanguage", "English"))
@@ -585,7 +794,7 @@ class SettingsViewModel(
                 val release = ProviderHttp.githubLatestRelease()
                 _latestVersionStr.value = release.tag_name
                 if (isVersionGreater(release.tag_name, currentVersion)) {
-                    apkDownloadUrl = release.assets?.firstOrNull()?.browser_download_url
+                    apkDownloadUrl = release.androidApkUrl()
                     if (apkDownloadUrl != null) {
                         _updateState.value = UpdateState.Available
                     } else {

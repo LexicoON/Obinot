@@ -3,7 +3,7 @@ package com.obinot.app.ui.screens.settings
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import com.obinot.app.ui.components.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -68,11 +68,27 @@ internal fun ExpressiveToggleGroup(
             ),
             label = "toggleScale_$index"
         )
-        Icon(
-            imageVector = if (isSelected) Icons.Default.Check else icons[index],
-            contentDescription = labels[index],
-            modifier = Modifier.size(18.dp).scale(iconScale)
-        )
+        androidx.compose.foundation.layout.Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (labels.size <= 2) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Default.Check else icons[index],
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp).scale(iconScale)
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text = labels[index],
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -324,7 +340,7 @@ internal enum class FeatureBadge { NONE, BETA, ALPHA }
 @Composable
 internal fun SettingsSwitchRow(
     title: String,
-    description: String,
+    description: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     badge: FeatureBadge = FeatureBadge.NONE
@@ -349,12 +365,14 @@ internal fun SettingsSwitchRow(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (!description.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Spacer(modifier = Modifier.width(16.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)

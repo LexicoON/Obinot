@@ -33,17 +33,21 @@ actual suspend fun audioDurationMs(path: String): Long = withContext(Dispatchers
 actual fun audioRecordsDirPath(context: PlatformContext): String =
     File(context.filesDir, "audio_records").apply { mkdirs() }.absolutePath
 
+actual val supportsAudioTrim: Boolean = true
+
 actual suspend fun compressAudio(
     inputPath: String,
     outputPath: String,
     targetBitrate: Int,
-    onProgress: (percent: Int) -> Unit
+    onProgress: (percent: Int) -> Unit,
+    trimSilence: Boolean
 ): CompressedAudio? = withContext(Dispatchers.IO) {
     val result = PlatformAudioCompressor.compress(
         File(inputPath),
         File(outputPath),
         targetBitrate,
-        onProgress
+        onProgress,
+        trimSilence = trimSilence
     )
     if (result is PlatformAudioCompressor.Result.Success) {
         CompressedAudio(

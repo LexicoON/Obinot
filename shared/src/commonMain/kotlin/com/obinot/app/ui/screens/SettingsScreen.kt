@@ -2,7 +2,7 @@ package com.obinot.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import com.obinot.app.ui.components.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Upload
@@ -44,6 +45,7 @@ fun SettingsScreen(
     onOpenAi: () -> Unit,
     onOpenAppearance: () -> Unit,
     onOpenAudioShare: () -> Unit,
+    onOpenStorage: () -> Unit,
     onOpenBackupAbout: () -> Unit
 ) {
     val topInsets = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
@@ -94,6 +96,12 @@ fun SettingsScreen(
                     title = stringResource(Res.string.settings_section_recording),
                     summary = stringResource(Res.string.settings_recording_subtitle),
                     onClick = onOpenAudioShare
+                )
+                SettingsHubRow(
+                    icon = Icons.Default.Folder,
+                    title = stringResource(Res.string.settings_storage_title),
+                    summary = stringResource(Res.string.settings_storage_summary),
+                    onClick = onOpenStorage
                 )
                 SettingsHubRow(
                     icon = Icons.Default.Upload,

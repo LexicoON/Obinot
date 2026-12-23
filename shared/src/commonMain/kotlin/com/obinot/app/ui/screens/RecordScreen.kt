@@ -2,6 +2,9 @@ package com.obinot.app.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import com.obinot.app.ui.components.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.infiniteRepeatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -51,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.obinot.app.data.NoteEntity
 import com.obinot.app.data.formatMillis
 import com.obinot.app.data.platformCurrentDateParts
 import com.obinot.app.data.platformDefaultLanguage
@@ -66,6 +71,7 @@ import com.obinot.app.platform.supportsCustomPickerSheet
 import com.obinot.app.platform.supportsLiveTranscript
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.BouncyButton
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.ProfileAvatar
 import com.obinot.app.ui.components.bouncyClickable
@@ -128,7 +134,9 @@ fun RecordScreen(
             val t = note.title.trim()
             t.contains("binot_syst", ignoreCase = true) ||
             t.contains("binot_system", ignoreCase = true) ||
-            (t.startsWith("[") && t.endsWith("]"))
+            (t.startsWith("[") && t.endsWith("]")) ||
+            // El carrusel de Grabar es solo de notas de voz (no MySpace).
+            note.space == NoteEntity.SPACE_MYSPACE
         }
     }
 
@@ -195,6 +203,12 @@ fun RecordScreen(
         recordMode == 1 -> recordingForAiText
         else -> waitingVoiceText
     }
+
+    // El recuadro de transcripción solo se muestra si hay transcripción en vivo
+    // real (modo rápido o modo preciso con Live Text activado y soportado).
+    // En modo preciso sin Live Text estorba: se oculta y la pantalla respira.
+    val showLiveBox = recognizedText.isNotEmpty() || recordMode == 0 ||
+        (liveTranscriptEnabled && supportsLiveTranscript)
 
     val scrollState = rememberScrollState()
 
@@ -461,7 +475,7 @@ fun RecordScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = 168.dp)
+                                .padding(bottom = if (showLiveBox) 168.dp else 12.dp)
                                 .alpha(topAlpha)
                                 .animateEnterExit(enter = slideInVertically { -50 } + fadeIn()),
                             horizontalAlignment = Alignment.Start
@@ -482,7 +496,8 @@ fun RecordScreen(
                                 userName = userName,
                                 profileAvatarPath = profileAvatarPath,
                                 onProfileClick = { showProfileDialog = true },
-                                horizontalPadding = 24.dp
+                                horizontalPadding = 24.dp,
+                                spacious = !showLiveBox
                             )
 
                             Spacer(modifier = Modifier.weight(1f))
@@ -490,7 +505,7 @@ fun RecordScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(148.dp),
+                                    .height(if (showLiveBox) 148.dp else 216.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val useSingleRow = maxHeight < 114.dp
@@ -551,19 +566,20 @@ fun RecordScreen(
                                                             indication = null,
                                                             onClick = { onNoteClick(note.id) }
                                                         )
-                                                        .heightIn(min = 52.dp)
+                                                        .heightIn(min = if (showLiveBox) 52.dp else 84.dp)
                                                         .padding(
                                                             horizontal = (28.dp + randomPadding),
-                                                            vertical = 10.dp
+                                                            vertical = if (showLiveBox) 10.dp else 12.dp
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = displayTitle,
-                                                        style = MaterialTheme.typography.titleMedium,
+                                                        style = if (showLiveBox) MaterialTheme.typography.titleMedium
+                                                        else MaterialTheme.typography.titleMedium.copy(fontSize = 19.sp, lineHeight = 24.sp),
                                                         color = noteCardTitleColor,
                                                         fontWeight = FontWeight.Bold,
-                                                        maxLines = 1,
+                                                        maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
@@ -576,6 +592,7 @@ fun RecordScreen(
                             Spacer(modifier = Modifier.weight(0.5f))
                         }
 
+                        if (showLiveBox) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -686,6 +703,7 @@ fun RecordScreen(
                                     )
                                 }
                             }
+                        }
                         }
                     }
 
@@ -1047,8 +1065,10 @@ private fun RecordScreenGreetingBlock(
     userName: String,
     profileAvatarPath: String?,
     onProfileClick: () -> Unit,
-    horizontalPadding: Dp = 24.dp
+    horizontalPadding: Dp = 24.dp,
+    spacious: Boolean = false
 ) {
+    val reduceMotion = LocalReduceMotion.current
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(60)
@@ -1074,7 +1094,7 @@ private fun RecordScreenGreetingBlock(
     val infinite = rememberInfiniteTransition(label = "greeting_pulse")
     val timerPulseScale by infinite.animateFloat(
         initialValue = 1f,
-        targetValue = if (isRecording && !isPaused) 1.03f else 1f,
+        targetValue = if (isRecording && !isPaused && !reduceMotion) 1.03f else 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(1400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -1104,13 +1124,13 @@ private fun RecordScreenGreetingBlock(
                 ProfileAvatar(
                     imagePath = profileAvatarPath,
                     userName = userName,
-                    size = 68.dp
+                    size = if (spacious) 76.dp else 68.dp
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (spacious) 12.dp else 10.dp))
             Text(
                 text = greetingText,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (spacious) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Start,
                 modifier = Modifier
@@ -1212,7 +1232,7 @@ private fun RecordScreenActionButtons(
         val gapWidth by animateDpAsState(targetValue = gapTarget, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "gap")
         val leftIconScale by animateFloatAsState(targetValue = if (isLeftPressed && !isSplit) 1.12f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "leftIconScale")
         val importAlpha by animateFloatAsState(targetValue = if (isSplit) 0f else 1f, animationSpec = spring(stiffness = Spring.StiffnessMedium), label = "importAlpha")
-        val importScale by animateFloatAsState(targetValue = if (isImportPressed) 0.90f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "importScale")
+        val importScale by animateFloatAsState(targetValue = if (isImportPressed) 1.12f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium), label = "importScale")
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(if (isSplit) gapWidth else gapBetweenButtons),
@@ -1437,8 +1457,9 @@ private fun M3ExpressiveBackground() {
         else -> 0.08f
     }
 
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "bg_drift")
-    val phaseA by infinite.animateFloat(
+    val animatedPhaseA by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -1447,7 +1468,7 @@ private fun M3ExpressiveBackground() {
         ),
         label = "bg_phase_a"
     )
-    val phaseB by infinite.animateFloat(
+    val animatedPhaseB by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -1456,6 +1477,8 @@ private fun M3ExpressiveBackground() {
         ),
         label = "bg_phase_b"
     )
+    val phaseA = if (reduceMotion) 0.7f else animatedPhaseA
+    val phaseB = if (reduceMotion) 2.1f else animatedPhaseB
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width

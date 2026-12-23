@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.material3.SnackbarHostState
@@ -105,18 +106,45 @@ actual fun rememberFileSaveLauncher(): FileSaveLauncher {
 actual fun rememberPlatformContext(): PlatformContext = LocalContext.current
 
 @Composable
+actual fun rememberSystemReduceMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        try {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
+}
+
+@Composable
 actual fun rememberDocumentPicker(mimeTypes: Array<String>): DocumentPicker {
     val pending = remember { mutableStateOf<((PlatformUri?) -> Unit)?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val isImageOnly = mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("image/") }
+    val documentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val callback = pending.value
         pending.value = null
         callback?.invoke(uri)
     }
-    return remember(launcher) {
+    // Android Photo Picker (sin permisos, UI nativa de imágenes) para fotos.
+    val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val callback = pending.value
+        pending.value = null
+        callback?.invoke(uri)
+    }
+    return remember(documentLauncher, photoLauncher, isImageOnly, mimeTypes) {
         object : DocumentPicker {
             override fun launch(onPicked: (PlatformUri?) -> Unit) {
                 pending.value = onPicked
-                launcher.launch(mimeTypes)
+                if (isImageOnly) {
+                    photoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                } else {
+                    documentLauncher.launch(mimeTypes)
+                }
             }
         }
     }

@@ -3,11 +3,10 @@ package com.obinot.app.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -184,6 +183,14 @@ private val NUMBERED_LIST_REGEX = Regex("^[0-9]+\\.\\s.*")
 private val TABLE_SEPARATOR_REGEX = Regex("\\|[-:]+(\\|[-:]+)+\\|")
 private val INLINE_MARKUP_REGEX = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)|\\*\\*(.*?)\\*\\*|\\*(.*?)\\*|_(.*?)_|`([^`]+)`")
 
+/** Quita marcadores inline (**negrita**, *cursiva*, `código`, [enlace](url)) para títulos. */
+private fun stripInlineMarkdown(raw: String): String = raw
+    .replace(Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)")) { it.groupValues[1] }
+    .replace(Regex("\\*\\*(.*?)\\*\\*")) { it.groupValues[1] }
+    .replace(Regex("(?<!\\w)\\*(.*?)\\*(?!\\w)")) { it.groupValues[1] }
+    .replace(Regex("(?<!\\w)_(.*?)_(?!\\w)")) { it.groupValues[1] }
+    .replace(Regex("`([^`]+)`")) { it.groupValues[1] }
+
 private fun splitInlineMathSegments(line: String): List<InlineSegment> {
     val pattern = INLINE_MATH_PATTERN
     val segments = mutableListOf<InlineSegment>()
@@ -287,8 +294,11 @@ private fun estimateInlineMathSize(latex: String): Pair<Float, Float> {
  */
 private object MarkdownParseCache {
     private const val MAX_ENTRIES = 12
+    // Tope de memoria aproximado (caracteres de texto original retenidos).
+    private const val MAX_TOTAL_CHARS = 1_500_000
     private val lock = com.obinot.app.data.providers.PlatformLock()
     private val cache = LinkedHashMap<String, List<MarkdownItem>>()
+    private var totalChars = 0
 
     fun get(text: String): List<MarkdownItem>? {
         lock.lock()
@@ -304,11 +314,15 @@ private object MarkdownParseCache {
     fun put(text: String, items: List<MarkdownItem>) {
         lock.lock()
         try {
-            cache.remove(text)
+            if (cache.remove(text) != null) totalChars -= text.length
             cache[text] = items
-            while (cache.size > MAX_ENTRIES) {
-                cache.remove(cache.keys.first())
+            totalChars += text.length
+            while (cache.size > MAX_ENTRIES || (totalChars > MAX_TOTAL_CHARS && cache.size > 1)) {
+                val eldest = cache.keys.first()
+                cache.remove(eldest)
+                totalChars -= eldest.length
             }
+            if (totalChars < 0) totalChars = 0
         } finally {
             lock.unlock()
         }
@@ -435,6 +449,8 @@ private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
 // Main component
 // ============================================================
 
+private val CHECKLIST_REGEX = Regex("""^([-*+])\s+\[([ xX])\]\s?(.*)$""")
+
 @Composable
 fun MarkdownText(
     text: String,
@@ -444,6 +460,7 @@ fun MarkdownText(
     onResolveSelection: (resolver: (Rect, String) -> Triple<Int, Int, Int>?) -> Unit = {},
     highlightQuery: String = "",
     onCheckboxToggle: (Int) -> Unit = {},
+    checkboxesInteractive: Boolean = true,
     onMathCopy: (String) -> Unit = {},
     fontFamily: FontFamily = FontFamily.SansSerif,
     linePositions: SnapshotStateMap<Int, Int>? = null,
@@ -557,6 +574,7 @@ fun MarkdownText(
                         val line = item.text
                         val indentSpaces = line.takeWhile { it == ' ' || it == '\t' }.length
                         val trimmedLine = line.trimStart()
+                        val checklistMatch = remember(trimmedLine) { CHECKLIST_REGEX.matchEntire(trimmedLine) }
 
                         val lineHighlights = remember(savedHighlights, lineIndex) {
                             savedHighlights.filter { it.line == lineIndex }
@@ -575,26 +593,44 @@ fun MarkdownText(
 
                             trimmedLine.startsWith("# ") -> {
                                 Text(
-                                    text = trimmedLine.removePrefix("# ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily),
+                                    text = stripInlineMarkdown(trimmedLine.removePrefix("# ").trim()),
+                                    style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                     modifier = if (compact) Modifier.padding(top = 8.dp, bottom = 4.dp) else Modifier.padding(top = 32.dp, bottom = 16.dp)
                                 )
                             }
                             trimmedLine.startsWith("## ") -> {
                                 Text(
-                                    text = trimmedLine.removePrefix("## ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily),
+                                    text = stripInlineMarkdown(trimmedLine.removePrefix("## ").trim()),
+                                    style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineMedium).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
                                     modifier = if (compact) Modifier.padding(top = 6.dp, bottom = 3.dp) else Modifier.padding(top = 24.dp, bottom = 12.dp)
                                 )
                             }
                             trimmedLine.startsWith("### ") -> {
                                 Text(
-                                    text = trimmedLine.removePrefix("### ").trim(),
-                                    style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily),
+                                    text = stripInlineMarkdown(trimmedLine.removePrefix("### ").trim()),
+                                    style = (if (compact) MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge).copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
                                     color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
                                     modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 16.dp, bottom = 8.dp)
+                                )
+                            }
+                            // ####, ##### y ###### (subencabezados que sueltan los modelos)
+                            trimmedLine.takeWhile { it == '#' }.length in 4..6 &&
+                                trimmedLine.dropWhile { it == '#' }.trimStart().isNotEmpty() -> {
+                                val hashes = trimmedLine.takeWhile { it == '#' }.length
+                                val headingText = stripInlineMarkdown(trimmedLine.dropWhile { it == '#' }.trim())
+                                val hStyle = when {
+                                    compact && hashes >= 5 -> MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                                    compact -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                                    hashes >= 5 -> MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                    else -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                }
+                                Text(
+                                    text = headingText,
+                                    style = hStyle.copy(fontFamily = fontFamily, fontWeight = if (isDuoMode) FontWeight.ExtraBold else FontWeight.Bold),
+                                    color = if (isDuoMode) duoCoral else MaterialTheme.colorScheme.tertiary,
+                                    modifier = if (compact) Modifier.padding(top = 4.dp, bottom = 2.dp) else Modifier.padding(top = 12.dp, bottom = 6.dp)
                                 )
                             }
 
@@ -613,23 +649,23 @@ fun MarkdownText(
                                 )
                             }
 
-                            trimmedLine.startsWith("- [ ]") ||
-                            trimmedLine.startsWith("- [x]") ||
-                            trimmedLine.startsWith("- [X]") -> {
-                                val isChecked = trimmedLine.startsWith("- [x]") || trimmedLine.startsWith("- [X]")
-                                val checklistContent = trimmedLine
-                                    .removePrefix("- [ ]")
-                                    .removePrefix("- [x]")
-                                    .removePrefix("- [X]")
-                                    .trimStart()
+                            checklistMatch != null -> {
+                                val isChecked = checklistMatch.groupValues[2].equals("x", ignoreCase = true)
+                                val checklistContent = checklistMatch.groupValues[3].trimStart()
                                 val paddingStart = 8.dp + (indentSpaces * 6).dp
                                 Row(
-                                    modifier = Modifier.padding(start = paddingStart, top = 2.dp, bottom = 2.dp),
+                                    modifier = Modifier
+                                        .padding(start = paddingStart, top = 2.dp, bottom = 2.dp)
+                                        .then(
+                                            if (checkboxesInteractive) Modifier.clickable { onCheckboxToggle(lineIndex) }
+                                            else Modifier
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(
                                         checked = isChecked,
-                                        onCheckedChange = { onCheckboxToggle(lineIndex) },
+                                        onCheckedChange = null,
+                                        enabled = checkboxesInteractive,
                                         modifier = Modifier.size(28.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -658,8 +694,8 @@ fun MarkdownText(
                                     Text(
                                         text = if (indentSpaces > 0) "◦" else "•",
                                         modifier = Modifier.width(24.dp),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onBackground
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isDuoMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
                                     )
                                     BasicMarkdownLine(
                                         text = trimmedLine.substring(2).trim(),
@@ -691,8 +727,8 @@ fun MarkdownText(
                                     Text(
                                         text = number,
                                         modifier = Modifier.width(32.dp),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onBackground
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isDuoMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onBackground
                                     )
                                     BasicMarkdownLine(
                                         text = content,
@@ -809,6 +845,7 @@ private fun TableView(
     if (rows.isEmpty()) return
     val columnCount = rows.maxOf { it.size }
     if (columnCount == 0) return
+    val isDuoMode = LocalIsDuoMode.current
 
     Column(
         modifier = Modifier
@@ -817,7 +854,8 @@ private fun TableView(
             .clip(RoundedCornerShape(12.dp))
             .border(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = if (isDuoMode) MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outlineVariant,
                 shape = RoundedCornerShape(12.dp)
             )
     ) {
@@ -827,8 +865,10 @@ private fun TableView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        if (isHeader) MaterialTheme.colorScheme.surfaceVariant
-                        else Color.Transparent
+                        if (isHeader) {
+                            if (isDuoMode) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        } else Color.Transparent
                     )
                     .padding(vertical = 10.dp)
             ) {
@@ -884,7 +924,14 @@ private fun BlockQuoteLine(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .padding(vertical = 6.dp)
+            .then(
+                if (isDuoMode) Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                else Modifier
+            ),
         verticalAlignment = Alignment.Top
     ) {
         Box(
@@ -962,7 +1009,7 @@ fun BasicMarkdownLine(
     val isDuoMode = LocalIsDuoMode.current
     val scheme = MaterialTheme.colorScheme
     val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
-    val boldColor = scheme.primary
+    val boldColor = if (isDuoMode) scheme.secondary else scheme.primary
     val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
     val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
     val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
@@ -1003,7 +1050,7 @@ fun BasicMarkdownLine(
                         }
                     }
                     match.groups[3] != null -> {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = boldColor)) {
                             append(match.groups[3]!!.value)
                         }
                     }
@@ -1108,7 +1155,7 @@ fun BasicMarkdownLine(
 
     Text(
         text = annotatedString,
-        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, fontFamily = fontFamily),
+        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 28.sp, fontFamily = fontFamily),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier
             .onGloballyPositioned { coordinates ->
@@ -1169,7 +1216,7 @@ private fun InlineMathMarkdownLine(
     val scheme = MaterialTheme.colorScheme
     val textColor = scheme.onBackground
     val linkColor = if (isDuoMode) scheme.secondary else scheme.primary
-    val boldColor = scheme.primary
+    val boldColor = if (isDuoMode) scheme.secondary else scheme.primary
     val emphasisColor = if (isDuoMode) scheme.tertiary else scheme.secondary
     val inlineCodeBg = if (isDuoMode) scheme.tertiaryContainer else scheme.surfaceVariant
     val inlineCodeText = if (isDuoMode) scheme.onTertiaryContainer else scheme.onSurfaceVariant
@@ -1233,7 +1280,7 @@ private fun InlineMathMarkdownLine(
                                         append(linkText)
                                     }
                                 }
-                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = boldColor)) { append(match.groups[3]!!.value) }
+                                match.groups[3] != null -> withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = boldColor)) { append(match.groups[3]!!.value) }
                                 match.groups[4] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[4]!!.value) }
                                 match.groups[5] != null -> withStyle(SpanStyle(fontStyle = FontStyle.Italic, color = emphasisColor)) { append(match.groups[5]!!.value) }
                                 match.groups[6] != null -> withStyle(
@@ -1291,7 +1338,7 @@ private fun InlineMathMarkdownLine(
     Text(
         text = annotatedString,
         inlineContent = inlineContent,
-        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp, fontFamily = fontFamily),
+        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 28.sp, fontFamily = fontFamily),
         color = textColor,
         modifier = modifier
             .onGloballyPositioned { coordinates ->

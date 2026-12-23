@@ -72,21 +72,7 @@ fun MermaidDiagram(
     if (mermaidContent.isBlank()) return
     val context = LocalPlatformContext.current
     val scheme = MaterialTheme.colorScheme
-    val isDuoMode = LocalIsDuoMode.current
-
-    val colors = remember(scheme, isDuoMode) {
-        DiagramColors(
-            background = scheme.background.toHexString(),
-            surface = scheme.surfaceVariant.toHexString(),
-            text = scheme.onSurface.toHexString(),
-            mutedText = scheme.onSurfaceVariant.toHexString(),
-            border = scheme.outlineVariant.toHexString(),
-            accent = (if (isDuoMode) scheme.secondary else scheme.primary).toHexString(),
-            fontFamily = "sans-serif",
-            fontSize = 14.0,
-            dark = scheme.background.luminance() < 0.5f
-        )
-    }
+    val colors = rememberDiagramColors()
 
     var result by remember(mermaidContent, colors) { mutableStateOf<DiagramResult?>(null) }
     LaunchedEffect(mermaidContent, colors) {
@@ -103,8 +89,13 @@ fun MermaidDiagram(
         is DiagramResult.Failure -> DiagramErrorCard(current.message, modifier)
         is DiagramResult.Success -> {
             val svgBuffer = remember(current.svg) { svgByteBuffer(current.svg) }
-            val request = remember(svgBuffer, context) {
-                ImageRequest.Builder(context).data(svgBuffer).build()
+            val svgCacheKey = remember(current.svg) { "diagram_p1400_${current.svg.hashCode()}_${current.svg.length}" }
+            val request = remember(svgBuffer, context, svgCacheKey) {
+                // Preview nítido + caché de imagen (memoria y disco en image_cache de Coil).
+                ImageRequest.Builder(context).data(svgBuffer).size(1400)
+                    .memoryCacheKey(svgCacheKey)
+                    .diskCacheKey(svgCacheKey)
+                    .build()
             }
             val painter = rememberAsyncImagePainter(model = request)
             // Coil 3: AsyncImagePainter.state is a StateFlow<State>.
@@ -184,8 +175,13 @@ private fun DiagramFullscreenDialog(
 ) {
     val context = LocalPlatformContext.current
     val svgBuffer = remember(svg) { svgByteBuffer(svg) }
-    val request = remember(svgBuffer, context) {
-        ImageRequest.Builder(context).data(svgBuffer).build()
+    val svgCacheKey = remember(svg) { "diagram_full2560_${svg.hashCode()}_${svg.length}" }
+    val request = remember(svgBuffer, context, svgCacheKey) {
+        // Zoom hasta 8x: rasterizar a alta resolución para que no se pixele el texto.
+        ImageRequest.Builder(context).data(svgBuffer).size(2560)
+            .memoryCacheKey(svgCacheKey)
+            .diskCacheKey(svgCacheKey)
+            .build()
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -257,6 +253,25 @@ private fun DiagramErrorCard(message: String, modifier: Modifier = Modifier) {
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.padding(12.dp)
+        )
+    }
+}
+
+@Composable
+internal fun rememberDiagramColors(): DiagramColors {
+    val scheme = MaterialTheme.colorScheme
+    val isDuoMode = LocalIsDuoMode.current
+    return remember(scheme, isDuoMode) {
+        DiagramColors(
+            background = scheme.background.toHexString(),
+            surface = scheme.surfaceVariant.toHexString(),
+            text = scheme.onSurface.toHexString(),
+            mutedText = scheme.onSurfaceVariant.toHexString(),
+            border = scheme.outlineVariant.toHexString(),
+            accent = (if (isDuoMode) scheme.secondary else scheme.primary).toHexString(),
+            fontFamily = "sans-serif",
+            fontSize = 14.0,
+            dark = scheme.background.luminance() < 0.5f
         )
     }
 }

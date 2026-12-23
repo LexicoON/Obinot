@@ -5,10 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -293,6 +290,7 @@ private fun ChatBubble(
                     onResolveSelection = { null },
                     highlightQuery = "",
                     onCheckboxToggle = {},
+                    checkboxesInteractive = false,
                     onMathCopy = {},
                     fontFamily = FontFamily.SansSerif,
                     linePositions = null,
@@ -346,8 +344,9 @@ private fun ThinkingBubble() {
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
+            val reduceMotion = LocalReduceMotion.current
             val infiniteTransition = rememberInfiniteTransition(label = "thinking")
-            val thinkingAlpha by infiniteTransition.animateFloat(
+            val animatedThinkingAlpha by infiniteTransition.animateFloat(
                 initialValue = 0.4f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
@@ -356,6 +355,7 @@ private fun ThinkingBubble() {
                 ),
                 label = "thinking_alpha"
             )
+            val thinkingAlpha = if (reduceMotion) 0.8f else animatedThinkingAlpha
             androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
                 PhaseLoader(phase = LoadPhase.CHATTING, size = 28.dp)
                 androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
@@ -422,5 +422,145 @@ private fun ChatInputRow(
                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
             )
         }
+    }
+}
+
+/**
+ * Chat de MySpace: responde usando TODAS las notas de la carpeta actual
+ * (o de "Sin carpeta"). También puede crear notas reales con la tool
+ * `create_note` cuando el usuario se lo pide.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MySpaceChatSheet(
+    messages: List<ChatMessage>,
+    isSending: Boolean,
+    hasNotes: Boolean,
+    onSend: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var input by remember { mutableStateOf("") }
+    var showClearConfirm by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size, isSending) {
+        if (messages.isNotEmpty() || isSending) {
+            val target = messages.size + if (isSending) 1 else 0
+            listState.animateScrollToItem(target.coerceAtLeast(0))
+        }
+    }
+
+    FrostedModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.85f)
+                .widthIn(max = 560.dp)
+                .padding(horizontal = 16.dp)
+                .imePadding()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(Res.string.myspace_chat_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (messages.isNotEmpty()) {
+                    BouncyIconButton(onClick = { showClearConfirm = true }, expandOnPress = 3.dp) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteSweep,
+                            contentDescription = stringResource(Res.string.chat_clear_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Spacer(Modifier.height(8.dp))
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (messages.isEmpty() && !isSending) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = stringResource(
+                                if (hasNotes) Res.string.myspace_chat_empty else Res.string.myspace_chat_no_notes
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 8.dp)
+                    ) {
+                        itemsIndexed(messages) { index, msg ->
+                            ChatBubble(message = msg, bubbleKey = index)
+                        }
+                        if (isSending) {
+                            item(key = "thinking_indicator") { ThinkingBubble() }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            ChatInputRow(
+                value = input,
+                onValueChange = { input = it },
+                onSend = {
+                    val toSend = input.trim()
+                    if (toSend.isNotEmpty() && !isSending) {
+                        onSend(toSend)
+                        input = ""
+                    }
+                },
+                enabled = !isSending
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text(stringResource(Res.string.chat_clear_confirm_title)) },
+            text = { Text(stringResource(Res.string.chat_clear_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClear()
+                        showClearConfirm = false
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) { Text(stringResource(Res.string.chat_clear_confirm_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) {
+                    Text(stringResource(Res.string.common_cancel))
+                }
+            }
+        )
     }
 }

@@ -10,9 +10,6 @@
     <string name="mode_fast">Schnell (Google)</string>
     <string name="mode_accurate">Genau (Gemini)</string>
     <string name="mode_info_title">Aufnahmemodi</string>
-    <string name="mode_info_desc">Schnell (Google):\nSchneller, akkuschonend, mittlere Genauigkeit. Echtzeit-Transkription.\n\nGenau (Gemini):\nHöhere Genauigkeit, benötigt Internet. Die Transkription läuft später, wenn du die Notiz öffnest. Live-Transkription ist deaktiviert.</string>
-    <string name="direct_record_live_text">Direkter Aufnahmemodus ist aktiv.\nLive-Transkription ist deaktiviert.</string>
-    <string name="pending_transcription_text">Transkription ausstehend</string>
 
     <!-- ============================================================ -->
     <!-- Common                                                        -->
@@ -66,8 +63,8 @@
     <string name="sort_oldest">Älteste</string>
     <string name="sort_modified">Zuletzt geändert</string>
     <string name="sort_created">Erstelldatum</string>
-    <string name="sort_name_asc">Name (A-Z)</string>
-    <string name="sort_name_desc">Name (Z-A)</string>
+    <string name="sort_name_asc">Name (A–Z)</string>
+    <string name="sort_name_desc">Name (Z–A)</string>
     <string name="sort_longest">Längste</string>
     <string name="sort_shortest">Kürzeste</string>
     <string name="sort_largest">Größte</string>
@@ -134,17 +131,17 @@
     <string name="onboarding_format_paragraphs">Absätze</string>
     <string name="onboarding_format_bullets">Aufzählung</string>
     <string name="onboarding_provider_title">Verbinde das Gehirn.</string>
-    <string name="onboarding_provider_body">Wähle einen KI-Anbieter. Alle haben kostenlose Tarife.</string>
+    <string name="onboarding_provider_body">Wähle einen KI-Anbieter. Groq ist die empfohlene Standardwahl.</string>
     <string name="onboarding_provider_gemini">Gemini</string>
     <string name="onboarding_provider_groq">Groq</string>
     <string name="onboarding_provider_dynamic">Dynamisch</string>
-    <string name="onboarding_provider_groq_hint">Empfohlen wegen der blitzschnellen Geschwindigkeit.</string>
-    <string name="onboarding_provider_gemini_hint">Am besten für sehr lange Audioaufnahmen.</string>
-    <string name="onboarding_provider_dynamic_hint">Mehrere Anbieter arbeiten zusammen. Füge später weitere Schlüssel in den Einstellungen hinzu.</string>
+    <string name="onboarding_provider_groq_hint">Empfohlen: schnell und datenschutzfreundlich. Groq trainiert nicht mit deinen Inhalten und speichert deine Anfragen standardmäßig nicht.</string>
+    <string name="onboarding_provider_gemini_hint">Für sehr lange Aufnahmen. Der kostenlose Tarif kann deine Inhalte zur Verbesserung von Google-Produkten nutzen.</string>
+    <string name="onboarding_provider_dynamic_hint">Zuerst Groq; Gemini nur für sehr langes Audio oder sehr lange Texte. Wechselt Schlüssel automatisch bei einem Limit.</string>
     <string name="onboarding_get_api_key">Kostenlosen API-Schlüssel holen</string>
     <string name="onboarding_api_key_hint">Füge deinen API-Schlüssel hier ein</string>
-    <string name="onboarding_last_thing_title">Eine letzte Sache.</string>
-    <string name="onboarding_last_thing_body">Obinot kann lange Aufnahmen verkleinern, damit sie ins Limit passen.</string>
+    <string name="onboarding_last_thing_title">Stelle dein Audio ein.</string>
+    <string name="onboarding_last_thing_body">Wähle, wie Obinot zuhört und ob lange Aufnahmen komprimiert werden.</string>
     <string name="onboarding_ai_language_title">Sprich mit mir auf deine Art.</string>
     <string name="onboarding_ai_language_body">Die KI antwortet in dieser Sprache. Lass es auf Gerätesprache, um automatisch mit deinem System übereinzustimmen.</string>
     <string name="onboarding_blur_toggle_title">Wähle deinen Stil.</string>
@@ -189,7 +186,7 @@
 
     <string name="history_sort_by">Sortieren nach</string>
     <string name="history_sort_alpha">A–Z</string>
-    <string name="history_labels_header">Labels</string>
+    <string name="history_labels_header">Etiketten</string>
     <string name="history_labels_delete_cd">Ausgewählte Labels löschen</string>
     <string name="history_labels_multiselect_cd">Mehrfachauswahl umschalten</string>
     <string name="history_all_notes">Alle Notizen</string>
@@ -255,7 +252,7 @@
     <string name="update_default_body">Leistungsverbesserungen und neue Funktionen.</string>
     <string name="update_download_button">Update herunterladen (APK)</string>
     <string name="update_view_github">Auf GitHub ansehen</string>
-    <string name="update_icon_cd">Update</string>
+    <string name="update_icon_cd">Aktualisierung</string>
     <string name="update_later">Später</string>
     <string name="update_released_on">Veröffentlicht am %1$s</string>
     <string name="update_changelog_title">Neuigkeiten</string>
@@ -361,7 +358,7 @@
     <string name="result_phone_banner_body">Das hat die Spracherkennung deines Telefons live erfasst. Schneller, aber weniger genau als die KI. Für eine sauberere Transkription lass das Audio erneut von der KI analysieren.</string>
     <string name="result_phone_banner_button">Mit KI erneut analysieren</string>
 
-    <string name="result_section_labels">Labels</string>
+    <string name="result_section_labels">Etiketten</string>
     <string name="note_emoji_add">Emoji hinzufügen</string>
     <string name="note_emoji_title">Notiz-Emoji</string>
     <string name="note_emoji_hint">Emoji tippen oder auswählen</string>
@@ -409,20 +406,20 @@
 
     <string name="profile_title">Profil</string>
     <string name="profile_photo">Profilbild</string>
-    <string name="profile_photo_hint">Tippe auf den Avatar, um ein lokales Foto zu wählen.</string>
+    <string name="profile_photo_hint">Tippe auf den Avatar, um das Foto zu ändern.</string>
     <string name="profile_choose_photo">Foto wählen</string>
     <string name="profile_remove_photo">Foto entfernen</string>
 
     <string name="settings_appearance">Erscheinungsbild</string>
-    <string name="settings_appearance_subtitle">Design, Farben, Sprache</string>
+    <string name="settings_appearance_subtitle">Design, Farbe und Sprache</string>
     <string name="settings_theme_title">Design</string>
     <string name="settings_theme_auto">Auto</string>
     <string name="settings_theme_light">Hell</string>
     <string name="settings_theme_dark">Dunkel</string>
-    <string name="settings_theme_amoled">Amoled</string>
+    <string name="settings_theme_amoled">AMOLED</string>
 
     <string name="settings_color_palette">Farbpalette</string>
-    <string name="settings_color_palette_desc">Ändert die Stimmung der App.</string>
+    <string name="settings_color_palette_desc">Ändert den Farbstil der App.</string>
     <string name="settings_color_style">Stil</string>
 
     <string name="duo_migration_title">Duo-Modus entdecken</string>
@@ -445,28 +442,22 @@
     <string name="language_name_german">Deutsch</string>
 
     <string name="settings_section_ia">KI-Verarbeitung</string>
-    <string name="settings_ia_subtitle">Aufgaben, Formate, Ausgabesprache</string>
-    <string name="settings_global_ai_prefs">Globale KI-Einstellungen</string>
-    <string name="settings_global_ai_prefs_desc">Wird für die Auto-Verarbeitung genutzt.</string>
+    <string name="settings_ia_subtitle">Modelle, Aufgaben und Schlüssel</string>
+    <string name="settings_global_ai_prefs">Notiz-Einstellungen</string>
     <string name="settings_output_language">Ausgabesprache</string>
-    <string name="settings_processing_task">Verarbeitungsaufgabe</string>
-    <string name="settings_output_format">Ausgabeformat</string>
+    <string name="settings_processing_task">Aufgabe</string>
+    <string name="settings_output_format">Format</string>
     <string name="settings_save_apply_all">Speichern &amp; auf alle Notizen anwenden</string>
-    <string name="settings_auto_process">Auto-Verarbeitung</string>
-    <string name="settings_auto_process_desc">Verarbeitet Notizen mit KI, sobald sie bereit sind.</string>
+    <string name="settings_auto_process">Automatisch verarbeiten</string>
 
     <string name="settings_section_recording">Aufnahme</string>
-    <string name="settings_recording_subtitle">Aufnahmemodus, Kompression, Transkription</string>
+    <string name="settings_recording_subtitle">Aufnahme und Komprimierung</string>
     <string name="settings_fast">Schnell</string>
     <string name="settings_accurate">Genau</string>
     <string name="settings_live_transcript">Live-Text</string>
-    <string name="settings_live_transcript_desc">Live-Spracherkennung. Auf vielen Geräten fehlerhaft.</string>
     <string name="settings_record_background">Hintergrundaufnahme</string>
-    <string name="settings_record_background_desc">Nimm weiter auf, auch bei ausgeschaltetem Bildschirm.</string>
     <string name="settings_native_picker">Audio-Browser</string>
-    <string name="settings_native_picker_desc">Audio innerhalb von Obinot durchsuchen.</string>
-    <string name="settings_auto_compression">Kompression</string>
-    <string name="settings_auto_compression_desc">Verkleinert Audio, damit es ins API-Limit passt.</string>
+    <string name="settings_auto_compression">Automatische Komprimierung</string>
     <string name="settings_compression_off">Aus</string>
     <string name="settings_compression_balanced">Ausgewogen</string>
     <string name="settings_compression_max">Maximal</string>
@@ -491,28 +482,21 @@
 
 
     <string name="settings_advanced">Erweitert</string>
-    <string name="settings_advanced_subtitle">Erweiterte Optionen</string>
-    <string name="settings_advanced_rotation_title">API-Schlüsselrotation</string>
-    <string name="settings_advanced_rotation_desc">Wechselt zwischen mehreren API-Schlüsseln pro Anbieter bei Erreichen des Limits.</string>
+    <string name="settings_advanced_rotation_title">Schlüsselrotation</string>
     <string name="settings_rotation_key_primary">Primärschlüssel</string>
     <string name="settings_rotation_key_backup">Schlüssel %1$d</string>
     <string name="settings_rotation_key_remove_cd">Diesen Schlüssel entfernen</string>
     <string name="settings_rotation_key_add">Weiteren Schlüssel hinzufügen</string>
     <string name="settings_rotation_key_limit">Maximal %1$d Schlüssel erreicht</string>
     <string name="settings_rotation_alpha_title">Mehr Schlüssel freischalten</string>
-    <string name="settings_rotation_alpha_desc">Erweitert das Rotationslimit von 3 auf 6 Schlüssel pro Anbieter.</string>
-    <string name="settings_rotation_alpha_unlocked_desc">Auf 6 Schlüssel pro Anbieter erweitert.</string>
     <string name="settings_rotation_alpha_button">Freischalten</string>
 
-    <string name="settings_updates_card_title">Updates</string>
+    <string name="settings_updates_card_title">Aktualisierungen</string>
     <string name="settings_backup_card_title">Backup &amp; Wiederherstellung</string>
-    <string name="settings_data_system">Daten &amp; System</string>
     <string name="settings_full_backup">Vollständiges Backup</string>
-    <string name="settings_full_backup_desc">Notizen, Audio, Labels, Einstellungen.</string>
     <string name="settings_import">Importieren</string>
-    <string name="settings_backup">Backup</string>
+    <string name="settings_backup">Sicherung</string>
     <string name="settings_legacy_backup">Legacy-Backup</string>
-    <string name="settings_legacy_backup_desc">Nur Notizen und Audio, für Binot 1.x-Wiederherstellung.</string>
     <string name="settings_backup_legacy_button">Legacy-Backup</string>
     <string name="settings_app_version">App-Version</string>
     <string name="settings_check_update">Update prüfen</string>
@@ -529,10 +513,9 @@
 
     <string name="settings_about">Über</string>
     <string name="settings_about_subtitle">App-Info, Lizenz, Links</string>
-    <string name="settings_backup_about_summary">Backups, Updates, App-Infos</string>
-    <string name="settings_about_fork_notice">Obinot ist ein Community-Fork von Binot, ursprünglich erstellt von DENSLnetion (github.com/DENSLnetion/Binot), lizenziert unter MIT.</string>
+    <string name="settings_backup_about_summary">Backups, Updates, App</string>
     <string name="settings_github_repo">GitHub-Repository</string>
-    <string name="settings_github_repo_desc">Stern geben oder Problem melden</string>
+    <string name="settings_github_repo_desc">Code und Releases</string>
 
     <string name="settings_search_placeholder">Suchen…</string>
 
@@ -543,11 +526,11 @@
 
     <string name="settings_dialog_providers">KI-Anbieter</string>
     <string name="settings_dialog_gemini_title">Google Gemini</string>
-    <string name="settings_dialog_gemini_body">Am besten für komplexe Inhalte: Mathematik, Chemie und Mermaid-Diagramme. Bewältigt sehr lange Audiodateien ohne Größenlimit. Großzügiger kostenloser Tarif.</string>
+    <string name="settings_dialog_gemini_body">Nur für sehr lange Aufnahmen. Der kostenlose Tarif kann deine Inhalte zur Verbesserung von Google-Produkten nutzen, auch durch menschliche Prüfung, und hat strengere Limits als Groq. Bezahltarife ändern diese Bedingungen.</string>
     <string name="settings_dialog_groq_title">Groq AI</string>
-    <string name="settings_dialog_groq_body">Blitzschnell, ideal für den täglichen Gebrauch. Basiert auf Open-Source-Modellen. Audio-Uploads sind auf 25 MB pro Datei begrenzt.</string>
+    <string name="settings_dialog_groq_body">Empfohlen. Blitzschnell, ideal für den täglichen Gebrauch. Groq trainiert nicht mit deinen Inhalten und speichert Anfragen standardmäßig nicht (Sicherheitsprotokolle bis 30 Tage möglich). Audio-Uploads sind auf 25 MB pro Datei begrenzt.</string>
     <string name="settings_dialog_dynamic_title">Dynamisch</string>
-    <string name="settings_dialog_dynamic_body">Wählt mit Gemini + Groq den besten Anbieter für jede Aufgabe. Gemini ist für langes Audio und lange Texte reserviert; alles andere geht zuerst an Groq. Schlüssel wechseln automatisch, wenn einer sein Limit erreicht.</string>
+    <string name="settings_dialog_dynamic_body">Nutzt zuerst Groq und reserviert Gemini nur für sehr langes Audio oder sehr lange Texte. Wechselt Schlüssel automatisch, wenn einer sein Limit erreicht.</string>
 
     <string name="settings_dialog_tasks">Verarbeitungsaufgaben</string>
     <string name="settings_dialog_tidy_title">Aufräumen</string>
@@ -574,7 +557,7 @@
     <string name="settings_dialog_compression_tip">Tipp: Gemini hat kein Größenlimit. Wenn du Gemini konfiguriert hast, kannst du die automatische Kompression für maximale Audioqualität ausschalten.</string>
 
     <string name="settings_dialog_color_palette">Farbpalette</string>
-    <string name="settings_dialog_color_palette_body">Material 3 erzeugt ein vollständiges Farbschema aus einem Ausgangswert. Jeder Stil verändert die Stimmung, während Kontrast und Barrierefreiheit erhalten bleiben.\n\n• Tonal Spot: ausgewogen, der Material-Standard.\n• Vibrant: satter, lebendiger.\n• Expressive: höherer Kontrast, kräftigere Akzente.\n• Fruit Salad: bunt, drei unterschiedliche Farbfamilien.\n• Neutral: weiche, gedämpfte Farben mit niedriger Sättigung.\n• Fidelity: hält die Ausgangsfarbe nah an der Quelle.\n• Monochrome: Graustufen, gar keine Farbe.&#10;• Duo-Modus: angenehmes Schwarz-Weiß mit farbigen Labels und Akzenten.</string>
+    <string name="settings_dialog_color_palette_body">Wähle einen Farbstil. Duo ist das Standard-Design der App; der Rest sind Material-3-Paletten aus demselben Seed.</string>
 
     <string name="settings_dialog_backup">Notiz-Backup</string>
     <string name="settings_dialog_backup_full_title">Vollständiges Backup (.obinotbak)</string>
@@ -665,7 +648,7 @@
     <!-- ============================================================ -->
 
     <string name="nav_record">Aufnehmen</string>
-    <string name="nav_history">Verlauf</string>
+    <string name="nav_history">Notizen</string>
     <string name="nav_settings">Einstellungen</string>
     <string name="main_import_failed">Notiz konnte nicht importiert werden.</string>
     <string name="main_unpacking">Obinot wird entpackt…</string>
@@ -686,12 +669,10 @@
     <string name="settings_dynamic_desc">Nutzt Gemini und Groq gemeinsam und schont das Kontingent: Groq erledigt das Schnelle, Gemini bleibt für das reserviert, was nur er kann.</string>
     <string name="settings_dynamic_bullets">• Langes Audio → Gemini (keine Größenbegrenzung)\n• Kurzes Audio → Groq Whisper\n• Langer Text → Gemini\n• Titel, Chat, Erklärungen → Groq\n• Wechselt Schlüssel und Anbieter automatisch</string>
     <string name="settings_blur">Milchglas-Unschärfe</string>
-    <string name="settings_blur_desc">Live-Milchglaseffekt auf Leisten und Menüs. Ausschalten spart Akku bei älteren Geräten.</string>
     <string name="error_audio_cannot_fit_groq">Auch komprimiert passt dieses Audio nicht zu Groq. Wechsle zu Gemini oder Dynamisch.</string>
 
     <!-- Note images (Wikipedia carousel) -->
     <string name="settings_note_images">Verwandte Bilder</string>
-    <string name="settings_note_images_desc">Zeigt am Ende der Zusammenfassung eine Galerie verwandter Bilder aus Wikipedia. Benötigt Internet; Bilder werden nie in Notizen oder Backups gespeichert.</string>
     <string name="note_images_title">Verwandte Bilder</string>
     <string name="note_images_open">Öffnen</string>
     <string name="note_images_download">Herunterladen</string>
@@ -704,4 +685,148 @@
     <string name="diagram_expand">Diagramm vergrößern</string>
     <string name="diagram_close">Diagramm schließen</string>
     <string name="diagram_render_error">Diagramm konnte nicht angezeigt werden</string>
+    <string name="onboarding_provider_privacy">Dein Audio und dein Text gehen mit deinem eigenen Schlüssel direkt von deinem Gerät an den gewählten Anbieter. Obinot sieht oder speichert sie nie.</string>
+    <string name="onboarding_mode_label">Aufnahmemodus</string>
+    <string name="onboarding_mode_accurate">Genau</string>
+    <string name="onboarding_mode_fast">Schnell</string>
+    <string name="onboarding_mode_accurate_desc">Nimmt das komplette Audio auf und transkribiert es mit KI beim Öffnen der Notiz. Am genauesten, empfohlen.</string>
+    <string name="onboarding_mode_fast_desc">Nutzt die Spracherkennung deines Telefons. Schneller und leichter, aber die Genauigkeit variiert je nach Gerät.</string>
+    <string name="result_export">Exportieren</string>
+    <string name="result_export_title">Notiz exportieren</string>
+    <string name="result_export_copy">Text kopieren</string>
+    <string name="result_export_share">.binot teilen</string>
+    <string name="result_section_view">Ansicht</string>
+    <string name="history_view_section">Ansicht</string>
+    <string name="history_view_grid">Raster</string>
+    <string name="history_view_list">Liste</string>
+    <string name="notes_space_audio">Audio</string>
+    <string name="notes_space_myspace">MySpace</string>
+    <string name="myspace_new_note">Neue Notiz</string>
+    <string name="myspace_edit_note">Notiz bearbeiten</string>
+    <string name="myspace_title_hint">Titel</string>
+    <string name="myspace_body_hint">Schreibe deine Ideen in Markdown…</string>
+    <string name="myspace_save">Speichern</string>
+    <string name="myspace_cover">Titelbild</string>
+    <string name="myspace_cover_customize">Cover anpassen</string>
+    <string name="myspace_cover_pattern">Muster</string>
+    <string name="myspace_cover_color">Farbe</string>
+    <string name="myspace_cover_font">Schrift</string>
+    <string name="myspace_folders">Ordner</string>
+    <string name="myspace_folder_new">Neuer Ordner</string>
+    <string name="myspace_folder_name_hint">Ordnername</string>
+    <string name="myspace_folder_all">Alle</string>
+    <string name="myspace_folder_none">Ohne Ordner</string>
+    <string name="myspace_empty_title">Dein Space ist leer</string>
+    <string name="myspace_empty_subtitle">Schreibe eine Textnotiz oder verschiebe Audionotizen aus dem Tab Audio hierher.</string>
+    <string name="myspace_ai_restyle">Mit KI umgestalten</string>
+    <string name="myspace_ai_working">Wird umgestaltet…</string>
+    <string name="myspace_ai_unavailable">Füge in den Einstellungen einen API-Schlüssel hinzu, um KI zu nutzen.</string>
+    <string name="myspace_ai_confirm_title">Mit KI umgestalten?</string>
+    <string name="myspace_ai_confirm_body">Dein Text wird an den konfigurierten KI-Anbieter gesendet. Das Ergebnis ersetzt den Editorinhalt; speichere, um es zu behalten.</string>
+    <string name="myspace_ai_error">Die KI konnte die Notiz nicht umgestalten</string>
+    <string name="myspace_move_to">In MySpace verschieben</string>
+    <string name="myspace_move_single">Eine Notiz</string>
+    <string name="myspace_move_split">In einzelne Notizen aufteilen</string>
+    <string name="myspace_move_title">In MySpace verschieben</string>
+    <string name="myspace_move_success">In MySpace verschoben</string>
+    <string name="myspace_move_success_many">%1$d Notizen nach MySpace verschoben</string>
+    <string name="myspace_move_failed">Notizen konnten nicht verschoben werden</string>
+    <string name="delete_audio_keep_text">Audio löschen, Text behalten</string>
+    <string name="delete_audio_confirm_title">Audio löschen?</string>
+    <string name="delete_audio_confirm_body">Die Audiodatei wird gelöscht. Transkript, Zusammenfassung und Labels bleiben erhalten.</string>
+    <string name="delete_audio_done">Audio gelöscht</string>
+    <string name="settings_storage_title">Speicher</string>
+    <string name="settings_storage_summary">Notizen, Audio und Cache</string>
+    <string name="storage_notes">Notizen (Datenbank)</string>
+    <string name="storage_audio">Audio</string>
+    <string name="storage_cache">Cache</string>
+    <string name="storage_images">Bild- und Diagramm-Cache</string>
+    <string name="storage_total">Gesamt belegt</string>
+    <string name="storage_clear_cache">Cache leeren</string>
+    <string name="storage_clear_cache_done">Cache geleert</string>
+    <string name="storage_delete_all_audio">Alle Audiodateien löschen</string>
+    <string name="storage_delete_all_audio_title">Alle Audiodateien löschen?</string>
+    <string name="storage_delete_all_audio_body">Die Audiodateien von %1$d Notizen werden gelöscht. Transkripte, Zusammenfassungen und Labels bleiben; nicht widerrufbar.</string>
+    <string name="storage_delete_all_audio_done">%1$d Audiodateien gelöscht</string>
+    <string name="storage_calculating">Wird berechnet…</string>
+    <string name="storage_empty">Noch nichts gespeichert</string>
+    <string name="settings_reduce_motion">Bewegung reduzieren</string>
+    <string name="myspace_note_title_fallback">Ohne Titel</string>
+    <string name="myspace_folder_delete_body">Die Notizen darin bleiben erhalten, ohne Ordner.</string>
+    <string name="common_duplicate">Duplizieren</string>
+    <string name="myspace_duplicate_suffix"> (Kopie)</string>
+    <string name="result_export_share_text">Text teilen</string>
+    <string name="myspace_merge_ai">Mit KI zusammenführen</string>
+    <string name="myspace_merge_ai_working">Wird zusammengeführt…</string>
+    <string name="myspace_merge_ai_confirm_title">Mit KI zusammenführen?</string>
+    <string name="myspace_merge_ai_confirm_body">Die ausgewählten Notizen werden an den konfigurierten KI-Anbieter gesendet und durch eine neue Notiz ersetzt. Die Originale kommen in den Papierkorb.</string>
+    <string name="myspace_merge_ai_done">Notizen zusammengeführt</string>
+    <string name="myspace_merge_ai_failed">Die KI konnte die Notizen nicht zusammenführen</string>
+    <string name="myspace_duplicated">Notizen dupliziert</string>
+    <string name="myspace_selection_count">%1$d ausgewählt</string>
+    <string name="myspace_font_title">Schriftart der Notiz</string>
+    <string name="myspace_move_mode_title">Wie sollen sie verschoben werden?</string>
+    <string name="myspace_move_keep">Unverändert</string>
+    <string name="myspace_move_keep_desc">Jede Notiz wird unverändert nach MySpace verschoben.</string>
+    <string name="myspace_move_merge">Zu einer Notiz zusammenführen</string>
+    <string name="myspace_move_merge_desc">Der gesamte ausgewählte Text kommt in eine einzige Notiz.</string>
+    <string name="myspace_move_ai">Mit KI nach Themen aufteilen</string>
+    <string name="myspace_move_ai_desc">Die KI liest den Inhalt und erstellt eine Notiz pro Thema, auch innerhalb einer Aufnahme.</string>
+    <string name="myspace_move_destination">Ordner</string>
+    <string name="myspace_move_action">Verschieben</string>
+    <string name="myspace_move_ai_working">Themen werden analysiert…</string>
+    <string name="myspace_cover_edit_hint">Cover anpassen</string>
+    <string name="myspace_font_cd">Schriftart der Notiz ändern</string>
+    <string name="settings_theme_desert">Wüste</string>
+    <string name="myspace_move_to_folder_title">In Ordner verschieben</string>
+    <string name="myspace_folder_create">Erstellen</string>
+    <string name="onboarding_photo_add">Foto hinzufügen (optional)</string>
+    <string name="myspace_intro_title">MySpace</string>
+    <string name="myspace_intro_body">• Tippe auf einen Ordner, um zu filtern; über den Chat kannst du nach seinen Notizen fragen.
+• Halte eine Notiz gedrückt, um sie zusammenzuführen, zu verschieben oder zu duplizieren.</string>
+    <string name="myspace_intro_ok">Verstanden</string>
+    <string name="settings_processing_mode">Verarbeitungsmethode</string>
+    <string name="settings_processing_api">Cloud</string>
+    <string name="settings_processing_local">Lokal</string>
+    <string name="settings_local_ram_detected">Empfohlen: %4$s</string>
+    <string name="settings_local_unavailable">Lokale KI gibt es vorerst nur auf Android.</string>
+    <string name="settings_local_model_size">%1$s MB</string>
+    <string name="settings_local_tier_light_desc">4 GB+ RAM · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">6 GB+ RAM · %1$s MB</string>
+    <string name="settings_local_tier_capable_desc">8 GB+ RAM · %1$s MB</string>
+    <string name="local_download_failed">Download fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.</string>
+    <string name="settings_local_whisper_title">Lokales Whisper</string>
+    <string name="settings_local_whisper_switch">Lokales Whisper verwenden</string>
+    <string name="settings_local_model_cd_download">Modell herunterladen</string>
+    <string name="settings_local_model_cd_delete">Modell löschen</string>
+    <string name="myspace_chat_title">Chat mit diesem Ordner</string>
+    <string name="myspace_chat_cd">Über die Notizen dieses Ordners chatten</string>
+    <string name="myspace_chat_empty">Frag die KI alles über die Notizen dieses Ordners (oder „Kein Ordner“).</string>
+    <string name="myspace_chat_no_notes">Dieser Ordner hat noch keine Notizen.</string>
+    <string name="settings_active_provider">Aktiver Anbieter: %1$s</string>
+    <string name="loading_transcribing_local">Transkription auf dem Gerät mit %1$s…</string>
+    <string name="loading_transcribing_gemini">Transkription mit Gemini…</string>
+    <string name="loading_ai_local">Lokale Verarbeitung mit %1$s…</string>
+    <string name="loading_groq_processing">Groq verarbeitet…</string>
+    <string name="ai_provider_chip">Mit %1$s · %2$s</string>
+    <string name="ai_provider_chip_fallback">Verwendet: %1$s · %2$s (konfiguriert: %3$s)</string>
+    <string name="ai_fallback_notice">KI antwortete mit %1$s · %2$s statt %3$s</string>
+    <string name="ai_role_transcription">Transkription</string>
+    <string name="ai_role_processing">Analyse</string>
+    <string name="storage_ai_models">KI-Modelle</string>
+    <string name="storage_ai_models_desc">Heruntergeladene lokale Modelle (Liquid LFM2.5 / Whisper).</string>
+    <string name="storage_ai_model_deleted">Modell gelöscht</string>
+    <string name="error_local_model_missing">Das lokale Modell ist nicht heruntergeladen. Lade es in Einstellungen → KI-Verarbeitung herunter.</string>
+    <string name="result_error_local_title">Transkription fehlgeschlagen</string>
+    <string name="settings_local_whisper_recommended">Empfohlen: %1$s</string>
+    <string name="settings_local_whisper_low_desc">Schnell · %1$s MB</string>
+    <string name="settings_local_whisper_mid_desc">Ausgewogen · %1$s MB</string>
+    <string name="settings_local_whisper_high_desc">Präzise · %1$s MB</string>
+    <string name="settings_local_whisper_auto">Wird im lokalen Modus automatisch aktiviert.</string>
+    <string name="storage_summary">Notizen, Audio und Cache</string>
+    <string name="settings_local_fallback">Fallback lokal</string>
+    <string name="storage_audio_artwork">Audio-Cover</string>
+    <string name="settings_about_fork_notice">Community-Fork von Binot (MIT).</string>
+    <string name="settings_blur_desc">Milchglas auf Leisten und Menüs.</string>
+    <string name="loading_trimming_silence">Stille wird entfernt…</string>
 </resources>

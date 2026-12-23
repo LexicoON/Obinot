@@ -12,7 +12,11 @@ document explains what data Obinot handles and how.
 - All your notes, audio, labels and settings live **on your device only**.
 - When you use AI features, the content you send (audio or text) is
   transmitted directly from your device to the AI provider you configured
-  (Google Gemini or Groq). Obinot does not see, store, or relay that data.
+  (Groq or Google Gemini). Obinot does not see, store, or relay that data.
+  What the provider does with it is governed by that provider's own terms and
+  privacy policy — see "What your provider does with your data" below.
+- Related images and update checks are optional or automatic requests to
+  Wikipedia / Wikimedia and GitHub.
 
 ## What data Obinot stores on your device
 
@@ -30,16 +34,46 @@ uninstalling the app.
 Only when you explicitly use an AI-powered feature (transcription,
 summarization, title generation, AI explain). In those cases:
 
+- **Groq (recommended)** — audio files and/or text are sent to Groq's API using
+  your personal API key. See [Groq's Privacy Policy](https://groq.com/privacy-policy/)
+  and [Your Data in GroqCloud](https://console.groq.com/docs/your-data).
 - **Google Gemini** — audio files and/or text are sent to Google's API using
-  your personal API key. See [Google's Privacy Policy](https://policies.google.com/privacy).
-- **Groq** — audio files and/or text are sent to Groq's API using your
-  personal API key. See [Groq's Privacy Policy](https://groq.com/privacy-policy/).
-- **Dynamic mode** — routes requests to whichever of the two providers is
-  better suited for the task, using the same rules as above.
+  your personal API key. See [Google's Privacy Policy](https://policies.google.com/privacy)
+  and the [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms).
+- **Dynamic mode** — sends Groq first, keeps Gemini only for very long audio or
+  text, and uses the same rules as above.
 
 Obinot never sees this traffic. It goes directly from your device to the
 provider. You can stop this at any time by not using AI features, or by
 removing your API keys from Settings.
+
+## What your provider does with your data
+
+This summarizes each provider's own terms (reviewed 2026; their policies are
+the authoritative source and may change):
+
+- **Groq** — by default it does not retain inference requests; it may log
+  inputs and outputs up to 30 days for platform reliability and abuse
+  monitoring (unless Zero Data Retention is enabled in your Groq account's
+  Data Controls). Groq does not train models on your inputs or outputs unless
+  you explicitly grant permission. Data is stored in the United States.
+- **Google Gemini** — on the **free tier (unpaid quota)** Google uses your
+  content and the responses to improve and develop Google products and
+  machine learning technologies, and human reviewers may read, annotate and
+  process it (disconnected from your account, key and project). Google says
+  not to submit sensitive, confidential or personal information to unpaid
+  services. On **paid quota** Google does not use your prompts or responses to
+  improve its products and logs them only for a limited period to detect abuse
+  (55 days). For users in the EEA, UK and Switzerland the paid-tier data rules
+  apply even to the free tier.
+- **Wikipedia / Wikimedia** — when optional related images are enabled, the
+  note title is sent in a query to Wikipedia's API.
+- **GitHub** — update checks request public release metadata from GitHub's API.
+
+## Other data flows
+
+- **Crash logs** are saved locally and only shared if you explicitly tap
+  "Share".
 
 ## Permissions Obinot requests
 

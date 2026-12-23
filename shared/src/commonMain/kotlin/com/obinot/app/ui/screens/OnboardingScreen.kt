@@ -10,10 +10,14 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
+import com.obinot.app.platform.rememberDocumentPicker
+import com.obinot.app.platform.rememberPlatformContext
+import com.obinot.app.ui.components.ProfileAvatar
+import com.obinot.app.ui.components.bouncyClickable
+import com.obinot.app.ui.components.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import com.obinot.app.ui.components.spring
+import com.obinot.app.ui.components.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
@@ -83,6 +88,7 @@ import com.obinot.app.ui.components.BouncyOutlinedButton
 import com.obinot.app.ui.components.BouncyToggleButton
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalFrostedBackdrop
+import com.obinot.app.ui.components.LocalReduceMotion
 import com.obinot.app.ui.components.frostedSurface
 import com.obinot.app.ui.components.LoadPhase
 import com.obinot.app.ui.components.PhaseLoader
@@ -122,7 +128,7 @@ private val AI_LANGUAGES: List<String> = listOf(
 @Composable
 fun OnboardingScreen(
     settingsViewModel: SettingsViewModel,
-    onComplete: (name: String, provider: Int, key: String, task: Int, format: Int, autoCompression: Int, aiLanguage: String) -> Unit
+    onComplete: (name: String, provider: Int, key: String, task: Int, format: Int, autoCompression: Int, aiLanguage: String, recordMode: Int) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { 8 })
     val coroutineScope = rememberCoroutineScope()
@@ -131,6 +137,9 @@ fun OnboardingScreen(
 
     val appLanguage by settingsViewModel.appLanguage.collectAsState()
     val blurEnabled by settingsViewModel.blurEnabled.collectAsState()
+    val profileAvatarPath by settingsViewModel.profileAvatarPath.collectAsState()
+    val platformContext = rememberPlatformContext()
+    val avatarPicker = rememberDocumentPicker(arrayOf("image/*"))
 
     var nameInput by rememberSaveable { mutableStateOf("") }
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
@@ -139,6 +148,7 @@ fun OnboardingScreen(
     var aiTask by rememberSaveable { mutableStateOf(0) }
     var aiFormat by rememberSaveable { mutableStateOf(0) }
     var autoCompression by rememberSaveable { mutableStateOf(1) }
+    var recordMode by rememberSaveable { mutableStateOf(1) }
 
     var aiLanguage by rememberSaveable { mutableStateOf(SettingsRepository.AI_LANGUAGE_SYSTEM) }
     var showAiLanguageSheet by rememberSaveable { mutableStateOf(false) }
@@ -308,7 +318,15 @@ fun OnboardingScreen(
                                 },
                                 topPadding = safeTopMargin
                             )
-                            1 -> NamePage(nameInput) { nameInput = it; mood = MOOD_ACTIVE }
+                            1 -> NamePage(
+                                value = nameInput,
+                                avatarPath = profileAvatarPath,
+                                onPickPhoto = {
+                                    avatarPicker.launch { uri ->
+                                        if (uri != null) settingsViewModel.saveProfileAvatar(platformContext, uri)
+                                    }
+                                }
+                            ) { nameInput = it; mood = MOOD_ACTIVE }
                             2 -> TaskFormatPage(
                                 aiTask = aiTask,
                                 aiFormat = aiFormat,
@@ -335,7 +353,9 @@ fun OnboardingScreen(
                             )
                             5 -> CompressionPage(
                                 autoCompression = autoCompression,
-                                onCompressionChange = { autoCompression = it; mood = MOOD_ACTIVE }
+                                onCompressionChange = { autoCompression = it; mood = MOOD_ACTIVE },
+                                recordMode = recordMode,
+                                onRecordModeChange = { recordMode = it; mood = MOOD_ACTIVE }
                             )
                             6 -> VerificationPage(
                                 keyState = keyState,
@@ -368,7 +388,8 @@ fun OnboardingScreen(
                                         aiTask,
                                         aiFormat,
                                         autoCompression,
-                                        aiLanguage
+                                        aiLanguage,
+                                        recordMode
                                     )
                                 }
                             )
@@ -434,8 +455,9 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
 
     val sparkleColor = MaterialTheme.colorScheme.primary
 
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "reactive_bg")
-    val phaseA by infinite.animateFloat(
+    val animatedPhaseA by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -444,7 +466,7 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_a"
     )
-    val phaseB by infinite.animateFloat(
+    val animatedPhaseB by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -453,6 +475,8 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_b"
     )
+    val phaseA = if (reduceMotion) 0.7f else animatedPhaseA
+    val phaseB = if (reduceMotion) 2.1f else animatedPhaseB
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
@@ -613,8 +637,9 @@ private fun FloatingIcon(
     icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "hero_float")
-    val bob by infinite.animateFloat(
+    val animatedBob by infinite.animateFloat(
         initialValue = -4f,
         targetValue = 4f,
         animationSpec = infiniteRepeatable(
@@ -623,6 +648,7 @@ private fun FloatingIcon(
         ),
         label = "bob"
     )
+    val bob = if (reduceMotion) 0f else animatedBob
 
     Box(
         modifier = modifier
@@ -759,8 +785,9 @@ private fun OnboardingBottomBar(
  */
 @Composable
 private fun SweepShimmer(modifier: Modifier = Modifier) {
+    val reduceMotion = LocalReduceMotion.current
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val progress by transition.animateFloat(
+    val animatedProgress by transition.animateFloat(
         initialValue = -0.4f,
         targetValue = 1.4f,
         animationSpec = infiniteRepeatable(
@@ -769,6 +796,7 @@ private fun SweepShimmer(modifier: Modifier = Modifier) {
         ),
         label = "shimmerProgress"
     )
+    val progress = if (reduceMotion) 0.5f else animatedProgress
 
     Canvas(modifier = modifier) {
         val bandWidth = size.width * 0.28f
@@ -880,9 +908,31 @@ private fun PreflightPage(
 }
 
 @Composable
-private fun NamePage(value: String, onValueChange: (String) -> Unit) {
-    FloatingIcon(Icons.Default.Person)
-    Spacer(modifier = Modifier.height(24.dp))
+private fun NamePage(
+    value: String,
+    avatarPath: String?,
+    onPickPhoto: () -> Unit,
+    onValueChange: (String) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .bouncyClickable(pressedScale = 0.94f) { onPickPhoto() }
+    ) {
+        ProfileAvatar(
+            imagePath = avatarPath,
+            userName = value.ifBlank { "?" },
+            size = 92.dp
+        )
+    }
+    TextButton(onClick = onPickPhoto) {
+        Text(
+            text = stringResource(Res.string.onboarding_photo_add),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+    Spacer(modifier = Modifier.height(8.dp))
     Text(
         text = stringResource(Res.string.onboarding_name_title),
         style = MaterialTheme.typography.headlineMedium,
@@ -1078,19 +1128,19 @@ private fun ProviderPage(
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         SegmentedButton(
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-            onClick = { onProviderChange(0) },
-            selected = aiProvider == 0
-        ) { Text(stringResource(Res.string.onboarding_provider_gemini), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        SegmentedButton(
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
             onClick = { onProviderChange(1) },
             selected = aiProvider == 1
         ) { Text(stringResource(Res.string.onboarding_provider_groq), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         SegmentedButton(
-            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
             onClick = { onProviderChange(2) },
             selected = aiProvider == 2
         ) { Text(stringResource(Res.string.onboarding_provider_dynamic), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        SegmentedButton(
+            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            onClick = { onProviderChange(0) },
+            selected = aiProvider == 0
+        ) { Text(stringResource(Res.string.onboarding_provider_gemini), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -1120,7 +1170,17 @@ private fun ProviderPage(
         }
     }
 
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(12.dp))
+
+    Text(
+        text = stringResource(Res.string.onboarding_provider_privacy),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 8.dp)
+    )
+
+    Spacer(modifier = Modifier.height(16.dp))
 
     BouncyButton(
         onClick = onOpenConsole,
@@ -1159,7 +1219,9 @@ private fun ProviderPage(
 @Composable
 private fun CompressionPage(
     autoCompression: Int,
-    onCompressionChange: (Int) -> Unit
+    onCompressionChange: (Int) -> Unit,
+    recordMode: Int,
+    onRecordModeChange: (Int) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
 
@@ -1179,7 +1241,76 @@ private fun CompressionPage(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center
     )
-    Spacer(modifier = Modifier.height(32.dp))
+    Spacer(modifier = Modifier.height(24.dp))
+
+    // ---------- Modo de grabación (Preciso por defecto) ----------
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+    ) {
+        Icon(
+            Icons.Default.Mic,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(Res.string.onboarding_mode_label),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(expressiveSegmentedSpacing)
+    ) {
+        BouncyToggleButton(
+            checked = recordMode == 1,
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onRecordModeChange(1)
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = stringResource(Res.string.onboarding_mode_accurate),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (recordMode == 1) FontWeight.Bold else FontWeight.Normal
+            )
+        }
+        BouncyToggleButton(
+            checked = recordMode == 0,
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onRecordModeChange(0)
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = stringResource(Res.string.onboarding_mode_fast),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (recordMode == 0) FontWeight.Bold else FontWeight.Normal
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    AnimatedContent(targetState = recordMode, label = "record_mode_desc") { mode ->
+        Text(
+            text = if (mode == 1) stringResource(Res.string.onboarding_mode_accurate_desc)
+                   else stringResource(Res.string.onboarding_mode_fast_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+        )
+    }
+
+    Spacer(modifier = Modifier.height(24.dp))
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1348,8 +1479,9 @@ private fun VerificationPage(
  */
 @Composable
 private fun PulsingRings() {
+    val reduceMotion = LocalReduceMotion.current
     val transition = rememberInfiniteTransition(label = "rings")
-    val phase by transition.animateFloat(
+    val animatedRingPhase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -1358,6 +1490,7 @@ private fun PulsingRings() {
         ),
         label = "ringPhase"
     )
+    val phase = if (reduceMotion) 0.35f else animatedRingPhase
     val color = MaterialTheme.colorScheme.primary
 
     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -1516,8 +1649,9 @@ private fun FinalWelcomePage(onStart: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         // Particle field: 60 dots, un solo infinite transition.
+        val reduceMotion = LocalReduceMotion.current
         val transition = rememberInfiniteTransition(label = "final_particles")
-        val time by transition.animateFloat(
+        val animatedTime by transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -1526,6 +1660,7 @@ private fun FinalWelcomePage(onStart: () -> Unit) {
             ),
             label = "time"
         )
+        val time = if (reduceMotion) 0.25f else animatedTime
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height

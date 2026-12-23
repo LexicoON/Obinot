@@ -3,9 +3,7 @@ package com.obinot.app.ui.components
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -36,8 +34,9 @@ enum class LoadPhase { COMPRESSING, TRANSCRIBING, PROCESSING, CHATTING }
  */
 @Composable
 fun PhaseLoader(phase: LoadPhase, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+    val reduceMotion = LocalReduceMotion.current
     val t = rememberInfiniteTransition(label = "phase_loader")
-    val p by t.animateFloat(
+    val animatedP by t.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
             tween(
@@ -53,6 +52,7 @@ fun PhaseLoader(phase: LoadPhase, modifier: Modifier = Modifier, size: Dp = 48.d
         ),
         label = "phase_p"
     )
+    val p = if (reduceMotion) 0.28f else animatedP
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
     val tertiary = MaterialTheme.colorScheme.tertiary

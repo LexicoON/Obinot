@@ -31,8 +31,18 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
         // --- GLOBAL AI PREFERENCES ---
         val THEME_MODE_KEY = intPreferencesKey("theme_mode")
+        val AMOLED_ENABLED_KEY = booleanPreferencesKey("amoled_enabled")
+        val DESERT_ENABLED_KEY = booleanPreferencesKey("desert_enabled")
         val RECORD_MODE_KEY = intPreferencesKey("record_mode")
         val AI_PROVIDER_KEY = intPreferencesKey("ai_provider")
+
+        // --- IA local (on-device): 0 = API, 1 = modelos locales ---
+        val AI_PROCESSING_MODE_KEY = intPreferencesKey("ai_processing_mode") // 0 API, 1 Local
+        val LOCAL_LLM_TIER_KEY = intPreferencesKey("local_llm_tier") // 0 350M, 1 700M, 2 1.2B
+        val LOCAL_WHISPER_ENABLED_KEY = booleanPreferencesKey("local_whisper_enabled")
+        val LOCAL_WHISPER_SIZE_KEY = intPreferencesKey("local_whisper_size") // 0 tiny, 1 base, 2 small
+        // En modo API, si la nube falla, intentar con el modelo local (beta).
+        val LOCAL_FALLBACK_KEY = booleanPreferencesKey("local_fallback")
 
         val AI_LANGUAGE_KEY = stringPreferencesKey("ai_language")
         val AI_TASK_KEY = intPreferencesKey("ai_task")
@@ -46,6 +56,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val MIX_COUNTER_KEY = intPreferencesKey("mix_counter")
 
         val BLUR_ENABLED_KEY = booleanPreferencesKey("frosted_blur_enabled")
+        val REDUCE_MOTION_KEY = booleanPreferencesKey("reduce_motion")
 
         val NATIVE_PICKER_KEY = booleanPreferencesKey("native_audio_picker_enabled")
         val NATIVE_PICKER_MIGRATED_KEY = booleanPreferencesKey("native_picker_migrated")
@@ -70,8 +81,11 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val NOTE_IMAGES_ENABLED_KEY = booleanPreferencesKey("note_images_enabled")
 
         val READING_FONT_KEY = intPreferencesKey("reading_font")
+        val MYSPACE_FONT_KEY = intPreferencesKey("myspace_font")
 
         val AI_CHAT_TOOLTIP_SHOWN_KEY = booleanPreferencesKey("ai_chat_tooltip_shown")
+
+        val MYSPACE_INTRO_SEEN_KEY = booleanPreferencesKey("myspace_intro_seen")
 
         val BINOT_TAB_PERMISSION_PROMPTED_KEY = booleanPreferencesKey("binot_tab_permission_prompted")
 
@@ -168,13 +182,34 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     // ============================================================
 
     val userNameFlow: Flow<String> = dataStore.data.map { it[USER_NAME_KEY] ?: "" }
-    val themeModeFlow: Flow<Int> = dataStore.data.map { it[THEME_MODE_KEY] ?: 0 }
-    val recordModeFlow: Flow<Int> = dataStore.data.map { it[RECORD_MODE_KEY] ?: 0 }
-    // 0 = Gemini, 1 = Groq, 2 = Dynamic. Migración: el viejo 2 (NVIDIA) y el
-    // viejo 3 (Dynamic) pasan a 2.
-    val aiProviderFlow: Flow<Int> = dataStore.data.map {
-        when (val p = it[AI_PROVIDER_KEY] ?: 0) { 2, 3 -> 2; else -> p.coerceIn(0, 2) }
+    // Normaliza valores legacy: 3 (AMOLED como modo) -> 2 (oscuro) y
+    // 4 (Desértico como modo) -> 1 (claro). Los interruptores van aparte.
+    val themeModeFlow: Flow<Int> = dataStore.data.map { prefs ->
+        when (val raw = prefs[THEME_MODE_KEY] ?: 0) {
+            3 -> 2
+            4 -> 1
+            else -> raw.coerceIn(0, 2)
+        }
     }
+    val amoledEnabledFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[AMOLED_ENABLED_KEY] ?: (prefs[THEME_MODE_KEY] == 3)
+    }
+    val desertEnabledFlow: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[DESERT_ENABLED_KEY] ?: (prefs[THEME_MODE_KEY] == 4)
+    }
+    // 1 = Accurate (preciso) por defecto; 0 = Fast solo si el usuario lo elige.
+    val recordModeFlow: Flow<Int> = dataStore.data.map { it[RECORD_MODE_KEY] ?: 1 }
+    // 0 = Gemini, 1 = Groq, 2 = Dynamic. Groq es el default recomendado.
+    // Migración: el viejo 2 (NVIDIA) y el viejo 3 (Dynamic) pasan a 2.
+    val aiProviderFlow: Flow<Int> = dataStore.data.map {
+        when (val p = it[AI_PROVIDER_KEY] ?: 1) { 2, 3 -> 2; else -> p.coerceIn(0, 2) }
+    }
+    /** 0 = procesar con API (Gemini/Groq/Dinámico), 1 = procesar local con Liquid AI LFM2. */
+    val aiProcessingModeFlow: Flow<Int> = dataStore.data.map { it[AI_PROCESSING_MODE_KEY]?.coerceIn(0, 1) ?: 0 }
+    val localLlmTierFlow: Flow<Int> = dataStore.data.map { it[LOCAL_LLM_TIER_KEY]?.coerceIn(0, 2) ?: 0 }
+    val localWhisperEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_WHISPER_ENABLED_KEY] ?: false }
+    val localWhisperSizeFlow: Flow<Int> = dataStore.data.map { it[LOCAL_WHISPER_SIZE_KEY]?.coerceIn(0, 2) ?: 1 }
+    val localFallbackEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_FALLBACK_KEY] ?: false }
     val backgroundRecordingFlow: Flow<Boolean> = dataStore.data.map { it[BACKGROUND_RECORDING_KEY] ?: false }
     val liveTranscriptFlow: Flow<Boolean> = dataStore.data.map { it[LIVE_TRANSCRIPT_KEY] ?: false }
 
@@ -191,7 +226,9 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val appLanguageFlow: Flow<String> = dataStore.data.map { it[APP_LANGUAGE_KEY] ?: "device" }
     val autoProcessFlow: Flow<Boolean> = dataStore.data.map { it[AUTO_PROCESS_KEY] ?: true }
     val noteImagesEnabledFlow: Flow<Boolean> = dataStore.data.map { it[NOTE_IMAGES_ENABLED_KEY] ?: false }
+    val mySpaceIntroSeenFlow: Flow<Boolean> = dataStore.data.map { it[MYSPACE_INTRO_SEEN_KEY] ?: false }
     val readingFontFlow: Flow<Int> = dataStore.data.map { it[READING_FONT_KEY] ?: 0 }
+    val mySpaceFontFlow: Flow<Int> = dataStore.data.map { it[MYSPACE_FONT_KEY] ?: 0 }
     val profileAvatarPathFlow: Flow<String?> = dataStore.data.map { it[PROFILE_AVATAR_PATH_KEY] }
 
     // --- Key rotation flags ---
@@ -271,7 +308,28 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun saveThemeMode(mode: Int) {
-        dataStore.edit { it[THEME_MODE_KEY] = mode }
+        dataStore.edit { prefs ->
+            when (mode) {
+                // compat: 3 y 4 eran modos completos en versiones anteriores
+                3 -> {
+                    prefs[THEME_MODE_KEY] = 2
+                    prefs[AMOLED_ENABLED_KEY] = true
+                }
+                4 -> {
+                    prefs[THEME_MODE_KEY] = 1
+                    prefs[DESERT_ENABLED_KEY] = true
+                }
+                else -> prefs[THEME_MODE_KEY] = mode.coerceIn(0, 2)
+            }
+        }
+    }
+
+    suspend fun saveAmoledEnabled(enabled: Boolean) {
+        dataStore.edit { it[AMOLED_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun saveDesertEnabled(enabled: Boolean) {
+        dataStore.edit { it[DESERT_ENABLED_KEY] = enabled }
     }
 
     suspend fun saveRecordMode(mode: Int) {
@@ -280,6 +338,26 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveAiProvider(provider: Int) {
         dataStore.edit { it[AI_PROVIDER_KEY] = provider.coerceIn(0, 2) }
+    }
+
+    suspend fun saveAiProcessingMode(mode: Int) {
+        dataStore.edit { it[AI_PROCESSING_MODE_KEY] = mode.coerceIn(0, 1) }
+    }
+
+    suspend fun saveLocalLlmTier(tier: Int) {
+        dataStore.edit { it[LOCAL_LLM_TIER_KEY] = tier.coerceIn(0, 2) }
+    }
+
+    suspend fun saveLocalWhisperEnabled(enabled: Boolean) {
+        dataStore.edit { it[LOCAL_WHISPER_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun saveLocalFallbackEnabled(enabled: Boolean) {
+        dataStore.edit { it[LOCAL_FALLBACK_KEY] = enabled }
+    }
+
+    suspend fun saveLocalWhisperSize(size: Int) {
+        dataStore.edit { it[LOCAL_WHISPER_SIZE_KEY] = size.coerceIn(0, 2) }
     }
 
     suspend fun saveAiLanguage(language: String) {
@@ -382,6 +460,12 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[BLUR_ENABLED_KEY] = enabled }
     }
 
+    val reduceMotionFlow: Flow<Boolean> = dataStore.data.map { it[REDUCE_MOTION_KEY] ?: false }
+
+    suspend fun saveReduceMotion(enabled: Boolean) {
+        dataStore.edit { it[REDUCE_MOTION_KEY] = enabled }
+    }
+
     suspend fun saveAppLanguage(lang: String) {
         dataStore.edit { it[APP_LANGUAGE_KEY] = lang }
     }
@@ -396,6 +480,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveReadingFont(mode: Int) {
         dataStore.edit { it[READING_FONT_KEY] = mode.coerceIn(0, 2) }
+    }
+
+    suspend fun saveMySpaceFont(index: Int) {
+        dataStore.edit { it[MYSPACE_FONT_KEY] = index.coerceIn(0, 6) }
+    }
+
+    suspend fun saveMySpaceIntroSeen(seen: Boolean) {
+        dataStore.edit { it[MYSPACE_INTRO_SEEN_KEY] = seen }
     }
 
     suspend fun saveAiChatTooltipShown(shown: Boolean) {

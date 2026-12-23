@@ -214,6 +214,10 @@ private class IosDocumentPickerHolder(
 }
 
 @Composable
+actual fun rememberSystemReduceMotion(): Boolean =
+    platform.UIKit.UIAccessibilityIsReduceMotionEnabled()
+
+@Composable
 actual fun rememberDocumentPicker(mimeTypes: Array<String>): DocumentPicker {
     val holder = remember(mimeTypes.contentHashCode(), mimeTypes.size) {
         IosDocumentPickerHolder(mimeTypes)

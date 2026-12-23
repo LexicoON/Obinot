@@ -36,7 +36,7 @@ d.setAttribute('data-theme',t);})();
       <img src="assets/icon.png" alt="" width="36" height="36">
       <span class="brand-word">Obinot<i>.</i></span>
     </a>
-    <nav class="nav-links" id="navLinks" aria-label="Menu" data-i18n-attrs="aria-label:nav.menu"><a href="index.html#features"><span data-i18n="nav.features">Features</span></a><a href="index.html#how"><span data-i18n="nav.how">How it works</span></a><a href="index.html#platforms"><span data-i18n="nav.platforms">Platforms</span></a><a href="guide.html"><span data-i18n="nav.guide">Guide</span></a><a href="changelog.html"><span data-i18n="nav.changelog">Changelog</span></a><a href="faq.html"><span data-i18n="nav.faq">FAQ</span></a></nav>
+    <nav class="nav-links" id="navLinks" aria-label="Menu" data-i18n-attrs="aria-label:nav.menu"><a href="index.html#features"><span data-i18n="nav.features">Features</span></a><a href="index.html#how"><span data-i18n="nav.how">How it works</span></a><a href="index.html#platforms"><span data-i18n="nav.platforms">Platforms</span></a><a href="guide.html"><span data-i18n="nav.guide">Guide</span></a><a href="docs.html"><span data-i18n="nav.docs">Docs</span></a><a href="changelog.html"><span data-i18n="nav.changelog">Changelog</span></a><a href="faq.html"><span data-i18n="nav.faq">FAQ</span></a></nav>
     <div class="nav-actions">
       <div class="seg" role="group" aria-label="Language" data-i18n-attrs="aria-label:nav.lang">
         <button type="button" data-lang="en" aria-pressed="true">EN</button>
@@ -69,7 +69,7 @@ d.setAttribute('data-theme',t);})();
     <h2 class="reveal" data-i18n="privacy.device.title">What stays on your device</h2>
     <p class="reveal" data-i18n="privacy.device.body">Your notes, audio recordings, labels and settings are stored locally. You can delete them in the app's settings or by uninstalling Obinot.</p>
     <h2 class="reveal" data-i18n="privacy.ai.title">AI features</h2>
-    <p class="reveal" data-i18n="privacy.ai.body">When you use transcription, summaries, titles, chat or explanations, the audio or text is sent directly from your phone to the provider you configured — Google Gemini or Groq — using your own API key. Obinot never sees or relays this traffic. Related images, when enabled, are requested directly from Wikipedia / Wikimedia. What those providers do with the data is governed by their own policies, so it's worth reading them.</p>
+    <p class="reveal" data-i18n="privacy.ai.body">When you use cloud AI features (transcription, summaries, titles, chat or explanations), the audio or text goes directly from your phone to the provider you configured — Groq or Google Gemini — using your own API key. Obinot never sees or relays that traffic. Groq doesn’t train on your content or retain requests by default (it may keep logs up to 30 days for reliability/abuse). Gemini’s free tier may use what you send to improve Google products and human reviewers may read it; paid Gemini plans aren’t used to improve products. If you download and use a local AI model (beta), processing happens entirely on your device and nothing is sent to any provider. Optional related images are requested directly from Wikipedia / Wikimedia, and update checks contact GitHub. What those providers do with data is governed by their own policies.</p>
     <h2 class="reveal" data-i18n="privacy.perms.title">Permissions the app asks for</h2>
     <h3 class="perm-head reveal" data-i18n="privacy.perms.android">Android</h3>
     <ul class="reveal">
@@ -116,6 +116,7 @@ d.setAttribute('data-theme',t);})();
       <div class="footer-col">
         <h4 data-i18n="footer.learn">Learn</h4>
         <a href="guide.html"><span data-i18n="footer.guide">Get started guide</span></a>
+        <a href="docs.html"><span data-i18n="footer.manual">Docs & manual</span></a>
         <a href="faq.html">FAQ</a>
         <a href="privacy.html"><span data-i18n="footer.privacy">Privacy policy</span></a>
       </div>
@@ -130,7 +131,7 @@ d.setAttribute('data-theme',t);})();
     </div>
     <div class="footer-bottom">
       <p data-i18n="footer.license" data-i18n-html>Licensed under Apache 2.0, with the original Binot code under MIT. Obinot is a community fork of <a href="https://github.com/DENSLnetion/Binot" rel="noopener">Binot</a> by DENSLnetion.</p>
-      <p class="muted">Obinot. · <span data-version>v3.1</span></p>
+      <p class="muted">Obinot. · <span data-version>v3.2</span></p>
     </div>
   </div>
 </footer>

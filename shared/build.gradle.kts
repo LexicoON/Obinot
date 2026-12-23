@@ -20,6 +20,11 @@ val iosDiagramsLibsPresent = listOf(
 ).all { rootProject.file("rust/obinot-diagrams/target/$it").exists() }
 
 kotlin {
+    compilerOptions {
+        // KMP: silencia el warning de 'expect'/'actual' classes en Beta (ruido en cada build).
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "com.obinot.core"
         compileSdk {
@@ -27,6 +32,13 @@ kotlin {
                 minorApiLevel = 1
             }
         }
+        packaging {
+            jniLibs {
+                // llama-android y whisper-android traen ambos libc++_shared.so.
+                pickFirsts += listOf("**/libc++_shared.so")
+            }
+        }
+
         minSdk = 24
 
         // All Android app code, UI and resources live in androidMain of this module.
@@ -129,6 +141,14 @@ kotlin {
             implementation(libs.material.kolor)
             implementation(libs.ratex.android)
             implementation(libs.ktor.client.okhttp)
+            // Pins navigationevent to 1.2.0 (fixes predictive-back crash when a popup closes mid-gesture).
+            implementation(libs.androidx.navigationevent)
+            implementation(libs.androidx.navigationevent.compose)
+            // IA local: llama.cpp y whisper.cpp precompilados (arm64-v8a, sin NDK).
+            // llama-android se construye local con dotprod+fp16 + penalties
+            // (ver tools/llama-android/README.md); misma API que 0.1.1 de Maven.
+            implementation(files("libs/llama-android-obinot-opt.aar"))
+            implementation("dev.ffmpegkit-maintained:whisper-android:1.0.0")
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
