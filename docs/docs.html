@@ -96,7 +96,7 @@ d.setAttribute('data-theme',t);})();
 <section class="g-section" id="cloud">
   <div class="container narrow">
     <h2 class="reveal" data-i18n="manual.cloud.title">3. Cloud AI</h2>
-    <p class="reveal" data-i18n="manual.cloud.body">Obinot has no servers of its own. Cloud features send audio or text directly from your phone to the provider you configure, using your own API key. Groq is recommended for everyday notes (fast, doesn't train on your content); Gemini is best for very long recordings; Dynamic picks between them and rotates keys to stretch free limits.</p>
+    <p class="reveal" data-i18n="manual.cloud.body">Obinot has no servers of its own. Cloud features send audio or text directly from your phone to the provider you configure, using your own API key. Groq is recommended for everyday notes (fast, doesn't train on your content); Gemini is best for very long recordings; Dynamic picks between them and rotates keys to stretch free limits. Long cloud recordings wait up to 10 minutes with a seconds counter; recordings over 25 minutes get a very conservative silence trim, and Groq automatically falls back from Whisper Large v3 Turbo to Whisper Large v3 if the hourly audio-seconds quota is reached.</p>
     <h3 data-i18n="manual.cloud.tasks.t">Tasks, format and language</h3>
     <p data-i18n="manual.cloud.tasks.b">In Settings → AI choose what the AI should do with new notes (tidy, summarize, analyze, translate, etc.), the output format and language, and whether notes are processed automatically. You can also re-run AI from any note's menu, or ask for an explanation of a passage.</p>
     <h3 data-i18n="manual.cloud.fallback.t">Fallback to local (beta)</h3>

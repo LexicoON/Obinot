@@ -8,6 +8,8 @@ After building and testing on-device AI in a separate experimental app, we final
 ### 🔧 Fixes & improvements
 - **Built-in updater fixed**: it now always downloads the Android APK from GitHub Releases and ignores the iOS IPA.
 - **"Analyze" now actually analyzes** in local mode, and local answers no longer repeat the question or keep odd confirmation phrases.
+- **Long cloud recordings are sturdier**: Groq falls back to Whisper Large v3 if the Turbo model hits its hourly audio-seconds limit, recordings over 25 minutes get a conservative silence trim (only real dead air, ~-60 dBFS), and cloud transcription now waits up to 10 minutes with a visible seconds counter instead of failing at 90 seconds.
+- **Checklists improved**: tap anywhere on the line, and `-`, `*` and `+` markers with `[x]`/`[X]` all work.
 - **Related images load again**, with on-device caching; Storage now shows one clean bar for the image & diagram cache (including Wikipedia images and diagrams) plus imported audio covers.
 - **Settings are much cleaner**: less text, merged sections, and a new **Fallback to local (beta)** toggle in cloud mode that retries text tasks with your local model if the API fails. Offline-chats-only mode was removed.
 - **Duo** (formerly Duo Mode) is now first in the style picker.
