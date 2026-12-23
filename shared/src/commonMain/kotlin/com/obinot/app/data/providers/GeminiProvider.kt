@@ -143,7 +143,8 @@ class GeminiProvider : AiProvider() {
                 val response = ProviderHttp.geminiGenerateContent(
                     model = model.id,
                     apiKey = apiKey,
-                    request = request
+                    request = request,
+                    longTimeoutMs = 600_000L
                 )
                 extractTextOrThrow(response)
             }

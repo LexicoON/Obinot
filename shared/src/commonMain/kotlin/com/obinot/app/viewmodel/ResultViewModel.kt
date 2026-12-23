@@ -1016,12 +1016,30 @@ class ResultViewModel(
                     _loadingMessage.value = loadingText
                 }
 
-                transcript = router.transcribeWithFallback(
-                    apiKeys = apiKeys,
-                    audioFile = fileToUpload.toPath(),
-                    preferredProviderId = effectivePreferred,
-                    onUsed = { used -> recordProviderUsed(used, transcription = true) }
-                )
+                // Contador visible: en audios largos Groq/Gemini pueden tardar
+                // minutos; así el usuario ve que sigue trabajando y no cancela.
+                val transcribeTicker = launch {
+                    var secs = 0
+                    while (true) {
+                        delay(1000)
+                        secs++
+                        if (secs >= 2) {
+                            launch(Dispatchers.Main) {
+                                _loadingMessage.value = "$loadingText ($secs s)"
+                            }
+                        }
+                    }
+                }
+                try {
+                    transcript = router.transcribeWithFallback(
+                        apiKeys = apiKeys,
+                        audioFile = fileToUpload.toPath(),
+                        preferredProviderId = effectivePreferred,
+                        onUsed = { used -> recordProviderUsed(used, transcription = true) }
+                    )
+                } finally {
+                    transcribeTicker.cancel()
+                }
 
                 launch(Dispatchers.Main) {
                     if (transcript != null && !transcript.contains("[No speech detected]")) {

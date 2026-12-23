@@ -12,6 +12,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.ResponseException
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.formData
@@ -77,9 +78,16 @@ internal object ProviderHttp {
     suspend fun geminiGenerateContent(
         apiKey: String,
         model: String,
-        request: GenerateContentRequest
+        request: GenerateContentRequest,
+        longTimeoutMs: Long? = null
     ): GenerateContentResponse =
         client.post("$GEMINI_BASE/v1beta/models/$model:generateContent") {
+            longTimeoutMs?.let { ms ->
+                timeout {
+                    this.requestTimeoutMillis = ms
+                    socketTimeoutMillis = ms
+                }
+            }
             parameter("key", apiKey)
             contentType(ContentType.Application.Json)
             setBody(request)
@@ -91,6 +99,10 @@ internal object ProviderHttp {
         mimeType: String
     ): UploadResponse =
         client.post("$GEMINI_BASE/upload/v1beta/files") {
+            timeout {
+                requestTimeoutMillis = 360_000
+                socketTimeoutMillis = 180_000
+            }
             parameter("key", apiKey)
             header("X-Goog-Upload-Protocol", "raw")
             header("X-Goog-Upload-Header-Content-Length", fileBytes.size.toString())
@@ -133,6 +145,10 @@ internal object ProviderHttp {
                 append("response_format", "json")
             }
         ) {
+            timeout {
+                requestTimeoutMillis = 360_000
+                socketTimeoutMillis = 180_000
+            }
             header(HttpHeaders.Authorization, "Bearer $apiKey")
         }.body()
 
