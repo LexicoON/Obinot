@@ -124,9 +124,11 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 
 private fun coverTitleFor(note: NoteEntity): String {
-    val t = note.title.trim()
-    if (t.isNotEmpty()) return t
-    return note.rawText.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() }?.take(60) ?: ""
+    val t = note.title.trim().ifEmpty {
+        note.rawText.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() }?.take(60) ?: ""
+    }
+    val emoji = note.emoji?.trim().orEmpty()
+    return if (emoji.isNotEmpty() && t.isNotEmpty()) "$emoji $t" else t.ifEmpty { emoji }
 }
 
 // ============================================================
@@ -450,7 +452,7 @@ fun MySpaceTabContent(
                     gridItems(visibleNotes, key = { it.id }) { note ->
                         val isSelected = note.id in selectedIds
                         val cover = remember(note.coverJson) { parseMySpaceCover(note.coverJson) }
-                        val title = remember(note.title, note.rawText) { coverTitleFor(note) }
+                        val title = remember(note.title, note.rawText, note.emoji) { coverTitleFor(note) }
                         Box(modifier = Modifier.fillMaxWidth().aspectRatio(0.92f)) {
                             MySpaceCoverArt(
                                 text = title,
@@ -853,7 +855,7 @@ fun MySpaceReaderScreen(
     var exportMessage by remember { mutableStateOf<String?>(null) }
 
     val cover = remember(note.coverJson) { parseMySpaceCover(note.coverJson) }
-    val title = remember(note.title, note.rawText) { coverTitleFor(note) }
+    val title = remember(note.title, note.rawText, note.emoji) { coverTitleFor(note) }
     val readerText = remember(note.summary, note.rawText) {
         note.summary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trim()?.takeIf { it.isNotBlank() }
             ?: note.rawText

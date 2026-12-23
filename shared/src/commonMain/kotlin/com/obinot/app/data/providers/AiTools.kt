@@ -67,3 +67,14 @@ fun AiToolResponse?.imageQueries(): List<String> {
         .distinct()
         .take(6)
 }
+
+
+/** Extrae el emoji elegido por la IA en la tool `set_image_queries` (campo opcional `emoji`). */
+fun AiToolResponse?.noteEmoji(): String? {
+    val call = this?.toolCalls?.firstOrNull { it.name == "set_image_queries" } ?: return null
+    val raw = (call.arguments["emoji"] as? JsonPrimitive)?.contentOrNull?.trim() ?: return null
+    if (raw.isEmpty()) return null
+    val token = raw.split(Regex("\\s+")).firstOrNull()?.take(12) ?: return null
+    if (token.isBlank() || token.any { it.isLetterOrDigit() }) return null
+    return token
+}

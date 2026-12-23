@@ -39,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import com.obinot.app.viewmodel.PendingMySpaceEdit
+import com.obinot.app.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -436,8 +438,11 @@ fun MySpaceChatSheet(
     messages: List<ChatMessage>,
     isSending: Boolean,
     hasNotes: Boolean,
+    pendingEdit: PendingMySpaceEdit?,
     onSend: (String) -> Unit,
     onClear: () -> Unit,
+    onConfirmEdit: () -> Unit,
+    onDismissEdit: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var input by remember { mutableStateOf("") }
@@ -538,6 +543,39 @@ fun MySpaceChatSheet(
             )
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (pendingEdit != null) {
+        AlertDialog(
+            onDismissRequest = onDismissEdit,
+            title = { Text(stringResource(Res.string.myspace_edit_confirm_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(Res.string.myspace_edit_confirm_note, pendingEdit.noteTitle))
+                    pendingEdit.newTitle?.let { newTitle ->
+                        Text(stringResource(Res.string.myspace_edit_confirm_new_title, newTitle))
+                    }
+                    pendingEdit.newContent?.let { content ->
+                        Text(stringResource(Res.string.myspace_edit_confirm_new_content))
+                        Text(
+                            content.take(280) + if (content.length > 280) "…" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirmEdit) {
+                    Text(stringResource(Res.string.myspace_edit_confirm_apply))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissEdit) {
+                    Text(stringResource(Res.string.common_cancel))
+                }
+            }
+        )
     }
 
     if (showClearConfirm) {

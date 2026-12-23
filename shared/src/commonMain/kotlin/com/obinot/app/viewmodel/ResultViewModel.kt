@@ -15,6 +15,7 @@ import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
 import com.obinot.app.data.providers.imageQueries
+import com.obinot.app.data.providers.noteEmoji
 import com.obinot.app.data.providers.AiPrompts
 import com.obinot.app.data.providers.ProviderUsed
 import com.obinot.app.data.providers.parseProviderFromMeta
@@ -305,7 +306,6 @@ class ResultViewModel(
             }
 
             if (fetchedNote != null) {
-                maybeOfferLocalWhisper(fetchedNote)
                 val rawText = fetchedNote.rawText
                 val hasPhoneMarker = rawText.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)
                 val isPending = rawText.isBlank() || rawText == AudioMarkers.PENDING_TRANSCRIPTION
@@ -917,11 +917,31 @@ class ResultViewModel(
         _loadingMessage.value = ""
     }
 
+    private fun isConnectionFailure(e: Throwable): Boolean {
+        var t: Throwable? = e
+        while (t != null) {
+            val name = t::class.simpleName.orEmpty()
+            val msg = t.message.orEmpty().lowercase()
+            if (name.contains("Timeout", true) || name.contains("Connect", true) ||
+                name.contains("UnknownHost", true) || name.contains("UnresolvedAddress", true) ||
+                msg.contains("timeout") || msg.contains("timed out") || msg.contains("unable to resolve") ||
+                msg.contains("unknown host") || msg.contains("failed to connect") ||
+                msg.contains("connection refused") || msg.contains("connection reset") ||
+                msg.contains("network is unreachable") || msg.contains("no address associated") ||
+                msg.contains("offline") || msg.contains("no route")
+            ) return true
+            t = t.cause
+        }
+        return false
+    }
+
+    /** Solo al fallar por conexión la transcripción de una nota nueva (sin texto aún). */
     private suspend fun maybeOfferLocalWhisper(note: NoteEntity): Boolean {
         if (note.audioPath == null) return false
+        val isPending = note.rawText.isBlank() || note.rawText == AudioMarkers.PENDING_TRANSCRIPTION
+        if (!isPending) return false
         if (LocalAiState.localTextOnly || LocalAiState.whisperLocalEnabled) return false
         if (!LocalAiEngine.supported || !LocalAiEngine.isModelDownloaded(LocalAiState.selectedWhisper.fileName)) return false
-        if (isNetworkAvailable()) return false
         if (settingsRepository.wasLocalWhisperOfferShown(note.id)) return false
         settingsRepository.markLocalWhisperOfferShown(note.id)
         _offerLocalWhisper.value = true
@@ -1146,7 +1166,10 @@ class ResultViewModel(
                     LocalAiState.whisperProgress.value = null
                 }
             } catch (e: Exception) {
-                val offered = runCatching { maybeOfferLocalWhisper(currentNote) }.getOrDefault(false)
+                val connectionFailure = !isNetworkAvailable() || isConnectionFailure(e)
+                val offered = if (connectionFailure) {
+                    runCatching { maybeOfferLocalWhisper(currentNote) }.getOrDefault(false)
+                } else false
                 launch(Dispatchers.Main) {
                     if (!offered) _error.value = handleExceptionError(e)
                     _isLoading.value = false
@@ -1180,9 +1203,11 @@ class ResultViewModel(
             apiKeys = apiKeys,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
-            maxOutputTokens = if (localOnly && LocalAiState.selectedLlm.reasoning) 1100 else 32,
+            maxOutputTokens = if (localOnly) {
+                if (LocalAiState.selectedLlm.reasoning) 1100 else 80
+            } else 32,
             temperature = 0.2f,
-            preferredProviderId = preferred
+            preferredProviderId = if (localOnly) "local" else preferred
         )
 
         if (!aiTitle.isNullOrBlank()) {
@@ -1192,6 +1217,33 @@ class ResultViewModel(
             return finalNote
         }
         return null
+    }
+
+    private fun sanitizeEmoji(raw: String?): String? {
+        val token = raw?.trim()?.split(Regex("\\s+"))?.firstOrNull()
+            ?.trim('"', '\'', '.', ' ') ?: return null
+        if (token.isBlank() || token.length > 12) return null
+        if (token.any { it.isLetterOrDigit() }) return null
+        return token
+    }
+
+    /** Emoji con IA local (solo modelos sin razonamiento, para no añadir una espera larga). */
+    private suspend fun localEmojiForText(text: String): String? {
+        if (!LocalAiState.localTextOnly || !LocalAiEngine.supported) return null
+        if (LocalAiState.selectedLlm.reasoning) return null
+        if (!LocalAiEngine.isModelDownloaded(LocalAiState.selectedLlm.fileName)) return null
+        val raw = runCatching {
+            router.generateTextWithFallback(
+                capability = ProviderCapability.TITLE,
+                apiKeys = emptyMap(),
+                systemPrompt = LocalPrompts.emoji(),
+                userPrompt = "Texto:\n${text.take(400)}",
+                maxOutputTokens = 64,
+                temperature = 0.2f,
+                preferredProviderId = "local"
+            )
+        }.getOrNull()
+        return sanitizeEmoji(raw)
     }
 
     // ============================================================
@@ -1334,23 +1386,31 @@ class ResultViewModel(
                 val cleanedText = processedText?.trim()
                     ?.removeSurrounding("'", "'")
                     ?.removeSurrounding("\"", "\"")
-                val imageQueries = if (processedText != null && !localOnly) {
-                    runCatching {
-                        router.generateWithToolsWithFallback(
-                            capability = ProviderCapability.TITLE,
-                            apiKeys = apiKeys,
-                            systemPrompt = "You choose related-image search queries for a note. " +
-                                "Call set_image_queries once with 0 to 6 concrete, Wikipedia-friendly terms " +
-                                "(characters, people, places, objects, key words or short phrases) that would " +
-                                "illustrate the note, in $language. Use 0 only if no image would help.",
-                            userPrompt = "Nota:\n${cleanedText.orEmpty().take(6000)}",
-                            tools = listOf(AiPrompts.setImageQueriesTool()),
-                            maxOutputTokens = 220,
-                            temperature = 0.2f,
-                            preferredProviderId = effectivePreferred
-                        ).imageQueries()
-                    }.getOrDefault(emptyList())
-                } else emptyList()
+                var imageQueries: List<String> = emptyList()
+                var aiEmoji: String? = null
+                if (processedText != null) {
+                    if (!localOnly) {
+                        val toolResponse = runCatching {
+                            router.generateWithToolsWithFallback(
+                                capability = ProviderCapability.TITLE,
+                                apiKeys = apiKeys,
+                                systemPrompt = "Label this note in $language. Call set_image_queries once with ONE emoji " +
+                                    "that best represents its topic and 0 to 6 concrete, Wikipedia-friendly image search " +
+                                    "terms (characters, people, places, objects, key words or short phrases) that would " +
+                                    "illustrate it. Use an empty queries list only if no image would help.",
+                                userPrompt = "Nota:\n${cleanedText.orEmpty().take(6000)}",
+                                tools = listOf(AiPrompts.setImageQueriesTool()),
+                                maxOutputTokens = 220,
+                                temperature = 0.2f,
+                                preferredProviderId = effectivePreferred
+                            )
+                        }.getOrNull()
+                        imageQueries = toolResponse.imageQueries()
+                        aiEmoji = toolResponse.noteEmoji()
+                    } else {
+                        aiEmoji = localEmojiForText(cleanedText.orEmpty())
+                    }
+                }
 
                 launch(Dispatchers.Main) {
                     if (processedText != null && cleanedText != null) {
@@ -1369,7 +1429,12 @@ class ResultViewModel(
                         val metaWithAi = "<!--BINOT_META:$withImages-->"
                         val finalOutput = cleanedText + "\n\n" + metaWithAi
 
-                        val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = null, timestamp = platformNowMillis())
+                        val updatedNote = currentNote.copy(
+                            summary = finalOutput,
+                            colorSpans = null,
+                            timestamp = platformNowMillis(),
+                            emoji = currentNote.emoji?.takeIf { it.isNotBlank() } ?: aiEmoji ?: currentNote.emoji
+                        )
                         _note.value = updatedNote
                         noteRepository.update(updatedNote)
                     } else {

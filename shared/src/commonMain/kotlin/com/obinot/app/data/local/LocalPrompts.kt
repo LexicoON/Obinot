@@ -123,6 +123,11 @@ object LocalPrompts {
         "Escribí un título de 3 a 5 palabras en el mismo idioma de la nota. " +
             "Devolvé solo el título, sin comillas, sin punto final y sin explicaciones."
 
+    /** System prompt para elegir un solo emoji representativo (tarea local corta). */
+    fun emoji(): String =
+        "Elegí un solo emoji que represente el tema de esta nota. " +
+            "Devolvé solo el emoji, sin texto, sin comillas ni explicaciones."
+
     /** System prompt para explicar un término seleccionado. */
     fun explain(language: String): String =
         "Explicá breve y claramente el término o frase en $language, con Markdown simple. " +

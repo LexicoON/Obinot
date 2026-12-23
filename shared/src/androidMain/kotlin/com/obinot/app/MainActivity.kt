@@ -505,10 +505,11 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                 composable("onboarding") {
                     OnboardingScreen(
                         settingsViewModel = settingsViewModel,
-                        onComplete = { name, provider, key, task, format, compression, aiLanguage, recordMode ->
+                        onComplete = { name, provider, geminiKey, groqKey, task, format, compression, aiLanguage, recordMode ->
                             settingsViewModel.completeOnboardingUserName(name)
                             settingsViewModel.saveAiProvider(provider)
-                            if (provider == 0) settingsViewModel.saveApiKey(key) else settingsViewModel.saveGroqApiKey(key)
+                            if (geminiKey.isNotBlank()) settingsViewModel.saveApiKey(geminiKey)
+                            if (groqKey.isNotBlank()) settingsViewModel.saveGroqApiKey(groqKey)
                             settingsViewModel.saveAiTask(task)
                             settingsViewModel.saveAiFormat(format)
                             settingsViewModel.saveAutoCompressionMode(compression)

@@ -252,6 +252,7 @@ fun HistoryScreen(
     com.obinot.app.ui.components.PreloadNotesEffect(notes)
     val mySpaceChatMessages by viewModel.mySpaceChatMessages.collectAsState()
     val isMySpaceChatSending by viewModel.isMySpaceChatSending.collectAsState()
+    val pendingChatEdit by viewModel.pendingChatEdit.collectAsState()
     var showMySpaceChat by remember { mutableStateOf(false) }
     val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
@@ -1033,8 +1034,11 @@ fun HistoryScreen(
                             messages = mySpaceChatMessages,
                             isSending = isMySpaceChatSending,
                             hasNotes = notes.any { it.folderId == selectedFolderId },
+                            pendingEdit = pendingChatEdit,
                             onSend = { text -> viewModel.sendMySpaceChat(text, selectedFolderId) },
                             onClear = { viewModel.clearMySpaceChat() },
+                            onConfirmEdit = { viewModel.confirmPendingChatEdit() },
+                            onDismissEdit = { viewModel.dismissPendingChatEdit() },
                             onDismiss = { showMySpaceChat = false }
                         )
                     }
@@ -1259,7 +1263,10 @@ fun HistoryScreen(
                                 isNew = editorId < 0,
                                 initialTitle = editingNote?.title ?: "",
                                 initialBody = initialBody,
-                                initialCover = parseMySpaceCover(editingNote?.coverJson),
+                                initialCover = remember(editorId, editingNote?.coverJson) {
+                                    if (editingNote == null) randomMySpaceCover()
+                                    else parseMySpaceCover(editingNote.coverJson)
+                                },
                                 aiAvailable = aiAvailable,
                                 fontIndex = mySpaceFont,
                                 onBack = { mySpaceOverlay = MySpaceOverlay.None },

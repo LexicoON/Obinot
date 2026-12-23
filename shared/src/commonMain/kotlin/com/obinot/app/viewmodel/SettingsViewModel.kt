@@ -80,6 +80,7 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
+            settingsRepository.enforceLiveTranscriptAlphaOffOnce()
             settingsRepository.userNameFlow.first()
             settingsRepository.duoModeMigrationPromptedFlow.first()
             _isDataLoaded.value = true
@@ -281,6 +282,7 @@ class SettingsViewModel(
                     "LFM2.5-230M-Q4_0.gguf",
                     "LFM2.5-350M-Q4_0.gguf",
                     "LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+                    "LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf",
                     "LFM2.5-2.6B-Q5_K_M.gguf"
                 ).forEach { legacy ->
                     if (legacy != fileName &&
@@ -763,7 +765,9 @@ class SettingsViewModel(
         if (obj.containsKey("aiTask")) settingsRepository.saveAiTask(int("aiTask", 0))
         if (obj.containsKey("aiFormat")) settingsRepository.saveAiFormat(int("aiFormat", 0))
         if (obj.containsKey("autoCompressionMode")) settingsRepository.saveAutoCompressionMode(int("autoCompressionMode", 1))
-        if (obj.containsKey("liveTranscriptEnabled")) settingsRepository.saveLiveTranscript(bool("liveTranscriptEnabled", false))
+        // El texto en vivo es alpha y se activa solo a mano; no se restaura
+        // desde respaldos (para no reactivarlo sin querer al reinstalar).
+        settingsRepository.saveLiveTranscript(false)
         if (obj.containsKey("backgroundRecordingEnabled")) settingsRepository.saveBackgroundRecording(bool("backgroundRecordingEnabled", false))
         if (obj.containsKey("nativePickerEnabled")) settingsRepository.saveNativePicker(bool("nativePickerEnabled", false))
         if (obj.containsKey("colorStyle")) settingsRepository.saveColorStyle(int("colorStyle", 0))

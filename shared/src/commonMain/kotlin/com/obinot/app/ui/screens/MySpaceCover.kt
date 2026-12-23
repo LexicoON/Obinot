@@ -60,6 +60,7 @@ import org.jetbrains.compose.resources.Font
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 /** Portada de una nota de MySpace: patrón de fondo, paleta y fuente del título. */
 @Serializable
@@ -72,6 +73,13 @@ data class MySpaceCover(
 private val COVER_JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 fun MySpaceCover.toJson(): String = COVER_JSON.encodeToString(MySpaceCover.serializer(), this)
+
+/** Portada aleatoria para notas nuevas (evita que todas se vean iguales). */
+fun randomMySpaceCover(random: Random = Random.Default): MySpaceCover = MySpaceCover(
+    pattern = random.nextInt(COVER_PATTERN_COUNT),
+    palette = random.nextInt(COVER_PALETTE_COUNT),
+    font = random.nextInt(COVER_FONT_NAMES.size)
+)
 
 fun parseMySpaceCover(json: String?): MySpaceCover {
     if (json.isNullOrBlank()) return MySpaceCover()

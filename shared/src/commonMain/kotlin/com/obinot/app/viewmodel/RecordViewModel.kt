@@ -238,19 +238,34 @@ class RecordViewModel(
                 val apiKeys = buildApiKeysMap(provider)
                 if (apiKeys.isEmpty() && !com.obinot.app.data.local.LocalAiState.localTextOnly && !com.obinot.app.data.local.LocalAiState.fallbackReady) return@launch
 
-                val systemPrompt = "You are a title generator. Output ONLY a 3-5 word title in the same language as the input. No quotes, no explanation."
-                val userPrompt = "Text:\n${text.take(500)}"
+                val localMode = com.obinot.app.data.local.LocalAiState.localTextOnly
+                val localReady = localMode && com.obinot.app.data.local.LocalAiEngine.supported &&
+                    com.obinot.app.data.local.LocalAiEngine.isModelDownloaded(
+                        com.obinot.app.data.local.LocalAiState.selectedLlm.fileName
+                    )
+                val systemPrompt = if (localReady) {
+                    com.obinot.app.data.local.LocalPrompts.title()
+                } else {
+                    "You are a title generator. Output ONLY a 3-5 word title in the same language as the input. No quotes, no explanation."
+                }
+                val userPrompt = if (localReady) "Texto:\n${text.take(500)}" else "Text:\n${text.take(500)}"
 
                 val aiTitle = router.generateTextWithFallback(
                     capability = ProviderCapability.TITLE,
                     apiKeys = apiKeys,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
-                    maxOutputTokens = 36,
+                    maxOutputTokens = if (localReady) {
+                        if (com.obinot.app.data.local.LocalAiState.selectedLlm.reasoning) 1100 else 80
+                    } else 36,
                     temperature = 0.2f,
-                    // Dynamic: los títulos van a Groq para no gastar cuota de Gemini.
-                    preferredProviderId = if (provider == 2 && apiKeys.containsKey("groq")) "groq" else null
-                )
+                    preferredProviderId = when {
+                        localReady -> com.obinot.app.data.providers.LocalLlmProvider.PROVIDER_ID
+                        // Dynamic: los títulos van a Groq para no gastar cuota de Gemini.
+                        provider == 2 && apiKeys.containsKey("groq") -> "groq"
+                        else -> null
+                    }
+                )?.trim()?.trim('"', '\'', '.', ' ')
 
                 if (!aiTitle.isNullOrBlank()) {
                     val savedNote = repository.getNoteById(noteId)
