@@ -290,6 +290,7 @@ private fun ChatBubble(
                     onResolveSelection = { null },
                     highlightQuery = "",
                     onCheckboxToggle = {},
+                    checkboxesInteractive = false,
                     onMathCopy = {},
                     fontFamily = FontFamily.SansSerif,
                     linePositions = null,

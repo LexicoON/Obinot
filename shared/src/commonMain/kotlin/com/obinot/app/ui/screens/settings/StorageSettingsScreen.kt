@@ -108,13 +108,11 @@ fun StorageSettingsScreen(
                 val db = current.databaseBytes
                 val audio = current.audioBytes
                 val cache = current.cacheBytes
-                val images = current.imageCacheBytes
-                val wikiImages = current.wikipediaImagesBytes
+                val imagesAndDiagrams = current.imagesAndDiagramsBytes
                 val artwork = current.audioArtworkBytes
-                val diagrams = current.diagramCacheBytes
                 val aiModels = current.aiModelsBytes
                 val total = db + audio + cache + aiModels
-                val maxValue = maxOf(total, db, audio, cache, images, wikiImages, artwork, diagrams, aiModels, 1L)
+                val maxValue = maxOf(total, db, audio, cache, imagesAndDiagrams, artwork, aiModels, 1L)
                 val scheme = MaterialTheme.colorScheme
                 StorageBarRow(
                     label = stringResource(Res.string.storage_total),
@@ -146,19 +144,10 @@ fun StorageSettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 StorageBarRow(
                     label = stringResource(Res.string.storage_images),
-                    value = formatBytes(images),
-                    fraction = images.toFloat() / maxValue.toFloat(),
-                    color = scheme.secondary.copy(alpha = 0.55f)
+                    value = formatBytes(imagesAndDiagrams),
+                    fraction = imagesAndDiagrams.toFloat() / maxValue.toFloat(),
+                    color = scheme.secondary.copy(alpha = 0.6f)
                 )
-                if (wikiImages > 0L) {
-                    Spacer(Modifier.height(10.dp))
-                    StorageBarRow(
-                        label = stringResource(Res.string.storage_wikipedia_images),
-                        value = formatBytes(wikiImages),
-                        fraction = wikiImages.toFloat() / maxValue.toFloat(),
-                        color = scheme.secondary.copy(alpha = 0.7f)
-                    )
-                }
                 if (artwork > 0L) {
                     Spacer(Modifier.height(10.dp))
                     StorageBarRow(
@@ -166,15 +155,6 @@ fun StorageSettingsScreen(
                         value = formatBytes(artwork),
                         fraction = artwork.toFloat() / maxValue.toFloat(),
                         color = scheme.tertiary.copy(alpha = 0.7f)
-                    )
-                }
-                if (diagrams > 0L) {
-                    Spacer(Modifier.height(10.dp))
-                    StorageBarRow(
-                        label = stringResource(Res.string.storage_diagrams),
-                        value = formatBytes(diagrams),
-                        fraction = diagrams.toFloat() / maxValue.toFloat(),
-                        color = scheme.primary.copy(alpha = 0.7f)
                     )
                 }
                 if (aiModels > 0L) {

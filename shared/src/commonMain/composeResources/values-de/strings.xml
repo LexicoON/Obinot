@@ -740,7 +740,7 @@
     <string name="storage_notes">Notizen (Datenbank)</string>
     <string name="storage_audio">Audio</string>
     <string name="storage_cache">Cache</string>
-    <string name="storage_images">Bildcache</string>
+    <string name="storage_images">Bild- und Diagramm-Cache</string>
     <string name="storage_total">Gesamt belegt</string>
     <string name="storage_clear_cache">Cache leeren</string>
     <string name="storage_clear_cache_done">Cache geleert</string>
@@ -825,9 +825,7 @@
     <string name="settings_local_whisper_auto">Wird im lokalen Modus automatisch aktiviert.</string>
     <string name="storage_summary">Notizen, Audio und Cache</string>
     <string name="settings_local_fallback">Fallback lokal</string>
-    <string name="storage_wikipedia_images">Wikipedia-Bilder</string>
     <string name="storage_audio_artwork">Audio-Cover</string>
-    <string name="storage_diagrams">Diagramme</string>
     <string name="settings_about_fork_notice">Community-Fork von Binot (MIT).</string>
     <string name="settings_blur_desc">Milchglas auf Leisten und Menüs.</string>
 </resources>

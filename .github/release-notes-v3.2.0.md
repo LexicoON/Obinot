@@ -8,7 +8,7 @@ After building and testing on-device AI in a separate experimental app, we final
 ### 🔧 Fixes & improvements
 - **Built-in updater fixed**: it now always downloads the Android APK from GitHub Releases and ignores the iOS IPA.
 - **"Analyze" now actually analyzes** in local mode, and local answers no longer repeat the question or keep odd confirmation phrases.
-- **Related images load again**, with on-device caching; Storage now shows the cache used by Wikipedia images, imported audio covers and diagrams.
+- **Related images load again**, with on-device caching; Storage now shows one clean bar for the image & diagram cache (including Wikipedia images and diagrams) plus imported audio covers.
 - **Settings are much cleaner**: less text, merged sections, and a new **Fallback to local (beta)** toggle in cloud mode that retries text tasks with your local model if the API fails. Offline-chats-only mode was removed.
 - **Duo** (formerly Duo Mode) is now first in the style picker.
 - **MySpace & audio polish**: folders scroll with the page, a properly sized No folder tile, and a MySpace-style multi-select picker for importing audio.

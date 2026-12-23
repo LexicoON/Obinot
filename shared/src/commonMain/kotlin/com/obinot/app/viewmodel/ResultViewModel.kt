@@ -75,6 +75,8 @@ data class ChatMessage(
     val content: String
 )
 
+private val CHECKLIST_LINE_REGEX = Regex("""^(\s*)([-*+])\s+\[([ xX])\](.*)$""")
+
 class ResultViewModel(
     private val noteId: Int,
     private val noteRepository: NoteRepository,
@@ -592,17 +594,10 @@ class ResultViewModel(
         val lines = cleanSummary.split("\n").toMutableList()
         if (lineIndex !in lines.indices) return
 
-        val line = lines[lineIndex]
-        val trimmed = line.trimStart()
-        val indent = line.substring(0, line.length - trimmed.length)
-
-        val newTrimmed = when {
-            trimmed.startsWith("- [ ]") -> "- [x]" + trimmed.removePrefix("- [ ]")
-            trimmed.startsWith("- [x]") -> "- [ ]" + trimmed.removePrefix("- [x]")
-            trimmed.startsWith("- [X]") -> "- [ ]" + trimmed.removePrefix("- [X]")
-            else -> return
-        }
-        lines[lineIndex] = indent + newTrimmed
+        val match = CHECKLIST_LINE_REGEX.matchEntire(lines[lineIndex]) ?: return
+        val checked = match.groupValues[3].equals("x", ignoreCase = true)
+        val newMark = if (checked) " " else "x"
+        lines[lineIndex] = "${match.groupValues[1]}${match.groupValues[2]} [$newMark]${match.groupValues[4]}"
 
         val newClean = lines.joinToString("\n")
         val newSummary = if (metaTag != null) "$newClean\n\n$metaTag" else newClean

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -448,6 +449,8 @@ private fun parseMarkdownItems(lines: List<String>): List<MarkdownItem> {
 // Main component
 // ============================================================
 
+private val CHECKLIST_REGEX = Regex("""^([-*+])\s+\[([ xX])\]\s?(.*)$""")
+
 @Composable
 fun MarkdownText(
     text: String,
@@ -457,6 +460,7 @@ fun MarkdownText(
     onResolveSelection: (resolver: (Rect, String) -> Triple<Int, Int, Int>?) -> Unit = {},
     highlightQuery: String = "",
     onCheckboxToggle: (Int) -> Unit = {},
+    checkboxesInteractive: Boolean = true,
     onMathCopy: (String) -> Unit = {},
     fontFamily: FontFamily = FontFamily.SansSerif,
     linePositions: SnapshotStateMap<Int, Int>? = null,
@@ -570,6 +574,7 @@ fun MarkdownText(
                         val line = item.text
                         val indentSpaces = line.takeWhile { it == ' ' || it == '\t' }.length
                         val trimmedLine = line.trimStart()
+                        val checklistMatch = remember(trimmedLine) { CHECKLIST_REGEX.matchEntire(trimmedLine) }
 
                         val lineHighlights = remember(savedHighlights, lineIndex) {
                             savedHighlights.filter { it.line == lineIndex }
@@ -644,23 +649,23 @@ fun MarkdownText(
                                 )
                             }
 
-                            trimmedLine.startsWith("- [ ]") ||
-                            trimmedLine.startsWith("- [x]") ||
-                            trimmedLine.startsWith("- [X]") -> {
-                                val isChecked = trimmedLine.startsWith("- [x]") || trimmedLine.startsWith("- [X]")
-                                val checklistContent = trimmedLine
-                                    .removePrefix("- [ ]")
-                                    .removePrefix("- [x]")
-                                    .removePrefix("- [X]")
-                                    .trimStart()
+                            checklistMatch != null -> {
+                                val isChecked = checklistMatch.groupValues[2].equals("x", ignoreCase = true)
+                                val checklistContent = checklistMatch.groupValues[3].trimStart()
                                 val paddingStart = 8.dp + (indentSpaces * 6).dp
                                 Row(
-                                    modifier = Modifier.padding(start = paddingStart, top = 2.dp, bottom = 2.dp),
+                                    modifier = Modifier
+                                        .padding(start = paddingStart, top = 2.dp, bottom = 2.dp)
+                                        .then(
+                                            if (checkboxesInteractive) Modifier.clickable { onCheckboxToggle(lineIndex) }
+                                            else Modifier
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Checkbox(
                                         checked = isChecked,
-                                        onCheckedChange = { onCheckboxToggle(lineIndex) },
+                                        onCheckedChange = null,
+                                        enabled = checkboxesInteractive,
                                         modifier = Modifier.size(28.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
