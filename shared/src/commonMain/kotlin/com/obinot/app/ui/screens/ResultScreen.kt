@@ -245,6 +245,7 @@ fun ResultScreen(
     var showExportSheet by remember { mutableStateOf(false) }
 
     val aiChatTooltipShown by viewModel.aiChatTooltipShown.collectAsState()
+    val offerLocalWhisper by viewModel.offerLocalWhisper.collectAsState()
 
     var selectionRect by remember { mutableStateOf(Rect.Zero) }
     var showCustomMenu by remember { mutableStateOf(false) }
@@ -1807,6 +1808,31 @@ fun ResultScreen(
             dismissButton = {
                 TextButton(onClick = { showCancelConfirmDialog = false }) {
                     Text(stringResource(Res.string.result_keep_editing))
+                }
+            }
+        )
+    }
+
+    if (offerLocalWhisper) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissLocalWhisperOffer() },
+            title = { Text(stringResource(Res.string.local_whisper_offer_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        Res.string.local_whisper_offer_body,
+                        LocalAiState.selectedWhisper.displayName
+                    )
+                )
+            },
+            confirmButton = {
+                BouncyButton(onClick = { viewModel.acceptLocalWhisperOffer() }) {
+                    Text(stringResource(Res.string.local_whisper_offer_accept))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissLocalWhisperOffer() }) {
+                    Text(stringResource(Res.string.local_whisper_offer_dismiss))
                 }
             }
         )

@@ -341,19 +341,19 @@ fun MySpaceTabContent(
                     )
                 }
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 0.dp,
-                    bottom = LocalBottomBarInset.current + 100.dp
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 0.dp,
+                bottom = LocalBottomBarInset.current + 100.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        ) {
                 if (!selectionActive) {
                     // La fila de carpetas + chat vive dentro del grid: se desliza
                     // con la página y deja de estorbar al hacer scroll.
@@ -477,7 +477,6 @@ fun MySpaceTabContent(
                 }
             }
         }
-    }
 
     if (showNewFolderDialog) {
         NewFolderDialog(
@@ -855,8 +854,15 @@ fun MySpaceReaderScreen(
 
     val cover = remember(note.coverJson) { parseMySpaceCover(note.coverJson) }
     val title = remember(note.title, note.rawText) { coverTitleFor(note) }
-    val wordCount = remember(note.rawText) {
-        note.rawText.split(Regex("[\\s\\p{Punct}]+")).count { it.isNotBlank() }
+    val readerText = remember(note.summary, note.rawText) {
+        note.summary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trim()?.takeIf { it.isNotBlank() }
+            ?: note.rawText
+    }
+    val imageSummary = remember(note.summary, note.rawText) {
+        note.summary?.takeIf { it.isNotBlank() } ?: note.rawText
+    }
+    val wordCount = remember(readerText) {
+        readerText.split(Regex("[\\s\\p{Punct}]+")).count { it.isNotBlank() }
     }
     val dateText = remember(note.timestamp) { formatMillis(note.timestamp, "dd MMM yyyy, HH:mm") }
 
@@ -887,11 +893,11 @@ fun MySpaceReaderScreen(
     }
 
     Surface(modifier = modifier.fillMaxSize(), color = readerBackgroundColor()) {
-        Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).clipToBounds()) {
                 SelectionContainer {
                     MarkdownText(
-                        text = note.rawText,
+                        text = readerText,
                         scrollState = scrollState,
                         fontFamily = bodyFont,
                         topPadding = headerHeight + coverHeight + 12.dp,
@@ -904,7 +910,7 @@ fun MySpaceReaderScreen(
                                         labels = noteLabels,
                                         language = appLanguage,
                                         snackbarHostState = snackbarHostState,
-                                        summary = note.rawText
+                                        summary = imageSummary
                                     )
                                 }
                                 Text(
@@ -986,11 +992,11 @@ fun MySpaceReaderScreen(
             onDismiss = { showExportSheet = false },
             onShareText = {
                 showExportSheet = false
-                textSharer((if (note.title.isNotBlank()) "# ${note.title}\n\n" else "") + note.rawText)
+                textSharer((if (note.title.isNotBlank()) "# ${note.title}\n\n" else "") + readerText)
             },
             onCopyText = {
                 showExportSheet = false
-                clipboardManager.setText(AnnotatedString(note.rawText))
+                clipboardManager.setText(AnnotatedString(readerText))
                 onShowMessage(copiedMsg)
             },
             onExportMarkdown = {
@@ -1132,7 +1138,7 @@ fun MySpaceEditorScreen(
     }
 
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)

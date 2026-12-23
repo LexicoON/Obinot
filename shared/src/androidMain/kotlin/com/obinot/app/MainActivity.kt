@@ -418,12 +418,15 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
         LocalFrostedBackdrop provides (if (useFrostedBar) frostedBackdrop else null),
         LocalReduceMotion provides reduceMotion
     ) {
+    var historyOverlayOpen by remember { mutableStateOf(false) }
+    val showBottomPill = currentRoute in listOf("record", "history", "settings") &&
+        !(currentRoute == "history" && historyOverlayOpen)
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (currentRoute in listOf("record", "history", "settings")) {
+            if (showBottomPill) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -448,8 +451,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
             // non-blur modes; screens use this inset so scroll content/buttons
             // clear the pill while the pill itself floats over the content.
             LocalBottomBarInset provides (
-                if (currentRoute in listOf("record", "history", "settings"))
-                    innerPadding.calculateBottomPadding()
+                if (showBottomPill) innerPadding.calculateBottomPadding()
                 else 0.dp
             )
         ) {
@@ -580,6 +582,7 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                         onNoteClick = { id -> navController.navigate("result/$id") },
                         onTrashClick = { navController.navigate("trash") },
                         useNativePicker = useNativePicker,
+                        onOverlayOpenChange = { historyOverlayOpen = it },
                         onImportFile = { uri ->
                             ImportExportHelper.importFile(
                                 context = context,

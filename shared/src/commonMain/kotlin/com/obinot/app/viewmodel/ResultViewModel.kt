@@ -14,6 +14,8 @@ import com.obinot.app.data.local.LocalPrompts
 import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.platformNowMillis
 import com.obinot.app.data.providers.ProviderRouter
+import com.obinot.app.data.providers.imageQueries
+import com.obinot.app.data.providers.AiPrompts
 import com.obinot.app.data.providers.ProviderUsed
 import com.obinot.app.data.providers.parseProviderFromMeta
 import com.obinot.app.data.providers.httpErrorBodyOrNull
@@ -31,6 +33,7 @@ import com.obinot.app.platform.deleteLocalFile
 import com.obinot.app.platform.exportLocalFileToUri
 import com.obinot.app.platform.exportNoteMarkdownToUri
 import com.obinot.app.platform.exportNoteToBinotFile
+import com.obinot.app.platform.isNetworkAvailable
 import com.obinot.app.platform.localFileExists
 import com.obinot.app.platform.localFileSize
 import com.obinot.app.platform.replaceAudioFile
@@ -255,6 +258,10 @@ class ResultViewModel(
     private val _isExplaining = MutableStateFlow(false)
     val isExplaining: StateFlow<Boolean> = _isExplaining.asStateFlow()
 
+    /** Oferta única por nota: re-transcribir offline con Whisper local. */
+    private val _offerLocalWhisper = MutableStateFlow(false)
+    val offerLocalWhisper: StateFlow<Boolean> = _offerLocalWhisper.asStateFlow()
+
     // ============================================================
     // AI Chat about this note (2.1)
     // ============================================================
@@ -298,6 +305,7 @@ class ResultViewModel(
             }
 
             if (fetchedNote != null) {
+                maybeOfferLocalWhisper(fetchedNote)
                 val rawText = fetchedNote.rawText
                 val hasPhoneMarker = rawText.startsWith(AudioMarkers.PHONE_TRANSCRIPTION_MARKER)
                 val isPending = rawText.isBlank() || rawText == AudioMarkers.PENDING_TRANSCRIPTION
@@ -909,7 +917,30 @@ class ResultViewModel(
         _loadingMessage.value = ""
     }
 
-    private fun transcribeAudio() {
+    private suspend fun maybeOfferLocalWhisper(note: NoteEntity): Boolean {
+        if (note.audioPath == null) return false
+        if (LocalAiState.localTextOnly || LocalAiState.whisperLocalEnabled) return false
+        if (!LocalAiEngine.supported || !LocalAiEngine.isModelDownloaded(LocalAiState.selectedWhisper.fileName)) return false
+        if (isNetworkAvailable()) return false
+        if (settingsRepository.wasLocalWhisperOfferShown(note.id)) return false
+        settingsRepository.markLocalWhisperOfferShown(note.id)
+        _offerLocalWhisper.value = true
+        return true
+    }
+
+    fun dismissLocalWhisperOffer() {
+        _offerLocalWhisper.value = false
+    }
+
+    fun acceptLocalWhisperOffer() {
+        _offerLocalWhisper.value = false
+        transcribeJob?.cancel()
+        transcribeJob = null
+        LocalAiState.whisperProgress.value = null
+        transcribeAudio(forceLocalWhisper = true)
+    }
+
+    private fun transcribeAudio(forceLocalWhisper: Boolean = false) {
         val currentNote = _note.value ?: return
         val audioPath = currentNote.audioPath ?: return
 
@@ -919,8 +950,10 @@ class ResultViewModel(
         transcribeJob = viewModelScope.launch(ioDispatcher) {
             val provider = settingsRepository.aiProviderFlow.first()
             val apiKeys = buildApiKeysMap(provider)
+            val whisperLocalForced = forceLocalWhisper || LocalAiState.localTextOnly
+            val whisperLocal = forceLocalWhisper || LocalAiState.whisperLocalEnabled || LocalAiState.localTextOnly
 
-            if (apiKeys.isEmpty() && !LocalAiState.whisperLocalEnabled) {
+            if (apiKeys.isEmpty() && !whisperLocal) {
                 launch(Dispatchers.Main) {
                     _error.value = strings.get("error_api_key_required_transcribe")
                     _isLoading.value = false
@@ -948,7 +981,7 @@ class ResultViewModel(
                 val estimate = AudioCompressor.estimate(durationMs, originalSize, groqLimit, targetSizeMB)
                 val fitsGroqRaw = originalSize <= groqLimit
 
-                if (provider == 1 && !fitsGroqRaw && !LocalAiState.whisperLocalEnabled) {
+                if (provider == 1 && !fitsGroqRaw && !whisperLocal) {
                     val msgKey = when {
                         compressionMode == 0 -> "error_file_exceeds_groq"
                         !estimate.canFitLimit -> "error_audio_cannot_fit_groq"
@@ -970,7 +1003,7 @@ class ResultViewModel(
                 //    la nota se conserva y el recorte es temporal para subirlo.
                 val targetBitrate = estimate.targetBitrate
                 val doCompress = compressionMode > 0 && estimate.worthCompressing && targetBitrate != null
-                val wantsSilenceTrim = supportsAudioTrim && !LocalAiState.whisperLocalEnabled && durationMs >= 25 * 60 * 1000L
+                val wantsSilenceTrim = supportsAudioTrim && !whisperLocal && durationMs >= 25 * 60 * 1000L
                 if (doCompress || wantsSilenceTrim) {
                     val trimOnly = !doCompress
                     val bitrate = if (doCompress) {
@@ -1017,7 +1050,7 @@ class ResultViewModel(
                 }
 
                 // 2) Groq solo: si aun comprimido no entra, error claro.
-                if (provider == 1 && localFileSize(fileToUpload) > groqLimit && !LocalAiState.whisperLocalEnabled) {
+                if (provider == 1 && localFileSize(fileToUpload) > groqLimit && !whisperLocal) {
                     launch(Dispatchers.Main) {
                         _error.value = strings.get("error_audio_cannot_fit_groq")
                         _isLoading.value = false
@@ -1030,7 +1063,6 @@ class ResultViewModel(
                 //    para audio grande y no gasta cuota en lo corto).
                 val audioTask = if (localFileSize(fileToUpload) <= groqLimit) MixTask.SHORT_AUDIO else MixTask.LONG_AUDIO
                 val preferred: String? = pickPreferredProvider(provider, audioTask)
-                val whisperLocal = LocalAiState.whisperLocalEnabled
                 val effectivePreferred = if (whisperLocal) "local_whisper" else effectivePreference(provider, preferred)
 
                 val loadingText = when {
@@ -1064,7 +1096,8 @@ class ResultViewModel(
                     transcript = router.transcribeWithFallback(
                         apiKeys = apiKeys,
                         audioFile = fileToUpload.toPath(),
-                        preferredProviderId = effectivePreferred,
+                        preferredProviderId = if (whisperLocal) "local_whisper" else effectivePreferred,
+                        forceLocalWhisper = whisperLocalForced,
                         onUsed = { used -> recordProviderUsed(used, transcription = true) }
                     )
                 } finally {
@@ -1113,10 +1146,12 @@ class ResultViewModel(
                     LocalAiState.whisperProgress.value = null
                 }
             } catch (e: Exception) {
+                val offered = runCatching { maybeOfferLocalWhisper(currentNote) }.getOrDefault(false)
                 launch(Dispatchers.Main) {
-                    _error.value = handleExceptionError(e)
+                    if (!offered) _error.value = handleExceptionError(e)
                     _isLoading.value = false
                     _loadingKind.value = ""
+                    _loadingMessage.value = ""
                 }
             }
         }
@@ -1296,18 +1331,42 @@ class ResultViewModel(
                     onUsed = { used -> recordProviderUsed(used, transcription = false) }
                 )
 
+                val cleanedText = processedText?.trim()
+                    ?.removeSurrounding("'", "'")
+                    ?.removeSurrounding("\"", "\"")
+                val imageQueries = if (processedText != null && !localOnly) {
+                    runCatching {
+                        router.generateWithToolsWithFallback(
+                            capability = ProviderCapability.TITLE,
+                            apiKeys = apiKeys,
+                            systemPrompt = "You choose related-image search queries for a note. " +
+                                "Call set_image_queries once with 0 to 6 concrete, Wikipedia-friendly terms " +
+                                "(characters, people, places, objects, key words or short phrases) that would " +
+                                "illustrate the note, in $language. Use 0 only if no image would help.",
+                            userPrompt = "Nota:\n${cleanedText.orEmpty().take(6000)}",
+                            tools = listOf(AiPrompts.setImageQueriesTool()),
+                            maxOutputTokens = 220,
+                            temperature = 0.2f,
+                            preferredProviderId = effectivePreferred
+                        ).imageQueries()
+                    }.getOrDefault(emptyList())
+                } else emptyList()
+
                 launch(Dispatchers.Main) {
-                    if (processedText != null) {
-                        val cleanedText = processedText.trim().removeSurrounding("'", "'").removeSurrounding("\"", "\"")
+                    if (processedText != null && cleanedText != null) {
                         // El summary se guarda tal cual (Markdown estándar); el color
                         // se deriva del MaterialTheme en el renderer, no del texto.
-                        // El meta tag guarda también qué provider/modelo lo generó
-                        // realmente para mostrarlo aunque se reinicie la app.
+                        // El meta tag guarda el provider/modelo y las consultas de
+                        // imagen de la IA para no mostrarlas ni perderlas al editar.
                         val used = _processingAi.value
-                        val metaWithAi = if (used != null) {
-                            val inner = metaTag.removePrefix("<!--BINOT_META:").removeSuffix("-->")
-                            "<!--BINOT_META:$inner|${used.providerId}|${used.modelId}|${used.providerName}|${used.modelName}-->"
-                        } else metaTag
+                        val inner = metaTag.removePrefix("<!--BINOT_META:").removeSuffix("-->")
+                        val withUsed = if (used != null) {
+                            "$inner|${used.providerId}|${used.modelId}|${used.providerName}|${used.modelName}"
+                        } else inner
+                        val withImages = if (imageQueries.isNotEmpty()) {
+                            "$withUsed|IMG:${imageQueries.joinToString(";")}"
+                        } else withUsed
+                        val metaWithAi = "<!--BINOT_META:$withImages-->"
                         val finalOutput = cleanedText + "\n\n" + metaWithAi
 
                         val updatedNote = currentNote.copy(summary = finalOutput, colorSpans = null, timestamp = platformNowMillis())

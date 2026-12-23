@@ -207,9 +207,11 @@ private fun IosNavigationHost(
         )
     }
     val currentScreen = stack.last()
-    val showBottomBar = currentScreen is IosScreen.Record ||
+    var historyOverlayOpen by remember { mutableStateOf(false) }
+    val showBottomBar = (currentScreen is IosScreen.Record ||
         currentScreen is IosScreen.History ||
-        currentScreen is IosScreen.Settings
+        currentScreen is IosScreen.Settings) &&
+        !(currentScreen is IosScreen.History && historyOverlayOpen)
     val currentTab = when (currentScreen) {
         IosScreen.Record -> "record"
         IosScreen.History -> "history"
@@ -337,7 +339,8 @@ private fun IosNavigationHost(
                                     labelRepository = container.labelRepository
                                 )
                             },
-                            useNativePicker = false
+                            useNativePicker = false,
+                            onOverlayOpenChange = { historyOverlayOpen = it }
                         )
 
                         IosScreen.Settings -> SettingsScreen(

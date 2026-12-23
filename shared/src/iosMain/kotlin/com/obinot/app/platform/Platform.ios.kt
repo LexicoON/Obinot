@@ -316,3 +316,5 @@ actual suspend fun downloadApk(
 
 actual fun promptInstallApk(context: PlatformContext, uri: PlatformUri?): Boolean = false
  
+
+actual fun isNetworkAvailable(): Boolean = true

@@ -1,6 +1,8 @@
 package com.obinot.app.platform
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.net.Uri
@@ -79,3 +81,11 @@ actual fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlaye
 
 actual fun platformIsEmulator(): Boolean =
     Build.FINGERPRINT.contains("generic") || Build.MODEL.contains("Emulator")
+
+actual fun isNetworkAvailable(): Boolean {
+    val ctx = AndroidAppContext.appContext ?: return true
+    val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+    val network = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(network) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}

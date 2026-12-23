@@ -197,7 +197,8 @@ fun HistoryScreen(
     onNoteClick: (Int) -> Unit,
     onTrashClick: () -> Unit,
     onImportFile: suspend (PlatformUri) -> Int?,
-    useNativePicker: Boolean = false
+    useNativePicker: Boolean = false,
+    onOverlayOpenChange: (Boolean) -> Unit = {}
 ) {
     val context = rememberPlatformContext()
     val haptics = LocalHapticFeedback.current
@@ -262,6 +263,8 @@ fun HistoryScreen(
     var selectedFolderId by remember { mutableStateOf<Long?>(null) }
     var mySpaceOverlay by remember { mutableStateOf<MySpaceOverlay>(MySpaceOverlay.None) }
     val overlayOpen = mySpaceOverlay !is MySpaceOverlay.None
+    LaunchedEffect(overlayOpen) { onOverlayOpenChange(overlayOpen) }
+    DisposableEffect(Unit) { onDispose { onOverlayOpenChange(false) } }
     var showMoveDialog by remember { mutableStateOf(false) }
     var moveMode by remember { mutableStateOf(HistoryViewModel.MoveMode.KEEP) }
     var moveFolderId by remember { mutableStateOf<Long?>(null) }
@@ -406,7 +409,7 @@ fun HistoryScreen(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = !isTransitioning,
+        gesturesEnabled = !isTransitioning && !overlayOpen,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
@@ -1248,10 +1251,14 @@ fun HistoryScreen(
                         is MySpaceOverlay.Editor -> {
                             val editorId = overlay.noteId
                             val editingNote = if (editorId >= 0) notes.firstOrNull { it.id == editorId } else null
+                            val initialBody = editingNote?.let { n ->
+                                n.summary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trim()?.takeIf { it.isNotBlank() }
+                                    ?: n.rawText
+                            } ?: ""
                             MySpaceEditorScreen(
                                 isNew = editorId < 0,
                                 initialTitle = editingNote?.title ?: "",
-                                initialBody = editingNote?.rawText ?: "",
+                                initialBody = initialBody,
                                 initialCover = parseMySpaceCover(editingNote?.coverJson),
                                 aiAvailable = aiAvailable,
                                 fontIndex = mySpaceFont,
