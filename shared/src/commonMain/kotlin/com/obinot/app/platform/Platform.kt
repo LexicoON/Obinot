@@ -76,6 +76,9 @@ expect fun createAudioPlayer(path: String, onCompletion: () -> Unit): AudioPlaye
 /** True when running on an Android emulator (always false on iOS). */
 expect fun platformIsEmulator(): Boolean
 
+/** true si hay una red con internet disponible (solo se usa para ofrecer Whisper local offline). */
+expect fun isNetworkAvailable(): Boolean
+
 // ------------------------------------------------------------
 // Files / SAF URIs
 // ------------------------------------------------------------

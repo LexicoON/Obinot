@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * Herramienta (tool) que la app expone al modelo al estilo MCP / function calling:
@@ -48,4 +49,21 @@ fun JsonObject.normalizeSchemaTypes(upper: Boolean): JsonObject {
         }
     }
     return JsonObject(out)
+}
+
+
+/** Extrae 0..6 consultas de imagen devueltas por la tool `set_image_queries`. */
+fun AiToolResponse?.imageQueries(): List<String> {
+    val call = this?.toolCalls?.firstOrNull { it.name == "set_image_queries" } ?: return emptyList()
+    val array = call.arguments["queries"] as? JsonArray ?: return emptyList()
+    return array
+        .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        .map { raw ->
+            raw.replace('|', ' ').replace(';', ' ')
+                .replace('<', ' ').replace('>', ' ')
+                .replace(Regex("\\s+"), " ").trim()
+        }
+        .filter { it.isNotEmpty() && it.length <= 80 }
+        .distinct()
+        .take(6)
 }

@@ -740,7 +740,7 @@
     <string name="storage_notes">Notas (base de datos)</string>
     <string name="storage_audio">Audios</string>
     <string name="storage_cache">Caché</string>
-    <string name="storage_images">Caché de imágenes y diagramas</string>
+    <string name="storage_images">Imágenes y diagramas</string>
     <string name="storage_total">Total usado</string>
     <string name="storage_clear_cache">Vaciar caché</string>
     <string name="storage_clear_cache_done">Caché vaciada</string>
@@ -825,8 +825,11 @@
     <string name="settings_local_whisper_auto">Se activa automáticamente en modo Local.</string>
     <string name="storage_summary">Notas, audios y caché</string>
     <string name="settings_local_fallback">Fallback a local</string>
-    <string name="storage_audio_artwork">Portadas de audio</string>
     <string name="settings_about_fork_notice">Fork comunitario de Binot (MIT).</string>
     <string name="settings_blur_desc">Cristal esmerilado en barras y menús.</string>
     <string name="loading_trimming_silence">Quitando silencios…</string>
+    <string name="local_whisper_offer_title">Estás sin conexión</string>
+    <string name="local_whisper_offer_body">¿Re-transcribir esta nota con %1$s?</string>
+    <string name="local_whisper_offer_accept">Usar Whisper local</string>
+    <string name="local_whisper_offer_dismiss">Ahora no</string>
 </resources>

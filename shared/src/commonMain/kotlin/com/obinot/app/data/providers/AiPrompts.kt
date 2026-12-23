@@ -145,6 +145,27 @@ object AiPrompts {
         }
     )
 
+    /** Tool `set_image_queries`: la IA elige 0..6 entidades para las imágenes relacionadas. */
+    fun setImageQueriesTool(): AiToolSpec = AiToolSpec(
+        name = "set_image_queries",
+        description = "Choose 0 to 6 concrete visual search queries for images that would illustrate this note " +
+            "(characters, people, places, objects, key words or short phrases, whatever benefits from an image). " +
+            "Use concrete Wikipedia-friendly terms in the output language, prefer 3 to 6 terms when useful, " +
+            "and return an empty list only if no image would add value. Call this tool once.",
+        parameters = buildJsonObject {
+            put("type", "OBJECT")
+            putJsonObject("properties") {
+                putJsonObject("queries") {
+                    put("type", "ARRAY")
+                    put("description", "0 to 6 short image search queries")
+                    put("maxItems", 6)
+                    putJsonObject("items") { put("type", "STRING") }
+                }
+            }
+            putJsonArray("required") { add(kotlinx.serialization.json.JsonPrimitive("queries")) }
+        }
+    )
+
     /** Tool `set_cover`: permite a la IA personalizar la portada de una nota de MySpace. */
     fun setCoverTool(): AiToolSpec = AiToolSpec(
         name = "set_cover",

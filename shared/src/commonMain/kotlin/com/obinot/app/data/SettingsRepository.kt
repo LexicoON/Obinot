@@ -3,6 +3,7 @@ package com.obinot.app.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class SettingsRepository(private val dataStore: DataStore<Preferences>) {
@@ -43,6 +44,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val LOCAL_WHISPER_SIZE_KEY = intPreferencesKey("local_whisper_size") // 0 tiny, 1 base, 2 small
         // En modo API, si la nube falla, intentar con el modelo local (beta).
         val LOCAL_FALLBACK_KEY = booleanPreferencesKey("local_fallback")
+        /** IDs de notas a las que ya se les ofreció re-transcribir con Whisper local sin conexión. */
+        val LOCAL_WHISPER_OFFERED_KEY = stringPreferencesKey("local_whisper_offered_notes")
 
         val AI_LANGUAGE_KEY = stringPreferencesKey("ai_language")
         val AI_TASK_KEY = intPreferencesKey("ai_task")
@@ -354,6 +357,20 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveLocalFallbackEnabled(enabled: Boolean) {
         dataStore.edit { it[LOCAL_FALLBACK_KEY] = enabled }
+    }
+
+    suspend fun wasLocalWhisperOfferShown(noteId: Int): Boolean {
+        val stored = dataStore.data.first()[LOCAL_WHISPER_OFFERED_KEY].orEmpty()
+        return stored.split(',').any { it.trim() == noteId.toString() }
+    }
+
+    suspend fun markLocalWhisperOfferShown(noteId: Int) {
+        dataStore.edit { prefs ->
+            val list = prefs[LOCAL_WHISPER_OFFERED_KEY].orEmpty()
+                .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            if (noteId.toString() !in list) list.add(noteId.toString())
+            prefs[LOCAL_WHISPER_OFFERED_KEY] = list.takeLast(500).joinToString(",")
+        }
     }
 
     suspend fun saveLocalWhisperSize(size: Int) {

@@ -23,9 +23,9 @@ data class StorageStats(
     val aiModelsBytes: Long = 0L,
     val localModels: List<LocalModelOnDisk> = emptyList()
 ) {
-    /** Una sola barra en Almacenamiento: imágenes de Wikipedia + diagramas + caché de imágenes. */
+    /** Una sola barra en Almacenamiento: imágenes de Wikipedia + diagramas + caché de imágenes + portadas de audio. */
     val imagesAndDiagramsBytes: Long
-        get() = imageCacheBytes + wikipediaImagesBytes + diagramCacheBytes
+        get() = imageCacheBytes + wikipediaImagesBytes + diagramCacheBytes + audioArtworkBytes
 }
 
 expect suspend fun platformStorageStats(context: PlatformContext): StorageStats

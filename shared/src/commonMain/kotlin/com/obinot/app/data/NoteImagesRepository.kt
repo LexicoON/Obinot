@@ -175,6 +175,7 @@ object NoteImagesRepository {
     }
 
     private val BINOT_META_REGEX = Regex("<!--BINOT_META:.*?-->")
+    private val BINOT_META_CONTENT_REGEX = Regex("<!--BINOT_META:([^>]*?)-->")
     private val NON_WORD_REGEX = Regex("[^\\p{L}\\p{N}\\s]+")
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val HTML_TAG_REGEX = Regex("<[^>]*>")
@@ -973,6 +974,19 @@ object NoteImagesRepository {
         return if (cut > 0) stripped.substring(0, cut) else stripped
     }
 
+    /** Lee `|IMG:consulta1;consulta2...` del meta tag oculto de la nota. */
+    internal fun extractAiImageQueries(summary: String?): List<String> {
+        val content = BINOT_META_CONTENT_REGEX.find(summary ?: return emptyList())
+            ?.groupValues?.getOrNull(1) ?: return emptyList()
+        val field = content.split('|').firstOrNull { it.startsWith("IMG:") }
+            ?.removePrefix("IMG:") ?: return emptyList()
+        return field.split(';')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(6)
+    }
+
     /**
      * Plan de búsqueda de una nota. Ver [SearchPlan].
      */
@@ -981,6 +995,18 @@ object NoteImagesRepository {
         labels: List<String>,
         summary: String = ""
     ): SearchPlan {
+        // Si la IA guardó 0..6 consultas visuales (tool set_image_queries), son
+        // la fuente principal. Si no hay (nota vieja o tool vacía), seguimos
+        // con el método local de siempre.
+        val aiQueries = extractAiImageQueries(summary)
+        if (aiQueries.isNotEmpty()) {
+            return SearchPlan(
+                exactTitle = aiQueries.first(),
+                contentQuery = aiQueries.drop(1).joinToString(" ").takeIf { it.isNotBlank() },
+                keywordQuery = aiQueries.joinToString(" "),
+                keywords = aiQueries
+            )
+        }
         val cleanTitle = cleanKeywordText(title)
             .let { if (it.count { c -> c.isLetter() } >= 2) it else "" }
             .split(' ')

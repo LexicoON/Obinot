@@ -595,14 +595,29 @@ class HistoryViewModel(
 
     suspend fun updateMySpaceNote(note: NoteEntity, title: String, body: String, coverJson: String?) =
         withContext(ioDispatcher) {
-            repository.update(
+            val originalSummary = note.summary
+            val cleanSummary = originalSummary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trim().orEmpty()
+            val updated = if (originalSummary != null && cleanSummary.isNotBlank()) {
+                // El lector de MySpace muestra el análisis si existe: editar ahí
+                // debe actualizar el análisis y preservar su meta tag oculto.
+                val metaTag = Regex("<!--BINOT_META:.*?-->").find(originalSummary)?.value
+                val trimmed = body.trimEnd()
+                val newSummary = if (metaTag != null) "$trimmed\n\n$metaTag" else trimmed
+                note.copy(
+                    title = title,
+                    summary = newSummary,
+                    coverJson = coverJson ?: note.coverJson,
+                    timestamp = platformNowMillis()
+                )
+            } else {
                 note.copy(
                     title = title,
                     rawText = body,
                     coverJson = coverJson ?: note.coverJson,
                     timestamp = platformNowMillis()
                 )
-            )
+            }
+            repository.update(updated)
         }
 
     suspend fun trashNote(note: NoteEntity) = withContext(ioDispatcher) {

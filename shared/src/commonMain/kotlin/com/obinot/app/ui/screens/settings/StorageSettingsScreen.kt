@@ -109,10 +109,9 @@ fun StorageSettingsScreen(
                 val audio = current.audioBytes
                 val cache = current.cacheBytes
                 val imagesAndDiagrams = current.imagesAndDiagramsBytes
-                val artwork = current.audioArtworkBytes
                 val aiModels = current.aiModelsBytes
                 val total = db + audio + cache + aiModels
-                val maxValue = maxOf(total, db, audio, cache, imagesAndDiagrams, artwork, aiModels, 1L)
+                val maxValue = maxOf(total, db, audio, cache, imagesAndDiagrams, aiModels, 1L)
                 val scheme = MaterialTheme.colorScheme
                 StorageBarRow(
                     label = stringResource(Res.string.storage_total),
@@ -148,15 +147,6 @@ fun StorageSettingsScreen(
                     fraction = imagesAndDiagrams.toFloat() / maxValue.toFloat(),
                     color = scheme.secondary.copy(alpha = 0.6f)
                 )
-                if (artwork > 0L) {
-                    Spacer(Modifier.height(10.dp))
-                    StorageBarRow(
-                        label = stringResource(Res.string.storage_audio_artwork),
-                        value = formatBytes(artwork),
-                        fraction = artwork.toFloat() / maxValue.toFloat(),
-                        color = scheme.tertiary.copy(alpha = 0.7f)
-                    )
-                }
                 if (aiModels > 0L) {
                     Spacer(Modifier.height(10.dp))
                     StorageBarRow(

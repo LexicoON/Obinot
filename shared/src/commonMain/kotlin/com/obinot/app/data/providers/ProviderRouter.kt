@@ -82,7 +82,8 @@ class ProviderRouter(private val providers: List<AiProvider>) {
 
     fun candidatesFor(
         capability: ProviderCapability,
-        apiKeys: Map<String, List<String>>
+        apiKeys: Map<String, List<String>>,
+        forceLocalWhisper: Boolean = false
     ): List<ProviderCandidate> {
         val isTranscription = capability == ProviderCapability.TRANSCRIPTION
         return providers
@@ -93,7 +94,7 @@ class ProviderRouter(private val providers: List<AiProvider>) {
                         LocalAiState.localTextOnly || LocalAiState.fallbackReady
                         )
                     // Whisper local solo si su interruptor está activo y es transcripción.
-                    LocalWhisperProvider.PROVIDER_ID -> isTranscription && LocalAiState.whisperLocalEnabled
+                    LocalWhisperProvider.PROVIDER_ID -> isTranscription && (LocalAiState.whisperLocalEnabled || forceLocalWhisper)
                     else -> {
                         // En modo Local el texto no debe caer a la nube.
                         val allowedByMode = isTranscription || !LocalAiState.localTextOnly
@@ -114,13 +115,14 @@ class ProviderRouter(private val providers: List<AiProvider>) {
     private fun orderCandidates(
         candidates: List<ProviderCandidate>,
         preferredProviderId: String?,
-        capability: ProviderCapability? = null
+        capability: ProviderCapability? = null,
+        forceLocalWhisper: Boolean = false
     ): List<ProviderCandidate> {
         val ordered = if (preferredProviderId == null) candidates
         else candidates.sortedBy { if (it.providerId == preferredProviderId) 0 else 1 }
         // Whisper local manda cuando su interruptor está activo, sin importar
         // qué provider de API esté preferido.
-        if (capability == ProviderCapability.TRANSCRIPTION && LocalAiState.whisperLocalEnabled) {
+        if (capability == ProviderCapability.TRANSCRIPTION && (LocalAiState.whisperLocalEnabled || forceLocalWhisper)) {
             val local = ordered.filter { it.providerId == LocalWhisperProvider.PROVIDER_ID }
             if (local.isNotEmpty()) {
                 return local + ordered.filterNot { it.providerId == LocalWhisperProvider.PROVIDER_ID }
@@ -241,12 +243,14 @@ class ProviderRouter(private val providers: List<AiProvider>) {
         apiKeys: Map<String, List<String>>,
         audioFile: Path,
         preferredProviderId: String? = null,
+        forceLocalWhisper: Boolean = false,
         onUsed: (ProviderUsed) -> Unit = {}
     ): String? = runWithFallback(
         orderCandidates(
-            candidatesFor(ProviderCapability.TRANSCRIPTION, apiKeys),
+            candidatesFor(ProviderCapability.TRANSCRIPTION, apiKeys, forceLocalWhisper),
             preferredProviderId,
-            ProviderCapability.TRANSCRIPTION
+            ProviderCapability.TRANSCRIPTION,
+            forceLocalWhisper
         ),
         apiKeys,
         preferredProviderId = preferredProviderId,
