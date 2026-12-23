@@ -58,11 +58,14 @@ actual fun audioRecordsDirPath(context: PlatformContext): String {
     return dir
 }
 
+actual val supportsAudioTrim: Boolean = false
+
 actual suspend fun compressAudio(
     inputPath: String,
     outputPath: String,
     targetBitrate: Int,
-    onProgress: (percent: Int) -> Unit
+    onProgress: (percent: Int) -> Unit,
+    trimSilence: Boolean
 ): CompressedAudio? = withContext(Dispatchers.Default) {
     try {
         onProgress(0)

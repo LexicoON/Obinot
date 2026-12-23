@@ -233,4 +233,5 @@
     <string name="loading_groq_processing">Groq is processing…</string>
     <string name="loading_transcribing_gemini">Transcribing with Gemini…</string>
     <string name="loading_transcribing_local">Transcribing on-device with %1$s…</string>
+    <string name="loading_trimming_silence">Removing silences…</string>
 </resources>

@@ -11,6 +11,9 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.sqrt
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -168,7 +171,8 @@ object PlatformAudioCompressor {
         inputFile: File,
         outputFile: File,
         targetBitrate: Int,
-        onProgress: (percent: Int) -> Unit = {}
+        onProgress: (percent: Int) -> Unit = {},
+        trimSilence: Boolean = false
     ): Result = withContext(Dispatchers.IO) {
         if (!inputFile.exists()) {
             return@withContext Result.Failure("Input file does not exist")
@@ -249,6 +253,10 @@ object PlatformAudioCompressor {
             val sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channelCount = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val inputMime = inputFormat.getString(MediaFormat.KEY_MIME)!!
+            // VAD muy conservador para audios largos: solo descarta silencios
+            // reales (RMS < -60 dBFS) tras 1,2 s seguidos, así no corta voz
+            // bajita ni audio de mala calidad.
+            val trimmer = if (trimSilence) SilenceTrimmer(sampleRate, channelCount, 2) else null
 
             // --- HandlerThreads dedicados para los callbacks del codec ---
             // Cada codec corre en su propio hilo. MediaCodec garantiza que los
@@ -327,22 +335,37 @@ object PlatformAudioCompressor {
                                     pcmBuffer.limit(info.offset + info.size)
                                     pcmBuffer.get(pcm)
 
-                                    // Encolar con backpressure. offer con timeout
-                                    // evita deadlock si el encoder falló y ya nadie consume.
-                                    val queued = pcmQueue.offer(
-                                        PcmChunk(pcm, info.presentationTimeUs, isEos),
-                                        DRAIN_TIMEOUT_MS,
-                                        TimeUnit.MILLISECONDS
-                                    )
-                                    if (!queued) {
-                                        // El encoder no está consumiendo. Abortar.
-                                        compressorFailed.set(true)
-                                        failureReason = "Encoder stalled (PCM queue full)"
+                                    var keepChunk = true
+                                    var chunkPts = info.presentationTimeUs
+                                    if (trimmer != null) {
+                                        val prepared = trimmer.prepare(pcm)
+                                        keepChunk = prepared.first
+                                        chunkPts = prepared.second
+                                    }
+                                    if (keepChunk) {
+                                        // Encolar con backpressure. offer con timeout
+                                        // evita deadlock si el encoder falló y ya nadie consume.
+                                        val queued = pcmQueue.offer(
+                                            PcmChunk(pcm, chunkPts, isEos),
+                                            DRAIN_TIMEOUT_MS,
+                                            TimeUnit.MILLISECONDS
+                                        )
+                                        if (!queued) {
+                                            // El encoder no está consumiendo. Abortar.
+                                            compressorFailed.set(true)
+                                            failureReason = "Encoder stalled (PCM queue full)"
+                                        }
+                                    } else if (isEos) {
+                                        pcmQueue.offer(
+                                            PcmChunk(null, trimmer?.outputPtsUs() ?: info.presentationTimeUs, true)
+                                        )
                                     }
                                 }
                             } else if (isEos) {
                                 // EOS sin datos: propagar marca a la cola.
-                                pcmQueue.offer(PcmChunk(null, info.presentationTimeUs, true))
+                                pcmQueue.offer(
+                                    PcmChunk(null, trimmer?.outputPtsUs() ?: info.presentationTimeUs, true)
+                                )
                             }
 
                             codec.releaseOutputBuffer(index, false)
@@ -358,7 +381,9 @@ object PlatformAudioCompressor {
                     }
 
                     override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
-                        // El decoder cambia a formato PCM. No necesitamos hacer nada.
+                        // El decoder cambia a formato PCM; actualizar el VAD con
+                        // el sample rate/canales/encoding reales de salida.
+                        trimmer?.updateFormat(format)
                     }
 
                     override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
@@ -612,6 +637,93 @@ object PlatformAudioCompressor {
             try { encoderThread?.quitSafely() } catch (e: Exception) { Log.w(TAG, "encoderThread quit", e) }
         }
     }
+
+    /**
+     * VAD conservador a nivel de chunk PCM del decoder (sin framing extra):
+     * si el RMS del chunk está por debajo de ~-60 dBFS durante más de 1,2 s
+     * consecutivos, se descarta. Cualquier voz, incluso muy baja, supera ese
+     * umbral y reinicia el silencio. Recalcula los PTS según los bytes
+     * conservados para que el AAC resultante dure menos de verdad.
+     */
+    private class SilenceTrimmer(
+        initialSampleRate: Int,
+        initialChannels: Int,
+        initialBytesPerSample: Int
+    ) {
+        @Volatile private var sampleRate = initialSampleRate.coerceAtLeast(1)
+        @Volatile private var channels = initialChannels.coerceAtLeast(1)
+        @Volatile private var bytesPerSample = initialBytesPerSample.coerceAtLeast(1)
+        private var silentUs = 0.0
+        private var keptBytes = 0L
+
+        fun updateFormat(format: MediaFormat) {
+            if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(1)
+            }
+            if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+            }
+            if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                // 4 = AudioFormat.ENCODING_PCM_FLOAT; el resto lo tratamos como PCM16.
+                bytesPerSample = if (format.getInteger(MediaFormat.KEY_PCM_ENCODING) == 4) 4 else 2
+            }
+        }
+
+        private fun rms(pcm: ByteArray): Double {
+            val bps = bytesPerSample
+            if (bps >= 4) {
+                val bb = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+                var sum = 0.0
+                var n = 0
+                while (bb.remaining() >= 4) {
+                    val v = bb.float.toDouble()
+                    sum += v * v
+                    n++
+                }
+                return if (n > 0) sqrt(sum / n) else 0.0
+            }
+            var sum = 0.0
+            var n = 0
+            var i = 0
+            while (i + 1 < pcm.size) {
+                val raw = (pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)
+                val v = raw.toShort() / 32768.0
+                sum += v * v
+                n++
+                i += 2
+            }
+            return if (n > 0) sqrt(sum / n) else 0.0
+        }
+
+        /** Devuelve (conservar?, PTS de inicio en µs del chunk). */
+        fun prepare(pcm: ByteArray): Pair<Boolean, Long> {
+            val frameBytes = channels * bytesPerSample
+            val frames = pcm.size / frameBytes
+            val startsPts = if (sampleRate > 0) {
+                (keptBytes * 1_000_000L) / (sampleRate.toLong() * frameBytes)
+            } else 0L
+            val keep = if (frames <= 0) true else {
+                val durUs = frames * 1_000_000.0 / sampleRate
+                if (rms(pcm) < SILENCE_RMS_THRESHOLD) {
+                    silentUs += durUs
+                    silentUs <= SILENCE_HANGOVER_US
+                } else {
+                    silentUs = 0.0
+                    true
+                }
+            }
+            if (keep) keptBytes += pcm.size
+            return keep to startsPts
+        }
+
+        fun outputPtsUs(): Long {
+            val frameBytes = channels * bytesPerSample
+            return (keptBytes * 1_000_000L) / (sampleRate.toLong() * frameBytes)
+        }
+    }
+
+    private const val SILENCE_RMS_THRESHOLD = 0.001
+    private const val SILENCE_HANGOVER_US = 1_200_000.0
 
     /**
      * Chunk de PCM listo para alimentar al encoder.

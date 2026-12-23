@@ -34,6 +34,7 @@ import com.obinot.app.platform.exportNoteToBinotFile
 import com.obinot.app.platform.localFileExists
 import com.obinot.app.platform.localFileSize
 import com.obinot.app.platform.replaceAudioFile
+import com.obinot.app.platform.supportsAudioTrim
 import com.obinot.app.utils.AudioCompressor
 import com.obinot.core.data.AudioMarkers
 import com.obinot.core.data.TextChunker
@@ -933,6 +934,7 @@ class ResultViewModel(
 
                 var transcript: String? = null
                 var fileToUpload = audioPath
+                var tempUploadFile: String? = null
                 var workingNote = currentNote
                 val compressionMode = settingsRepository.autoCompressionModeFlow.first()
 
@@ -961,26 +963,54 @@ class ResultViewModel(
                     }
                 }
 
-                // 1) COMPRESIÓN. Lo que se comprime es lo que se envía a los
-                //    modelos (cualquier provider) y REEMPLAZA al original en
-                //    la nota y en disco: así queda siempre el respaldo más barato.
+                // 1) COMPRESIÓN / RECORTE DE SILENCIOS. Para audios largos
+                //    (25 min+) también quitamos silencios reales con VAD muy
+                //    conservador, para reducir segundos facturados (Groq) sin
+                //    cortar voz bajita. Si solo recortamos, el audio original de
+                //    la nota se conserva y el recorte es temporal para subirlo.
                 val targetBitrate = estimate.targetBitrate
-                if (compressionMode > 0 && estimate.worthCompressing && targetBitrate != null) {
+                val doCompress = compressionMode > 0 && estimate.worthCompressing && targetBitrate != null
+                val wantsSilenceTrim = supportsAudioTrim && !LocalAiState.whisperLocalEnabled && durationMs >= 25 * 60 * 1000L
+                if (doCompress || wantsSilenceTrim) {
+                    val trimOnly = !doCompress
+                    val bitrate = if (doCompress) {
+                        targetBitrate!!
+                    } else {
+                        ((originalSize * 8.0) / (durationMs / 1000.0)).toInt().coerceIn(48_000, 96_000)
+                    }
+                    val trimLabel = strings.get("loading_trimming_silence")
                     launch(Dispatchers.Main) {
                         _loadingKind.value = "compress"
-                        _loadingMessage.value = strings.get("loading_compressing")
+                        _loadingMessage.value = if (trimOnly) trimLabel else strings.get("loading_compressing")
                     }
                     val audioDir = audioRecordsDirPath(appContext)
-                    val outPath = "$audioDir/RECORD_${platformNowMillis()}.mp4"
-                    val compressed = compressAudio(audioPath, outPath, targetBitrate) { percent ->
-                        launch(Dispatchers.Main) { _loadingMessage.value = strings.get("loading_compressing_pct", percent) }
-                    }
-                    if (compressed != null && compressed.newSize in 1 until compressed.originalSize) {
+                    val outPath = "$audioDir/${if (trimOnly) "TRIM" else "RECORD"}_${platformNowMillis()}.mp4"
+                    val compressed = compressAudio(
+                        inputPath = audioPath,
+                        outputPath = outPath,
+                        targetBitrate = bitrate,
+                        onProgress = { percent ->
+                            launch(Dispatchers.Main) {
+                                _loadingMessage.value = if (trimOnly) "$trimLabel $percent%"
+                                else strings.get("loading_compressing_pct", percent)
+                            }
+                        },
+                        trimSilence = wantsSilenceTrim
+                    )
+                    val trimmedDuration = if (trimOnly && compressed != null) {
+                        audioDurationMs(compressed.outputPath)
+                    } else 0L
+                    val trimUseful = !trimOnly || (trimmedDuration in 1 until (durationMs - 500L))
+                    if (compressed != null && compressed.newSize in 1 until compressed.originalSize && trimUseful) {
                         fileToUpload = compressed.outputPath
-                        workingNote = currentNote.copy(audioPath = compressed.outputPath)
-                        _note.value = workingNote
-                        noteRepository.update(workingNote)
-                        deleteLocalFile(audioPath)
+                        if (doCompress) {
+                            workingNote = currentNote.copy(audioPath = compressed.outputPath)
+                            _note.value = workingNote
+                            noteRepository.update(workingNote)
+                            deleteLocalFile(audioPath)
+                        } else {
+                            tempUploadFile = compressed.outputPath
+                        }
                     } else {
                         deleteLocalFile(outPath)
                     }
@@ -1039,6 +1069,7 @@ class ResultViewModel(
                     )
                 } finally {
                     transcribeTicker.cancel()
+                    tempUploadFile?.let { runCatching { deleteLocalFile(it) } }
                 }
 
                 launch(Dispatchers.Main) {

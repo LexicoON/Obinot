@@ -8,6 +8,9 @@ import com.obinot.core.data.providers.ProviderCapability
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import com.obinot.core.data.providers.ProviderModel
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.statement.bodyAsText
+import kotlinx.io.IOException
 import okio.Path
 
 /**
@@ -57,6 +60,15 @@ class GroqProvider : AiProvider() {
         ProviderModel(
             id = "whisper-large-v3-turbo",
             displayName = "Whisper Large v3 Turbo",
+            capabilities = setOf(
+                ProviderCapability.TRANSCRIPTION
+            )
+        ),
+        // Fallback cuando Groq rechaza el turbo por su cuota de segundos de audio
+        // por hora (p. ej. audios de 30+ min); whisper-large-v3 tiene otro cupo.
+        ProviderModel(
+            id = "whisper-large-v3",
+            displayName = "Whisper Large v3",
             capabilities = setOf(
                 ProviderCapability.TRANSCRIPTION
             )
@@ -133,12 +145,31 @@ class GroqProvider : AiProvider() {
             )
         }
 
-        val response = ProviderHttp.groqTranscribe(
-            apiKey = apiKey,
-            model = model.id,
-            audioFile = audioFile
-        )
-        return response.text?.trim()
+        return try {
+            val response = ProviderHttp.groqTranscribe(
+                apiKey = apiKey,
+                model = model.id,
+                audioFile = audioFile
+            )
+            response.text?.trim()
+        } catch (e: ResponseException) {
+            // Groq devuelve 400/413 cuando el audio excede la cuota de segundos
+            // por hora del modelo (p. ej. 1860 s pedidos con límite 1800 s).
+            // Lo convertimos en IOException para que el router pruebe el
+            // siguiente modelo de Groq (whisper-large-v3) o Gemini.
+            val status = e.response.status.value
+            if (status == 400 || status == 413 || status == 429) {
+                val body = runCatching { e.response.bodyAsText() }.getOrNull().orEmpty()
+                val lower = body.lowercase()
+                if (lower.contains("seconds of audio") ||
+                    lower.contains("request too large") ||
+                    lower.contains("reduce your message size")
+                ) {
+                    throw IOException("Groq audio limit (${model.id}): $body")
+                }
+            }
+            throw e
+        }
     }
 
     companion object {

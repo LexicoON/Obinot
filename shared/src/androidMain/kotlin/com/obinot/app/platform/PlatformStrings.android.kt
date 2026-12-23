@@ -48,6 +48,7 @@ private class AndroidAppStrings(private val context: Context) : AppStrings {
             "loading_ai_local" -> R.string.loading_ai_local
             "loading_ai_structuring" -> R.string.loading_ai_structuring
             "loading_compressing" -> R.string.loading_compressing
+            "loading_trimming_silence" -> R.string.loading_trimming_silence
             "loading_gemini_processing" -> R.string.loading_gemini_processing
             "loading_groq_processing" -> R.string.loading_groq_processing
             "loading_compressing_pct" -> R.string.loading_compressing_pct

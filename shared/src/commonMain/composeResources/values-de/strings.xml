@@ -828,4 +828,5 @@
     <string name="storage_audio_artwork">Audio-Cover</string>
     <string name="settings_about_fork_notice">Community-Fork von Binot (MIT).</string>
     <string name="settings_blur_desc">Milchglas auf Leisten und Menüs.</string>
+    <string name="loading_trimming_silence">Stille wird entfernt…</string>
 </resources>

@@ -828,4 +828,5 @@
     <string name="storage_audio_artwork">Audio artwork</string>
     <string name="settings_about_fork_notice">Community fork of Binot (MIT).</string>
     <string name="settings_blur_desc">Frosted glass on bars and menus.</string>
+    <string name="loading_trimming_silence">Removing silences…</string>
 </resources>

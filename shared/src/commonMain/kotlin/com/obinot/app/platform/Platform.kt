@@ -52,8 +52,12 @@ expect suspend fun compressAudio(
     inputPath: String,
     outputPath: String,
     targetBitrate: Int,
-    onProgress: (percent: Int) -> Unit
+    onProgress: (percent: Int) -> Unit,
+    trimSilence: Boolean = false
 ): CompressedAudio?
+
+/** true si la plataforma puede quitar silencios al reencodear audio (Android). */
+expect val supportsAudioTrim: Boolean
 
 /** Stateful audio player used by the result screen. */
 interface AudioPlayerHandle {

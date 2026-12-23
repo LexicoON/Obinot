@@ -828,4 +828,5 @@
     <string name="storage_audio_artwork">Portadas de audio</string>
     <string name="settings_about_fork_notice">Fork comunitario de Binot (MIT).</string>
     <string name="settings_blur_desc">Cristal esmerilado en barras y menús.</string>
+    <string name="loading_trimming_silence">Quitando silencios…</string>
 </resources>
