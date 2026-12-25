@@ -11,6 +11,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.filled.Folder
 import com.obinot.app.ui.components.LocalFrostedBackdrop
 import com.obinot.app.ui.components.frostedSurface
@@ -988,12 +990,37 @@ fun HistoryScreen(
             ) {
                 val isFiltered = searchQuery.isNotEmpty() || (space != NoteEntity.SPACE_MYSPACE && selectedLabels.isNotEmpty())
 
-                // Cambio de pestaña directo (sin fade): el filtrado por espacio es
-                // síncrono con `space`, así nunca se pintan notas de Audio con la
-                // UI de MySpace ni se ve un parpadeo a negro.
+                // Cambio de pestaña con shared-axis suave + escala y fade:
+                // ambos árboles se componen durante la transición, así nunca
+                // queda un frame vacío ni se mezclan notas de espacios distintos.
                 val isMySpaceTab = space == NoteEntity.SPACE_MYSPACE && !selectionMode
+                val expoEase = com.obinot.app.ui.components.ObinotMotion.ExpressiveEase
                 Box(modifier = Modifier.fillMaxSize()) {
-                if (isMySpaceTab) {
+                AnimatedContent(
+                    targetState = isMySpaceTab,
+                    transitionSpec = {
+                        val toMySpace = targetState
+                        (fadeIn(tween(300, easing = expoEase)) +
+                            slideInHorizontally(tween(420, easing = expoEase)) { w ->
+                                if (toMySpace) w / 6 else -w / 6
+                            } +
+                            scaleIn(
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 300f),
+                                initialScale = 0.92f
+                            ))
+                            .togetherWith(
+                                fadeOut(tween(190)) +
+                                    slideOutHorizontally(tween(260, easing = expoEase)) { w ->
+                                        if (toMySpace) -w / 9 else w / 9
+                                    } +
+                                    scaleOut(tween(240), targetScale = 0.96f)
+                            )
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "history_space_switch",
+                    modifier = Modifier.fillMaxSize()
+                ) { tabIsMySpace ->
+                if (tabIsMySpace) {
                     val mySpaceIntroSeen by viewModel.mySpaceIntroSeen.collectAsState()
                     if (!mySpaceIntroSeen) {
                         MySpaceIntroDialog(onDismiss = { viewModel.dismissMySpaceIntro() })
@@ -1195,6 +1222,8 @@ fun HistoryScreen(
                     }
                 }
 
+                } // AnimatedContent space switch
+
                 if (isDragHovering) {
                     Box(
                         modifier = Modifier
@@ -1244,7 +1273,17 @@ fun HistoryScreen(
                 AnimatedContent(
                     targetState = mySpaceOverlay,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 16 }) togetherWith fadeOut(tween(140))
+                        val easing = com.obinot.app.ui.components.ObinotMotion.ExpressiveEase
+                        (fadeIn(tween(300, easing = easing)) +
+                            slideInVertically(tween(420, easing = easing)) { it / 7 } +
+                            scaleIn(
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 320f),
+                                initialScale = 0.94f
+                            )).togetherWith(
+                            fadeOut(tween(180)) +
+                                slideOutVertically(tween(240)) { it / 12 } +
+                                scaleOut(tween(220), targetScale = 0.98f)
+                        )
                     },
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize(),
