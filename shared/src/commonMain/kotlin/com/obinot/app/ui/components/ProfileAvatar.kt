@@ -21,10 +21,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.obinot.app.platform.PlatformUri
 
 /** Decodes the local avatar file into an [ImageBitmap] off the main thread. */
 @Composable
 expect fun rememberProfileImageBitmap(imagePath: String?): ImageBitmap?
+
+/** Decodes a picked image (first frame for GIFs) for the crop preview. */
+@Composable
+expect fun rememberAvatarPreviewBitmap(uri: PlatformUri?): ImageBitmap?
+
+/** Draws the saved avatar file, animating it when it is an animated GIF. */
+@Composable
+expect fun AvatarImageContent(imagePath: String, modifier: Modifier)
 
 /**
  * Local profile picture with a clean Material 3 monogram fallback.
@@ -37,8 +46,6 @@ fun ProfileAvatar(
     size: Dp = 48.dp,
     modifier: Modifier = Modifier
 ) {
-    val bitmap = rememberProfileImageBitmap(imagePath)
-
     val initial = remember(userName) {
         userName.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
     }
@@ -50,11 +57,9 @@ fun ProfileAvatar(
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+        if (!imagePath.isNullOrBlank()) {
+            AvatarImageContent(
+                imagePath = imagePath,
                 modifier = Modifier.fillMaxSize()
             )
         } else if (initial.isNotEmpty()) {

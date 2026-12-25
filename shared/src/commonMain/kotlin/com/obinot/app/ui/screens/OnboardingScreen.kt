@@ -143,6 +143,19 @@ fun OnboardingScreen(
     val profileAvatarPath by settingsViewModel.profileAvatarPath.collectAsState()
     val platformContext = rememberPlatformContext()
     val avatarPicker = rememberDocumentPicker(arrayOf("image/*"))
+    var pendingAvatarUri by remember { mutableStateOf<com.obinot.app.platform.PlatformUri?>(null) }
+
+    com.obinot.app.ui.components.AvatarCropDialog(
+        uri = pendingAvatarUri,
+        onDismiss = { pendingAvatarUri = null },
+        onConfirm = { crop, keepGif ->
+            val selected = pendingAvatarUri
+            pendingAvatarUri = null
+            if (selected != null) {
+                settingsViewModel.saveProfileAvatar(platformContext, selected, crop, keepGif)
+            }
+        }
+    )
 
     var nameInput by rememberSaveable { mutableStateOf("") }
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
@@ -354,7 +367,7 @@ fun OnboardingScreen(
                                 avatarPath = profileAvatarPath,
                                 onPickPhoto = {
                                     avatarPicker.launch { uri ->
-                                        if (uri != null) settingsViewModel.saveProfileAvatar(platformContext, uri)
+                                        if (uri != null) pendingAvatarUri = uri
                                     }
                                 }
                             ) { nameInput = it; mood = MOOD_ACTIVE }

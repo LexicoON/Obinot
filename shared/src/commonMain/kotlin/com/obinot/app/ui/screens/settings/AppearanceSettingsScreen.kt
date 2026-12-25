@@ -80,6 +80,19 @@ fun AppearanceSettingsScreen(
     var showColorPaletteSheet by remember { mutableStateOf(false) }
     var showAppLanguageSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
+    var pendingAvatarUri by remember { mutableStateOf<com.obinot.app.platform.PlatformUri?>(null) }
+
+    com.obinot.app.ui.components.AvatarCropDialog(
+        uri = pendingAvatarUri,
+        onDismiss = { pendingAvatarUri = null },
+        onConfirm = { crop, keepGif ->
+            val selected = pendingAvatarUri
+            pendingAvatarUri = null
+            if (selected != null) {
+                viewModel.saveProfileAvatar(platformContext, selected, crop, keepGif)
+            }
+        }
+    )
 
     val supportedAppLanguages = remember { AppLanguage.entries.toList() }
     val currentAppLanguage = remember(appLanguage) { AppLanguage.fromCode(appLanguage) }
@@ -103,7 +116,7 @@ fun AppearanceSettingsScreen(
                         .clip(CircleShape)
                         .bouncyClickable(pressedScale = 0.94f) {
                             avatarPicker.launch { uri ->
-                                if (uri != null) viewModel.saveProfileAvatar(platformContext, uri)
+                                if (uri != null) pendingAvatarUri = uri
                             }
                         }
                 ) {

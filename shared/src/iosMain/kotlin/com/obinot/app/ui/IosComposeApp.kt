@@ -315,8 +315,8 @@ private fun IosNavigationHost(
                             },
                             useNativePicker = false,
                             profileAvatarPath = profileAvatarPath,
-                            onPickProfileAvatar = { uri ->
-                                settingsViewModel.saveProfileAvatar(platformContext, uri)
+                            onPickProfileAvatar = { uri, crop, keepGif ->
+                                settingsViewModel.saveProfileAvatar(platformContext, uri, crop, keepGif)
                             },
                             onClearProfileAvatar = {
                                 settingsViewModel.clearProfileAvatar(platformContext)

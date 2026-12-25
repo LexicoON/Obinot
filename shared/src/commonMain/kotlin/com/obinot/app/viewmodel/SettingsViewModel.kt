@@ -17,6 +17,7 @@ import com.obinot.app.data.local.LocalDownloadState
 import com.obinot.app.data.local.allLocalModelFiles
 import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.platform.PlatformContext
+import com.obinot.app.platform.AvatarCrop
 import com.obinot.app.platform.PlatformUri
 import com.obinot.app.platform.appStrings
 import com.obinot.app.platform.deleteAvatarFile
@@ -24,7 +25,7 @@ import com.obinot.app.platform.downloadApk
 import com.obinot.app.platform.promptInstallApk
 import com.obinot.app.platform.readBackupArchive
 import com.obinot.app.platform.requiredPermissionsAfterRestore
-import com.obinot.app.platform.saveAvatarFromUri
+import com.obinot.app.platform.saveAvatarFromUriCropped
 import com.obinot.app.platform.writeBackupZip
 import com.obinot.app.platform.writeLegacyBackupZip
 import io.ktor.client.plugins.ResponseException
@@ -427,11 +428,16 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.saveUserName(name) }
     }
 
-    /** Copia la imagen elegida con el Photo Picker a filesDir/avatar.jpg (offline, sin permisos). */
-    fun saveProfileAvatar(context: PlatformContext, uri: PlatformUri) {
+    /** Guarda la foto elegida con el Photo Picker: recortada a 512×512 o conservando GIF animado. */
+    fun saveProfileAvatar(
+        context: PlatformContext,
+        uri: PlatformUri,
+        crop: AvatarCrop? = null,
+        keepAnimatedGif: Boolean = false
+    ) {
         viewModelScope.launch(ioDispatcher) {
             try {
-                val path = saveAvatarFromUri(context, uri)
+                val path = saveAvatarFromUriCropped(context, uri, crop, keepAnimatedGif)
                 if (path != null) {
                     settingsRepository.saveProfileAvatarPath(path)
                 }

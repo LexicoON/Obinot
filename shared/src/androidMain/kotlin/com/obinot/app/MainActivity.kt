@@ -556,8 +556,8 @@ fun BinotApp(appContainer: AppContainer, settingsViewModel: SettingsViewModel, m
                         },
                         useNativePicker = useNativePicker,
                         profileAvatarPath = profileAvatarPath,
-                        onPickProfileAvatar = { uri ->
-                            settingsViewModel.saveProfileAvatar(context.applicationContext, uri)
+                        onPickProfileAvatar = { uri, crop, keepGif ->
+                            settingsViewModel.saveProfileAvatar(context.applicationContext, uri, crop, keepGif)
                         },
                         onClearProfileAvatar = {
                             settingsViewModel.clearProfileAvatar(context.applicationContext)
