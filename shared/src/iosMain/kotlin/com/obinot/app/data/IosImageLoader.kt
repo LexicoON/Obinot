@@ -2,6 +2,9 @@ package com.obinot.app.data
 
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import com.obinot.app.platform.iosDocumentsDir
+import okio.Path.Companion.toPath
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import io.ktor.client.HttpClient
@@ -22,6 +25,12 @@ object IosImageLoader {
                 .components {
                     add(SvgDecoder.Factory())
                     add(KtorNetworkFetcherFactory(httpClient = { createHttpClient() }))
+                }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory((iosDocumentsDir() + "/image_cache").toPath())
+                        .maxSizeBytes(128L * 1024 * 1024)
+                        .build()
                 }
                 .build()
         }

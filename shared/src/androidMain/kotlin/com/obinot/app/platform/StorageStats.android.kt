@@ -31,10 +31,10 @@ actual suspend fun platformStorageStats(context: PlatformContext): StorageStats 
             databaseBytes = dbBytes,
             audioBytes = dirSize(audioDir),
             cacheBytes = dirSize(cacheDir),
-            imageCacheBytes = dirSize(File(cacheDir, "image_cache")),
-            wikipediaImagesBytes = dirSize(File(cacheDir, "media_cache/note_images")),
-            audioArtworkBytes = dirSize(File(cacheDir, "media_cache/audio_artwork")),
-            diagramCacheBytes = dirSize(File(cacheDir, "media_cache/diagrams")),
+            imageCacheBytes = dirSize(File(context.filesDir, "image_cache")),
+            wikipediaImagesBytes = dirSize(File(context.filesDir, "media_cache/note_images")),
+            audioArtworkBytes = dirSize(File(context.cacheDir, "media_cache/audio_artwork")),
+            diagramCacheBytes = dirSize(File(context.filesDir, "media_cache/diagrams")),
             aiModelsBytes = localModels.sumOf { it.sizeBytes },
             localModels = localModels
         )
@@ -42,5 +42,9 @@ actual suspend fun platformStorageStats(context: PlatformContext): StorageStats 
 
 actual suspend fun platformClearCache(context: PlatformContext): Unit = withContext(Dispatchers.IO) {
     context.cacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+    // Las cachés persistentes de imágenes/diagramas también se limpian cuando
+    // el usuario pulsa "Borrar caché" en Ajustes -> Almacenamiento.
+    runCatching { File(context.filesDir, "image_cache").deleteRecursively() }
+    runCatching { File(context.filesDir, "media_cache").deleteRecursively() }
     Unit
 }

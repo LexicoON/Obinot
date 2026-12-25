@@ -54,10 +54,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -496,7 +499,7 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
 
     val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "reactive_bg")
-    val animatedPhaseA by infinite.animateFloat(
+    val phaseAState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -505,7 +508,7 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_a"
     )
-    val animatedPhaseB by infinite.animateFloat(
+    val phaseBState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -514,10 +517,11 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_b"
     )
-    val phaseA = if (reduceMotion) 0.7f else animatedPhaseA
-    val phaseB = if (reduceMotion) 2.1f else animatedPhaseB
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        // Estados leídos en draw: el fondo no recompone la página en cada frame.
+        val phaseA = if (reduceMotion) 0.7f else phaseAState.value
+        val phaseB = if (reduceMotion) 2.1f else phaseBState.value
         val w = size.width
         val h = size.height
         val radiusBoost = 1f + animatedMood * 0.15f
@@ -727,6 +731,7 @@ private fun OnboardingBottomBar(
     nextLabelRes: StringResource,
     onNext: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val containerAlpha = if (blurEnabled) 0.72f else 0.92f
     val backdrop = LocalFrostedBackdrop.current
     val useGlass = blurEnabled && backdrop != null
@@ -792,7 +797,10 @@ private fun OnboardingBottomBar(
 
             Box {
                 BouncyButton(
-                    onClick = onNext,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onNext()
+                    },
                     enabled = nextEnabled,
                     modifier = Modifier.height(52.dp)
                 ) {
@@ -826,7 +834,7 @@ private fun OnboardingBottomBar(
 private fun SweepShimmer(modifier: Modifier = Modifier) {
     val reduceMotion = LocalReduceMotion.current
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val animatedProgress by transition.animateFloat(
+    val progressState = transition.animateFloat(
         initialValue = -0.4f,
         targetValue = 1.4f,
         animationSpec = infiniteRepeatable(
@@ -835,22 +843,27 @@ private fun SweepShimmer(modifier: Modifier = Modifier) {
         ),
         label = "shimmerProgress"
     )
-    val progress = if (reduceMotion) 0.5f else animatedProgress
 
-    Canvas(modifier = modifier) {
-        val bandWidth = size.width * 0.28f
-        val center = progress * size.width
-        val brush = Brush.horizontalGradient(
-            colors = listOf(
-                Color.Transparent,
-                Color.White.copy(alpha = 0.28f),
-                Color.Transparent
-            ),
-            startX = center - bandWidth / 2f,
-            endX = center + bandWidth / 2f
-        )
-        drawRect(brush = brush)
-    }
+    Box(
+        modifier = modifier.drawWithCache {
+            val bandWidth = (size.width * 0.28f).coerceAtLeast(24f)
+            val brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.28f),
+                    Color.Transparent
+                ),
+                startX = 0f,
+                endX = bandWidth
+            )
+            onDrawBehind {
+                val progress = if (reduceMotion) 0.5f else progressState.value
+                translate(left = progress * size.width - bandWidth / 2f) {
+                    drawRect(brush = brush, size = Size(bandWidth, size.height))
+                }
+            }
+        }
+    )
 }
 
 // ============================================================

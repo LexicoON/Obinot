@@ -3,6 +3,7 @@
 package com.obinot.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Row
@@ -115,6 +117,7 @@ import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.NoteImagesSection
 import com.obinot.app.ui.components.LocalFrostedBackdrop
 import com.obinot.app.ui.components.frostedSurface
+import com.obinot.app.ui.components.hairlineBorder
 import com.obinot.app.ui.components.MarkdownText
 import com.obinot.app.ui.components.TextExportSheet
 import com.obinot.app.ui.theme.readerBackgroundColor
@@ -334,7 +337,10 @@ fun MySpaceTabContent(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    com.obinot.app.ui.components.PhaseLoader(
+                        phase = com.obinot.app.ui.components.LoadPhase.PROCESSING,
+                        size = 24.dp
+                    )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = stringResource(Res.string.myspace_merge_ai_working),
@@ -649,7 +655,9 @@ fun SelectionActionChip(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
             Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
@@ -685,6 +693,7 @@ private fun FolderTile(
                 .height(64.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(chipBg)
+                .hairlineBorder(RoundedCornerShape(18.dp))
                 .combinedClickable(
                     interactionSource = pressSource,
                     indication = null,
@@ -735,6 +744,7 @@ private fun FolderTile(
         modifier = Modifier
             .height(64.dp)
             .then(backgroundModifier)
+            .hairlineBorder(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 12.dp, vertical = 0.dp)
     ) {
@@ -1183,7 +1193,10 @@ fun MySpaceEditorScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    com.obinot.app.ui.components.PhaseLoader(
+                        phase = com.obinot.app.ui.components.LoadPhase.PROCESSING,
+                        size = 24.dp
+                    )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         stringResource(Res.string.myspace_ai_working),
@@ -1584,10 +1597,10 @@ fun MoveToMySpaceSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (inProgress) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                    com.obinot.app.ui.components.PhaseLoader(
+                        phase = com.obinot.app.ui.components.LoadPhase.CHATTING,
+                        size = 22.dp,
+                        tint = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -1637,6 +1650,8 @@ private fun MoveModeCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (enabled) container else container.copy(alpha = 0.45f),
+        border = if (selected || !enabled) null
+        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth().combinedClickable(enabled = enabled, onClick = onClick)
     ) {
         Row(

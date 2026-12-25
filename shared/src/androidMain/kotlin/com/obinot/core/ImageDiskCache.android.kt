@@ -5,8 +5,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private fun imageDir(): File =
-    File(AndroidAppContext.appContext?.cacheDir ?: return File("/dev/null"), "media_cache/note_images").apply { mkdirs() }
+private fun imageDir(): File {
+    val ctx = AndroidAppContext.appContext ?: return File("/dev/null")
+    // Almacenamiento persistente (filesDir): la caché de Related images debe
+    // sobrevivir reinicios y no la borra el sistema por falta de espacio.
+    return File(ctx.filesDir, "media_cache/note_images").apply { mkdirs() }
+}
 
 private fun imageFileFor(key: String): String {
     val h = key.hashCode().toUInt().toString(16)

@@ -62,7 +62,7 @@ class BinotApplication : Application(), SingletonImageLoader.Factory {
             // nuevo al reabrir una nota y se refleja en Ajustes -> Almacenamiento.
             .diskCache {
                 DiskCache.Builder()
-                    .directory(java.io.File(context.cacheDir, "image_cache").absolutePath.toPath())
+                    .directory(java.io.File(context.filesDir, "image_cache").absolutePath.toPath())
                     .maxSizeBytes(128L * 1024 * 1024)
                     .build()
             }

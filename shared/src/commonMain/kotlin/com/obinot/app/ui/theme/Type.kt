@@ -134,7 +134,7 @@ fun obinotTypography(): Typography {
         labelSmall = TextStyle(
             fontFamily = lexend,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             lineHeight = 16.sp,
         ),
     )
