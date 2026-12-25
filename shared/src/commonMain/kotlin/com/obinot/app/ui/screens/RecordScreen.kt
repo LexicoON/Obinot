@@ -98,7 +98,7 @@ fun RecordScreen(
     onImportFile: suspend (PlatformUri) -> Int? = { null },
     useNativePicker: Boolean = false,
     profileAvatarPath: String? = null,
-    onPickProfileAvatar: (PlatformUri) -> Unit = {},
+    onPickProfileAvatar: (PlatformUri, com.obinot.app.platform.AvatarCrop?, Boolean) -> Unit = { _, _, _ -> },
     onClearProfileAvatar: () -> Unit = {},
     onSaveProfileName: (String) -> Unit = {}
 ) {
@@ -158,6 +158,7 @@ fun RecordScreen(
     var isDragHovering by remember { mutableStateOf(false) }
 
     val avatarPicker = rememberDocumentPicker(arrayOf("image/*"))
+    var pendingAvatarUri by remember { mutableStateOf<com.obinot.app.platform.PlatformUri?>(null) }
 
     val microphonePermission = rememberMicrophonePermission()
     val hasPermission = microphonePermission.hasPermission
@@ -943,13 +944,23 @@ fun RecordScreen(
         )
     }
 
+    com.obinot.app.ui.components.AvatarCropDialog(
+        uri = pendingAvatarUri,
+        onDismiss = { pendingAvatarUri = null },
+        onConfirm = { crop, keepGif ->
+            val selected = pendingAvatarUri
+            pendingAvatarUri = null
+            if (selected != null) onPickProfileAvatar(selected, crop, keepGif)
+        }
+    )
+
     if (showProfileDialog) {
         ProfileCustomizationDialog(
             userName = userName,
             profileAvatarPath = profileAvatarPath,
             onChoosePhoto = {
                 avatarPicker.launch { uri ->
-                    if (uri != null) onPickProfileAvatar(uri)
+                    if (uri != null) pendingAvatarUri = uri
                 }
             },
             onRemovePhoto = onClearProfileAvatar,

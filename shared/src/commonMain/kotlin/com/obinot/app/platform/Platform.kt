@@ -101,6 +101,38 @@ expect suspend fun replaceAudioFile(
 /** Copies the content behind [uri] into `filesDir/avatar.jpg`; returns its path or null. */
 expect suspend fun saveAvatarFromUri(context: PlatformContext, uri: PlatformUri): String?
 
+/** Metadata of a picked profile photo, used by the in-app crop dialog. */
+data class AvatarSourceInfo(
+    val width: Int,
+    val height: Int,
+    val isAnimatedGif: Boolean
+)
+
+/** Square crop rectangle in source pixels. */
+data class AvatarCrop(
+    val left: Int,
+    val top: Int,
+    val size: Int
+)
+
+/** Reads dimensions and whether the picked image is a GIF (animated-capable). */
+expect suspend fun inspectAvatarSource(context: PlatformContext, uri: PlatformUri): AvatarSourceInfo?
+
+/**
+ * Saves the picked image as the profile avatar:
+ * - GIF with [keepAnimatedGif] = true: copies the original bytes as `avatar.gif`
+ *   preserving the animation.
+ * - Otherwise: crops [crop] (or a centered square if null), scales to 512×512
+ *   and saves as `avatar.jpg`.
+ * Returns the saved file path or null.
+ */
+expect suspend fun saveAvatarFromUriCropped(
+    context: PlatformContext,
+    uri: PlatformUri,
+    crop: AvatarCrop?,
+    keepAnimatedGif: Boolean
+): String?
+
 /** Deletes `filesDir/avatar.jpg` when present. */
 expect suspend fun deleteAvatarFile(context: PlatformContext)
 

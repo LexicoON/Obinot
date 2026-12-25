@@ -7,6 +7,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 import okio.FileSystem
 import okio.Path.Companion.toPath
+import okio.buffer
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.Paint
+import org.jetbrains.skia.Rect as SkiaRect
+import org.jetbrains.skia.Surface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import platform.AVFAudio.AVAudioFile
@@ -265,6 +271,74 @@ actual suspend fun saveAvatarFromUri(context: PlatformContext, uri: PlatformUri)
 
 actual suspend fun deleteAvatarFile(context: PlatformContext) {
     iosDeleteFile(iosDocumentsDir() + "/avatar.jpg")
+    iosDeleteFile(iosDocumentsDir() + "/avatar.gif")
+}
+
+private fun iosIsGif(bytes: ByteArray): Boolean =
+    bytes.size >= 4 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+        bytes[2] == 'F'.code.toByte() && bytes[3] == '8'.code.toByte()
+
+actual suspend fun inspectAvatarSource(context: PlatformContext, uri: PlatformUri): AvatarSourceInfo? {
+    val source = (uri as? IosPlatformUri)?.path ?: return null
+    return withContext(Dispatchers.Default) {
+        try {
+            val bytes = FileSystem.SYSTEM.read(source.toPath()) { readByteArray() }
+            if (bytes.isEmpty()) return@withContext null
+            val image = Image.makeFromEncoded(bytes)
+            AvatarSourceInfo(image.width, image.height, iosIsGif(bytes))
+        } catch (_: Exception) { null }
+    }
+}
+
+actual suspend fun saveAvatarFromUriCropped(
+    context: PlatformContext,
+    uri: PlatformUri,
+    crop: AvatarCrop?,
+    keepAnimatedGif: Boolean
+): String? {
+    val source = (uri as? IosPlatformUri)?.path ?: return null
+    return withContext(Dispatchers.Default) {
+        try {
+            val docs = iosDocumentsDir()
+            val destJpg = "$docs/avatar.jpg"
+            val destGif = "$docs/avatar.gif"
+            val bytes = FileSystem.SYSTEM.read(source.toPath()) { readByteArray() }
+            if (bytes.isEmpty()) return@withContext null
+            if (keepAnimatedGif && iosIsGif(bytes)) {
+                iosDeleteFile(destGif)
+                if (iosCopyFile(source, destGif) && iosFileSize(destGif) > 0L) {
+                    iosDeleteFile(destJpg)
+                    return@withContext destGif
+                }
+                return@withContext null
+            }
+            val image = Image.makeFromEncoded(bytes)
+            val w = image.width
+            val h = image.height
+            if (w <= 0 || h <= 0) return@withContext null
+            val minSide = minOf(w, h)
+            val c = crop ?: AvatarCrop((w - minSide) / 2, (h - minSide) / 2, minSide)
+            val left = c.left.coerceIn(0, w - 1)
+            val top = c.top.coerceIn(0, h - 1)
+            val side = c.size.coerceAtLeast(1).coerceAtMost(minOf(w - left, h - top))
+            val surface = Surface.makeRasterN32Premul(512, 512)
+            val canvas = surface.canvas
+            canvas.drawImageRect(
+                image,
+                SkiaRect.makeXYWH(left.toFloat(), top.toFloat(), side.toFloat(), side.toFloat()),
+                SkiaRect.makeWH(512f, 512f),
+                Paint().apply { isAntiAlias = true }
+            )
+            val data = surface.makeImageSnapshot().encodeToData(EncodedImageFormat.JPEG, 90)
+                ?: return@withContext null
+            FileSystem.SYSTEM.sink(destJpg.toPath()).buffer().use { it.write(data.bytes) }
+            iosDeleteFile(destGif)
+            if (iosFileSize(destJpg) > 0L) destJpg else null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
 }
 
 actual suspend fun exportLocalFileToUri(

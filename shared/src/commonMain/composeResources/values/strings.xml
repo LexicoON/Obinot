@@ -409,6 +409,11 @@
     <string name="profile_photo_hint">Tap the avatar to change the photo.</string>
     <string name="profile_choose_photo">Choose photo</string>
     <string name="profile_remove_photo">Remove photo</string>
+    <string name="avatar_crop_title">Adjust profile photo</string>
+    <string name="avatar_crop_hint">Drag to move and pinch to zoom. The circle shows the result.</string>
+    <string name="avatar_crop_use">Use photo</string>
+    <string name="avatar_crop_gif_label">Animated GIF</string>
+    <string name="avatar_crop_gif_hint">The GIF is used as-is, keeping its animation. Turn off to crop it as a still image.</string>
 
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_subtitle">Theme, color and language</string>

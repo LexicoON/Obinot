@@ -2,11 +2,7 @@
 
 **Version 3.2.2 · versionCode 8 · Android + iOS**
 
-Release de fixes y pulimento: nuevo logo, más movimiento, mejor UI y caché offline real.
-
-### ✨ Nuevo branding
-- **Nuevo logo**: concha de nautilo/ammonite en estilo 3D arcilla (marfil cálido sobre fondo tinta), simplificada, sin la perla central.
-- Aplicado en **icono Android** (clásico, adaptativo en capas —fondo, foreground y monocromo para iconos temáticos— y todas las densidades), **splash** e **iOS** (normal, dark y tinted).
+Release de fixes y pulimento: más movimiento, mejor UI, foto de perfil con recorte/GIF y caché offline real.
 
 ### 🎬 Movimiento y UI
 - **Pantallas de carga/pensamiento rediseñadas** como una sola familia ("Ink & Spark"): anillos, barras cápsula, núcleo con chispas en órbita y puntos en cascada. Reemplazan los spinners genéricos en Grabar, MySpace y el "pensando" del editor; respetan Reducir movimiento y no asignan memoria por frame.
@@ -20,6 +16,10 @@ Release de fixes y pulimento: nuevo logo, más movimiento, mejor UI y caché off
 - **Whisper local offline**: si la transcripción en la nube falla por conexión, se ofrece una vez por nota re-transcribir localmente.
 - **MySpace**: `set_image_queries` también al mover notas, portada aleatoria/emoji para notas nuevas, merge/chat/crear nota enriquecidos; `update_note` y `update_note_title` solo se aplican con confirmación por botón.
 - **Texto en vivo (alpha)** desactivado mediante migración única.
+
+### 👤 Perfil
+- **Recorte de foto dentro de la app**: al elegir una foto de perfil se abre un diálogo para moverla/acercarla con máscara circular y guardarla en 512×512.
+- **GIF animados**: si elegís un GIF, se conserva la animación (opción activada por defecto); podés desactivarla para recortarlo como imagen fija.
 
 ### 📴 Offline y fixes
 - **Imágenes y diagramas offline de verdad**: las imágenes de Wikipedia, los SVG de Mermaid y la caché de imágenes ahora viven en almacenamiento persistente (Android `filesDir`, iOS `Documents`); sus metadatos también se guardan, así el carrusel y los diagramas siguen disponibles sin internet tras reiniciar.

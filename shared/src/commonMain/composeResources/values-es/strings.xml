@@ -409,6 +409,11 @@
     <string name="profile_photo_hint">Tocá el avatar para cambiar la foto.</string>
     <string name="profile_choose_photo">Elegir foto</string>
     <string name="profile_remove_photo">Quitar foto</string>
+    <string name="avatar_crop_title">Ajustar foto de perfil</string>
+    <string name="avatar_crop_hint">Arrastrá para mover y pellizcá para acercar. El círculo marca el resultado.</string>
+    <string name="avatar_crop_use">Usar foto</string>
+    <string name="avatar_crop_gif_label">GIF animado</string>
+    <string name="avatar_crop_gif_hint">Se usa el GIF tal cual, conservando la animación. Desactivalo para recortarlo como imagen fija.</string>
 
     <string name="settings_appearance">Apariencia</string>
     <string name="settings_appearance_subtitle">Tema, color e idioma</string>

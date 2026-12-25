@@ -1,5 +1,7 @@
 package com.obinot.app.platform
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import com.obinot.app.data.NoteEntity
 import com.obinot.app.utils.ImportExportHelper
@@ -68,7 +70,96 @@ actual suspend fun deleteAvatarFile(context: PlatformContext) {
         try {
             val appContext = context.applicationContext
             File(appContext.filesDir, "avatar.jpg").delete()
+            File(appContext.filesDir, "avatar.gif").delete()
+            File(appContext.filesDir, "avatar_tmp.jpg").delete()
         } catch (_: Exception) { }
+    }
+}
+
+private fun androidIsGif(context: PlatformContext, uri: PlatformUri): Boolean {
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val header = ByteArray(6)
+            val n = input.read(header)
+            n >= 4 && header[0] == 'G'.code.toByte() && header[1] == 'I'.code.toByte() &&
+                header[2] == 'F'.code.toByte() && header[3] == '8'.code.toByte()
+        } ?: false
+    } catch (_: Exception) { false }
+}
+
+actual suspend fun inspectAvatarSource(context: PlatformContext, uri: PlatformUri): AvatarSourceInfo? =
+    withContext(Dispatchers.IO) {
+        try {
+            val appContext = context.applicationContext
+            val isGif = androidIsGif(appContext, uri)
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            appContext.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, opts)
+            }
+            if (opts.outWidth > 0 && opts.outHeight > 0) {
+                AvatarSourceInfo(opts.outWidth, opts.outHeight, isGif)
+            } else null
+        } catch (_: Exception) { null }
+    }
+
+actual suspend fun saveAvatarFromUriCropped(
+    context: PlatformContext,
+    uri: PlatformUri,
+    crop: AvatarCrop?,
+    keepAnimatedGif: Boolean
+): String? = withContext(Dispatchers.IO) {
+    try {
+        val appContext = context.applicationContext
+        val resolver = appContext.contentResolver
+        val destJpg = File(appContext.filesDir, "avatar.jpg")
+        val destGif = File(appContext.filesDir, "avatar.gif")
+        val isGif = androidIsGif(appContext, uri)
+
+        if (isGif && keepAnimatedGif) {
+            val tmp = File(appContext.filesDir, "avatar_tmp.gif")
+            resolver.openInputStream(uri)?.use { input ->
+                tmp.outputStream().use { output -> input.copyTo(output) }
+            } ?: return@withContext null
+            if (tmp.length() <= 0L) { tmp.delete(); return@withContext null }
+            if (destGif.exists()) destGif.delete()
+            if (!tmp.renameTo(destGif)) { tmp.copyTo(destGif, overwrite = true); tmp.delete() }
+            if (destJpg.exists()) destJpg.delete()
+            return@withContext destGif.absolutePath
+        }
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val srcW = bounds.outWidth
+        val srcH = bounds.outHeight
+        if (srcW <= 0 || srcH <= 0) return@withContext null
+
+        var sample = 1
+        while (maxOf(srcW, srcH) / sample > 2048) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: return@withContext null
+        val bw = decoded.width
+        val bh = decoded.height
+        val scaleX = bw.toFloat() / srcW
+        val scaleY = bh.toFloat() / srcH
+        val minSide = minOf(srcW, srcH)
+        val c = crop ?: AvatarCrop((srcW - minSide) / 2, (srcH - minSide) / 2, minSide)
+        val left = (c.left * scaleX).toInt().coerceIn(0, (bw - 1).coerceAtLeast(0))
+        val top = (c.top * scaleY).toInt().coerceIn(0, (bh - 1).coerceAtLeast(0))
+        val side = maxOf(1, minOf((c.size * scaleX).toInt(), minOf(bw - left, bh - top)))
+        val cropped = Bitmap.createBitmap(decoded, left, top, side, side)
+        val scaled = if (side != 512) Bitmap.createScaledBitmap(cropped, 512, 512, true) else cropped
+
+        val tmp = File(appContext.filesDir, "avatar_tmp.jpg")
+        FileOutputStream(tmp).use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 90, out) }
+        if (tmp.length() <= 0L) { tmp.delete(); return@withContext null }
+        if (destJpg.exists()) destJpg.delete()
+        if (!tmp.renameTo(destJpg)) { tmp.copyTo(destJpg, overwrite = true); tmp.delete() }
+        if (destGif.exists()) destGif.delete()
+        destJpg.absolutePath
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
     }
 }
 
