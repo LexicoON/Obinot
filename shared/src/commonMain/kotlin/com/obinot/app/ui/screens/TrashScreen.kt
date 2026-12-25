@@ -400,21 +400,12 @@ private fun TrashEmptyState(modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 32.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(96.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(48.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
+            com.obinot.app.ui.components.EmptyStateArt(
+                icon = Icons.Outlined.Delete,
+                tint = MaterialTheme.colorScheme.error,
+                accent = MaterialTheme.colorScheme.errorContainer
+            )
+            Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(Res.string.trash_empty_title),
                 style = MaterialTheme.typography.headlineSmall,
@@ -463,11 +454,12 @@ fun TrashedNoteCard(
     )
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
         ),
-        border = if (borderColor > 0.5f) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (borderColor > 0.5f) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = modifier
             .graphicsLayer {
                 scaleX = cardScale.value

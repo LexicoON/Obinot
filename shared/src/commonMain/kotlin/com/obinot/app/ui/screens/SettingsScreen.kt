@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.obinot.app.resources.*
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.bouncyClickable
+import com.obinot.app.ui.components.hairlineBorder
 
 /**
  * Clean top-level Settings hub. Each row opens a focused sub-screen route.
@@ -128,6 +129,7 @@ private fun SettingsHubRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surface)
+            .hairlineBorder(RoundedCornerShape(20.dp))
             .bouncyClickable(pressedScale = 0.97f) { onClick() }
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
