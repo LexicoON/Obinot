@@ -8,6 +8,7 @@ import com.obinot.app.ui.components.infiniteRepeatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -772,15 +773,20 @@ fun RecordScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(24.dp)
+                            )
                             .padding(horizontal = 32.dp, vertical = 24.dp)
                     ) {
                         Icon(
                             Icons.Default.Audiotrack,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(52.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
@@ -789,6 +795,7 @@ fun RecordScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             stringResource(Res.string.record_drop_subtitle),
                             style = MaterialTheme.typography.bodySmall,
@@ -851,7 +858,7 @@ fun RecordScreen(
                     )
                     OutlinedTextField(
                         value = easterEggAnswer,
-                        onValueChange = { if (it.length <= 5) easterEggAnswer = it },
+                        onValueChange = { if (it.length <= 16) easterEggAnswer = it },
                         singleLine = true,
                         placeholder = { Text(stringResource(Res.string.record_egg_answer_hint)) },
                         shape = RoundedCornerShape(16.dp)
