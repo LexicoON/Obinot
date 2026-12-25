@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - 'dev'
-      - 'polishment-test'
     paths-ignore:
       - 'docs/**'
       - 'store-assets/**'
