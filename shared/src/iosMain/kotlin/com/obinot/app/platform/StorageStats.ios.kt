@@ -41,10 +41,10 @@ actual suspend fun platformStorageStats(context: PlatformContext): StorageStats 
             databaseBytes = dbBytes,
             audioBytes = audioBytes,
             cacheBytes = sizeOf(cacheDir),
-            imageCacheBytes = sizeOf("$cacheDir/image_cache"),
-            wikipediaImagesBytes = sizeOf("$cacheDir/media_cache/note_images"),
+            imageCacheBytes = sizeOf("$docs/image_cache"),
+            wikipediaImagesBytes = sizeOf("$docs/media_cache/note_images"),
             audioArtworkBytes = sizeOf("$cacheDir/media_cache/audio_artwork"),
-            diagramCacheBytes = sizeOf("$cacheDir/media_cache/diagrams")
+            diagramCacheBytes = sizeOf("$docs/media_cache/diagrams")
         )
     }
 
@@ -62,5 +62,13 @@ actual suspend fun platformClearCache(context: PlatformContext) {
             }
         } catch (_: Exception) {
         }
+        // También limpia las cachés persistentes de imágenes y diagramas.
+        try {
+            val docs = iosDocumentsDir().toPath()
+            listOf("image_cache", "media_cache").forEach { name ->
+                val p = docs / name
+                if (FileSystem.SYSTEM.exists(p)) runCatching { FileSystem.SYSTEM.deleteRecursively(p) }
+            }
+        } catch (_: Exception) { }
     }
 }

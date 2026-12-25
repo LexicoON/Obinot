@@ -10,46 +10,58 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 
 // ============================================================
 // Shimmer placeholder
 // ============================================================
 
+/**
+ * Placeholder de carga con barrido de luz tintado del tema (surfaceVariant +
+ * primary). Usa drawWithCache: el brush se construye una vez por tamaño y el
+ * frame solo traslada el canvas (sin allocations por frame).
+ */
 @Composable
 fun ShimmerBox(modifier: Modifier = Modifier) {
     val reduceMotion = LocalReduceMotion.current
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-    // Se lee dentro de drawBehind: anima solo la fase de dibujo sin
-    // recomponer el árbol de Compose en cada frame.
-    val offsetXState = infiniteTransition.animateFloat(
-        initialValue = -1000f,
-        targetValue = 2000f,
+    val progressState = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
+            animation = tween(ObinotMotion.SHIMMER, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_offset"
     )
 
-    val color1 = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-    val color2 = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+    val base = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
+    val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    val midTone = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .drawBehind {
-                val offsetX = if (reduceMotion) 700f else offsetXState.value
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(color1, color2, color1),
-                        start = Offset(offsetX, 0f),
-                        end = Offset(offsetX + 400f, 400f)
-                    )
+            .drawWithCache {
+                val bandWidth = (size.width * 0.55f).coerceAtLeast(48f)
+                val brush = Brush.linearGradient(
+                    colors = listOf(base, midTone, highlight, midTone, base),
+                    start = Offset.Zero,
+                    end = Offset(bandWidth, bandWidth * 0.65f)
                 )
+                onDrawBehind {
+                    drawRect(color = base)
+                    val p = if (reduceMotion) 0.35f else progressState.value
+                    val x = -bandWidth + p * (size.width + bandWidth)
+                    translate(left = x) {
+                        drawRect(brush = brush, size = Size(bandWidth, size.height))
+                    }
+                }
             }
     )
 }

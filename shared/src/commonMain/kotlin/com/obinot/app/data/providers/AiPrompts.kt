@@ -137,6 +137,10 @@ object AiPrompts {
                     put("type", "STRING")
                     put("description", "Full Markdown body of the new note")
                 }
+                putJsonObject("emoji") {
+                    put("type", "STRING")
+                    put("description", "One emoji that matches the note topic")
+                }
             }
             putJsonArray("required") {
                 add(kotlinx.serialization.json.JsonPrimitive("title"))
@@ -145,16 +149,24 @@ object AiPrompts {
         }
     )
 
-    /** Tool `set_image_queries`: la IA elige 0..6 entidades para las imágenes relacionadas. */
+    /**
+     * Tool `set_image_queries`: elige un emoji según el tema y 0..6 entidades
+     * para las imágenes relacionadas. Se usa una sola vez al analizar una nota
+     * o al pasarla a MySpace.
+     */
     fun setImageQueriesTool(): AiToolSpec = AiToolSpec(
         name = "set_image_queries",
-        description = "Choose 0 to 6 concrete visual search queries for images that would illustrate this note " +
-            "(characters, people, places, objects, key words or short phrases, whatever benefits from an image). " +
-            "Use concrete Wikipedia-friendly terms in the output language, prefer 3 to 6 terms when useful, " +
-            "and return an empty list only if no image would add value. Call this tool once.",
+        description = "Label this note once: choose ONE emoji that best represents its topic, and 0 to 6 concrete " +
+            "visual search queries for images that would illustrate it (characters, people, places, objects, " +
+            "key words or short phrases). Use concrete Wikipedia-friendly terms in the output language; prefer 3 to 6 " +
+            "terms when useful, and an empty queries list only if no image would add value. Call this tool once.",
         parameters = buildJsonObject {
             put("type", "OBJECT")
             putJsonObject("properties") {
+                putJsonObject("emoji") {
+                    put("type", "STRING")
+                    put("description", "One emoji that matches the note topic")
+                }
                 putJsonObject("queries") {
                     put("type", "ARRAY")
                     put("description", "0 to 6 short image search queries")
@@ -162,9 +174,67 @@ object AiPrompts {
                     putJsonObject("items") { put("type", "STRING") }
                 }
             }
-            putJsonArray("required") { add(kotlinx.serialization.json.JsonPrimitive("queries")) }
+            putJsonArray("required") {
+                add(kotlinx.serialization.json.JsonPrimitive("emoji"))
+                add(kotlinx.serialization.json.JsonPrimitive("queries"))
+            }
         }
     )
+
+    /** Tool `update_note`: la IA edita el cuerpo de una nota existente solo si el usuario lo pide. */
+    fun updateNoteTool(): AiToolSpec = AiToolSpec(
+        name = "update_note",
+        description = "Replace the body of an existing MySpace note. Call ONLY when the user explicitly asks to edit, " +
+            "rewrite, update or replace a note's content. Never edit a note unprompted. The app will ask the user " +
+            "to confirm before applying the change.",
+        parameters = buildJsonObject {
+            put("type", "OBJECT")
+            putJsonObject("properties") {
+                putJsonObject("title") {
+                    put("type", "STRING")
+                    put("description", "Current title of the note to edit")
+                }
+                putJsonObject("content") {
+                    put("type", "STRING")
+                    put("description", "Full new Markdown body for the note")
+                }
+            }
+            putJsonArray("required") {
+                add(kotlinx.serialization.json.JsonPrimitive("title"))
+                add(kotlinx.serialization.json.JsonPrimitive("content"))
+            }
+        }
+    )
+
+    /** Tool `update_note_title`: renombra una nota existente solo si el usuario lo pide. */
+    fun updateNoteTitleTool(): AiToolSpec = AiToolSpec(
+        name = "update_note_title",
+        description = "Rename an existing MySpace note. Call ONLY when the user explicitly asks to rename or change " +
+            "a note's title. Never rename unprompted. The app will ask the user to confirm before applying the change.",
+        parameters = buildJsonObject {
+            put("type", "OBJECT")
+            putJsonObject("properties") {
+                putJsonObject("title") {
+                    put("type", "STRING")
+                    put("description", "Current title of the note")
+                }
+                putJsonObject("new_title") {
+                    put("type", "STRING")
+                    put("description", "New short title for the note")
+                }
+            }
+            putJsonArray("required") {
+                add(kotlinx.serialization.json.JsonPrimitive("title"))
+                add(kotlinx.serialization.json.JsonPrimitive("new_title"))
+            }
+        }
+    )
+
+    /** Tools que se le pueden ofrecer a una IA local (sin edición, portadas ni creación). */
+    val LOCAL_TOOL_ALLOWLIST = setOf("set_topics", "save_notes", "set_image_queries")
+
+    fun toolsForLocal(tools: List<AiToolSpec>): List<AiToolSpec> =
+        tools.filter { it.name in LOCAL_TOOL_ALLOWLIST }
 
     /** Tool `set_cover`: permite a la IA personalizar la portada de una nota de MySpace. */
     fun setCoverTool(): AiToolSpec = AiToolSpec(

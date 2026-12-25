@@ -5,8 +5,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private fun diagramDir(): File =
-    File(AndroidAppContext.appContext?.cacheDir ?: return File("/dev/null"), "media_cache/diagrams").apply { mkdirs() }
+private fun diagramDir(): File {
+    val ctx = AndroidAppContext.appContext ?: return File("/dev/null")
+    // SVG de diagramas en filesDir para que los diagramas cacheados sigan
+    // disponibles offline tras reiniciar la app.
+    return File(ctx.filesDir, "media_cache/diagrams").apply { mkdirs() }
+}
 
 private fun fileNameFor(key: String): String {
     val h = key.hashCode().toUInt().toString(16)

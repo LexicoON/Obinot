@@ -137,7 +137,7 @@
     <string name="onboarding_provider_dynamic">Dinámico</string>
     <string name="onboarding_provider_groq_hint">Recomendado: rápido y amigable con tu privacidad. Groq no entrena con tu contenido ni guarda tus solicitudes por defecto.</string>
     <string name="onboarding_provider_gemini_hint">Para grabaciones muy largas. Su plan gratuito puede usar lo que enviás para mejorar productos de Google.</string>
-    <string name="onboarding_provider_dynamic_hint">Groq primero; Gemini solo para audio o texto muy largos. Rota claves cuando una llega a su límite.</string>
+    <string name="onboarding_provider_dynamic_hint">Necesita las dos claves: Groq para el uso diario y Gemini para audio o texto muy largos. Pegá las dos abajo; se rotan cuando una llega a su límite.</string>
     <string name="onboarding_get_api_key">Obtener clave API gratis</string>
     <string name="onboarding_api_key_hint">Pegá tu clave API acá</string>
     <string name="onboarding_last_thing_title">Ajustá tu audio.</string>
@@ -791,9 +791,8 @@
     <string name="settings_local_ram_detected">Recomendado: %4$s</string>
     <string name="settings_local_unavailable">La IA local está solo en Android por ahora.</string>
     <string name="settings_local_model_size">%1$s MB</string>
-    <string name="settings_local_tier_light_desc">4 GB+ de RAM · %1$s MB</string>
-    <string name="settings_local_tier_balanced_desc">6 GB+ de RAM · %1$s MB</string>
-    <string name="settings_local_tier_capable_desc">8 GB+ de RAM · %1$s MB</string>
+    <string name="settings_local_tier_balanced_desc">6 GB+ de RAM · %1$s MB · gama media y alta con poca RAM</string>
+    <string name="settings_local_tier_capable_desc">8 GB+ de RAM · %1$s MB · gama alta</string>
     <string name="local_download_failed">No se pudo descargar. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="settings_local_whisper_title">Whisper local</string>
     <string name="settings_local_whisper_switch">Usar Whisper local</string>
@@ -832,4 +831,11 @@
     <string name="local_whisper_offer_body">¿Re-transcribir esta nota con %1$s?</string>
     <string name="local_whisper_offer_accept">Usar Whisper local</string>
     <string name="local_whisper_offer_dismiss">Ahora no</string>
+    <string name="onboarding_api_key_gemini">Clave API de Gemini</string>
+    <string name="onboarding_api_key_groq">Clave API de Groq</string>
+    <string name="myspace_edit_confirm_title">¿Aplicar este cambio?</string>
+    <string name="myspace_edit_confirm_note">Nota: %1$s</string>
+    <string name="myspace_edit_confirm_new_title">Nuevo título: %1$s</string>
+    <string name="myspace_edit_confirm_new_content">Nuevo contenido:</string>
+    <string name="myspace_edit_confirm_apply">Aplicar</string>
 </resources>

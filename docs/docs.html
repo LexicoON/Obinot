@@ -114,12 +114,11 @@ d.setAttribute('data-theme',t);})();
     <div class="manual-table-wrap"><table class="manual-table">
       <thead><tr><th data-i18n="manual.local.col.model">Model</th><th data-i18n="manual.local.col.ram">RAM</th><th data-i18n="manual.local.col.size">Download</th><th data-i18n="manual.local.col.what">What to expect</th></tr></thead>
       <tbody>
-        <tr><td><b>LFM2.5 1.2B QAD</b></td><td>4 GB+</td><td>~696 MB</td><td data-i18n="manual.local.light.b">Light tier. Coherent for summaries, analysis and chat on low-end and mid-range phones; best choice under 6 GB.</td></tr>
-        <tr><td><b>Qwen3.5 2B Q4</b></td><td>6 GB+</td><td>~1.3 GB</td><td data-i18n="manual.local.balanced.b">Balanced tier. A 2B non-thinking model with stronger instruction following; recommended for 6–8 GB phones.</td></tr>
-        <tr><td><b>LFM2.5 2.6B QAD</b></td><td>8 GB+</td><td>~1.6 GB</td><td data-i18n="manual.local.capable.b">Capable tier. A reasoning model that thinks before answering: best local quality, slower answers; meant for 8 GB+ flagships.</td></tr>
+        <tr><td><b>Qwen3.5 2B Q4</b></td><td>6 GB+</td><td>~1.3 GB</td><td data-i18n="manual.local.balanced.b">Mid-range tier, also for high-end phones with less RAM. A 2B non-thinking model with stronger instruction following; recommended for 6–8 GB phones and flagship chips with 6 GB.</td></tr>
+        <tr><td><b>LFM2.5 2.6B QAD</b></td><td>8 GB+</td><td>~1.6 GB</td><td data-i18n="manual.local.capable.b">High-end tier. A reasoning model that thinks before answering: best local quality, slower answers; meant for 8 GB+ flagships.</td></tr>
       </tbody>
     </table></div>
-    <p data-i18n="manual.local.models.why">We retired the 230M/350M models (answers were not coherent enough) and the 2.6B Q5 (almost the same size as QAD but heavier), so every remaining tier is usable on real phones without pushing Android to kill the app. A model is loaded in memory in addition to the app itself; do not pick a tier above your phone's RAM.</p>
+    <p data-i18n="manual.local.models.why">We retired the 230M/350M models (answers were not coherent enough), the 1.2B model (low-end tier) and the 2.6B Q5 (almost the same size as QAD but heavier), so every remaining tier is usable on real phones without pushing Android to kill the app. A model is loaded in memory in addition to the app itself; do not pick a tier above your phone's RAM.</p>
     <h3 data-i18n="manual.local.whisper.t">Local Whisper transcription</h3>
     <p data-i18n="manual.local.whisper.b">Whisper is available on any Android phone, flagship or not, independent of the text model. Pick a size based on what you need:</p>
     <div class="manual-table-wrap"><table class="manual-table">
@@ -180,7 +179,7 @@ d.setAttribute('data-theme',t);})();
     <ul class="manual-list">
       <li data-i18n="manual.fix.key">“API key required”: add a key in Settings → AI, or switch to Local mode and download a model.</li>
       <li data-i18n="manual.fix.long">Audio too long for Groq: enable compression, or use Gemini/Dynamic.</li>
-      <li data-i18n="manual.fix.slow">Local model slow or app closing: choose a lower tier (1.2B under 6 GB; Qwen3.5 2B on 6–8 GB; 2.6B only on 8 GB+), close other apps, or keep local AI for shorter notes.</li>
+      <li data-i18n="manual.fix.slow">Local model slow or app closing: try Qwen3.5 2B on 6–8 GB (and on flagships with less RAM); use LFM2.5 2.6B only on 8 GB+ phones, close other apps, or keep local AI for shorter notes.</li>
       <li data-i18n="manual.fix.lang">Language: Android in-app picker; iOS follows system language (Android-only controls stay hidden on iOS).</li>
     </ul>
     <p data-i18n="manual.more" data-i18n-html>Looking for installation or free API keys? See the <a href="guide.html">setup guide</a>, the <a href="faq.html">FAQ</a>, or open an issue on <a href="https://github.com/LexicoON/Obinot/issues" rel="noopener">GitHub</a>.</p>

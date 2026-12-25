@@ -19,7 +19,11 @@ import com.obinot.app.data.providers.ProviderHttp
 import com.obinot.app.data.providers.ProviderRouter
 import com.obinot.app.data.local.LocalAiEngine
 import com.obinot.app.data.local.LocalAiState
+import com.obinot.app.data.local.LocalPrompts
+import com.obinot.app.data.providers.imageQueries
+import com.obinot.app.data.providers.noteEmoji
 import com.obinot.app.ui.screens.MySpaceCover
+import com.obinot.app.ui.screens.randomMySpaceCover
 import com.obinot.app.ui.screens.toJson
 import com.obinot.core.data.TextChunker
 import com.obinot.core.data.providers.ProviderCapability
@@ -48,6 +52,13 @@ import com.obinot.app.platform.PlatformContext
 import com.obinot.app.platform.PlatformUri
 import com.obinot.app.platform.copyUriToCacheFile
 import com.obinot.app.platform.ioDispatcher
+
+data class PendingMySpaceEdit(
+    val noteId: Int,
+    val noteTitle: String,
+    val newTitle: String? = null,
+    val newContent: String? = null
+)
 
 class HistoryViewModel(
     private val repository: NoteRepository,
@@ -581,16 +592,18 @@ class HistoryViewModel(
 
     suspend fun createMySpaceNote(title: String, body: String, folderId: Long?, coverJson: String?): Int =
         withContext(ioDispatcher) {
-            repository.insert(
+            val id = repository.insert(
                 NoteEntity(
                     title = title,
                     rawText = body,
                     summary = null,
                     space = NoteEntity.SPACE_MYSPACE,
                     folderId = folderId,
-                    coverJson = coverJson
+                    coverJson = coverJson ?: randomMySpaceCover().toJson()
                 )
             ).toInt()
+            enrichMySpaceNotesAsync(listOf(id))
+            id
         }
 
     suspend fun updateMySpaceNote(note: NoteEntity, title: String, body: String, coverJson: String?) =
@@ -722,6 +735,7 @@ class HistoryViewModel(
             if (notes.isEmpty()) return@withContext false
             val first = notes.first()
             val audioPaths = notes.mapNotNull { it.audioPath }
+            val movedIds = mutableListOf<Int>()
 
             fun buildSourceText(): String = notes.joinToString("\n\n---\n\n") { n ->
                 val header = n.title.takeIf { it.isNotBlank() }?.let { "# $it\n" } ?: ""
@@ -742,11 +756,13 @@ class HistoryViewModel(
                         val body = cleanNoteText(n.summary?.takeIf { it.isNotBlank() } ?: n.rawText)
                         header + body.take(AI_OUTLINE_EXCERPT_CHARS)
                     }.take(AI_OUTLINE_MAX_CHARS)
+                    val allowTools = !LocalAiState.localTextOnly
                     val outlinePrompt = "Read these personal study notes and identify their main broad topics in $aiLanguage. " +
                         "Group related subtopics under general subjects. Prefer the FEWEST topics/notes that still organize the material " +
                         "(usually 1 to 4; use 1 if it is all one subject), but do not merge genuinely different subjects if that would lose information. " +
                         "Titles: 2-6 words. " +
-                        "If the set_topics tool is available, call it with the topics. Otherwise output ONLY lines in this exact format, " +
+                        (if (allowTools) "If the set_topics tool is available, call it with the topics. Otherwise " else "") +
+                        "Output ONLY lines in this exact format, " +
                         "no numbering, no preamble, no closing remarks:\n" +
                         "=== TOPIC: <topic title> ==="
                     val topicRegex = Regex("(?im)^\\s*={2,}\\s*TOPIC:\\s*(.+?)\\s*={2,}\\s*$")
@@ -777,8 +793,8 @@ class HistoryViewModel(
                             "Rewrite the user's content as Markdown section(s) under the SAME topic titles (copy each title EXACTLY as listed). " +
                             "Merge all subtopics, definitions, examples and details into the corresponding broad topic; keep every fact and write clean Markdown with short headings and lists. " +
                             "If the content covers several topics, split it accordingly. Do not invent new topic titles and do not omit content. " +
-                            "If the save_notes tool is available, call it once with one entry per topic (title + Markdown content). " +
-                            "Otherwise output ONLY sections in this exact format, no preamble, no closing remarks:\n" +
+                            (if (allowTools) "If the save_notes tool is available, call it once with one entry per topic (title + Markdown content). " else "Output the sections directly. ") +
+                            "Output ONLY sections in this exact format, no preamble, no closing remarks:\n" +
                             "=== NOTE: <exact topic title> ===\n<Markdown body>"
                         val bodiesByTopic = LinkedHashMap<String, MutableList<String>>()
                         var totalSections = 0
@@ -859,8 +875,8 @@ class HistoryViewModel(
                             "Group by GENERAL SUBJECT, merging subtopics, definitions, examples and consecutive explanations of the same subject into one note. " +
                             "Prefer FEWER, more complete notes: usually 1 to 4 broad notes for the whole material (e.g. 10 biology notes about plants, fungi, cells usually become 1 to 4 notes), but create more if the material truly covers more distinct subjects. " +
                             "Never create a separate note for each definition, list, formula or subtopic, and NEVER omit information: every fact must end up in a note. " +
-                            "If the save_notes tool is available, call it once with the resulting notes (title + Markdown content). " +
-                            "Otherwise output ONLY notes in this exact format, no preamble, no closing remarks:\n" +
+                            (if (allowTools) "If the save_notes tool is available, call it once with the resulting notes (title + Markdown content). " else "Output the notes directly. ") +
+                            "Output ONLY notes in this exact format, no preamble, no closing remarks:\n" +
                             "=== NOTE: <broad subject title> ===\n<Markdown body>\n\n=== NOTE: <next broad subject title> ===\n<Markdown body>"
                         chunks.forEachIndexed { index, chunk ->
                             val chunkText = chunk.joinToString("\n\n---\n\n") { (t, body) ->
@@ -914,10 +930,11 @@ class HistoryViewModel(
                                 label = null,
                                 space = NoteEntity.SPACE_MYSPACE,
                                 folderId = folderId,
-                                coverJson = first.coverJson
+                                coverJson = randomMySpaceCover().toJson()
                             )
                         ).toInt()
                     }
+                    movedIds.addAll(createdIds)
                     notes.forEach { repository.deleteById(it.id) }
                     pendingUndo = MoveUndo(originals = notes, createdIds = createdIds, audioPaths = audioPaths)
                 }
@@ -930,9 +947,10 @@ class HistoryViewModel(
                             label = null,
                             space = NoteEntity.SPACE_MYSPACE,
                             folderId = folderId,
-                            coverJson = first.coverJson
+                            coverJson = randomMySpaceCover().toJson()
                         )
                     ).toInt()
+                    movedIds.add(newId)
                     notes.forEach { repository.deleteById(it.id) }
                     pendingUndo = MoveUndo(originals = notes, createdIds = listOf(newId), audioPaths = audioPaths)
                 }
@@ -943,19 +961,24 @@ class HistoryViewModel(
                         // análisis se perdía.
                         val analysis = n.summary?.takeIf { it.isNotBlank() }
                         val body = cleanNoteText(analysis ?: n.rawText)
+                        val existingImgField = n.summary
+                            ?.let { Regex("<!--BINOT_META:([^>]*?)-->").find(it)?.groupValues?.getOrNull(1) }
+                            ?.split('|')
+                            ?.firstOrNull { it.startsWith("IMG:") }
                         repository.update(
                             n.copy(
                                 rawText = body,
-                                summary = null,
+                                summary = existingImgField?.let { "<!--BINOT_META:$it-->" },
                                 originalRawText = if (analysis != null) n.rawText else n.originalRawText,
                                 space = NoteEntity.SPACE_MYSPACE,
                                 folderId = folderId,
-                                coverJson = n.coverJson,
+                                coverJson = n.coverJson ?: randomMySpaceCover().toJson(),
                                 audioPath = null,
-                                emoji = null,
+                                emoji = n.emoji,
                                 highlightsInfo = null
                             )
                         )
+                        movedIds.add(n.id)
                     }
                     pendingUndo = MoveUndo(originals = notes, createdIds = emptyList(), audioPaths = audioPaths)
                 }
@@ -965,6 +988,8 @@ class HistoryViewModel(
                 delay(8000)
                 audioPaths.forEach { deleteLocalFile(it) }
             }
+            /** Emoji + consultas de imágenes para las notas que acaban de llegar a MySpace. */
+            enrichMySpaceNotesAsync(movedIds)
             _moveEvent.value = MySpaceMoveEvent(count = notes.size, mode = mode)
             true
         }
@@ -1045,19 +1070,149 @@ class HistoryViewModel(
     ): AiToolResponse? = runCatching {
         val provider = settingsRepository?.aiProviderFlow?.first() ?: 1
         val map = apiKeysFor(provider)
-        val useLocal = preferLocal && localChatReady()
+        val useLocal = (preferLocal && localChatReady()) || (LocalAiState.localTextOnly && localChatReady())
         if (map.isEmpty() && !LocalAiState.localTextOnly && !useLocal && !LocalAiState.fallbackReady) return@runCatching null
+        val effectiveTools = if (useLocal || LocalAiState.localTextOnly) {
+            // Las IAs locales solo ven un subconjunto mínimo de tools.
+            AiPrompts.toolsForLocal(tools)
+        } else tools
+        if (effectiveTools.isEmpty()) return@runCatching null
         ProviderRouter.default().generateWithToolsWithFallback(
             capability = capability,
             apiKeys = map,
             systemPrompt = systemPrompt,
             userPrompt = userPrompt,
-            tools = tools,
+            tools = effectiveTools,
             maxOutputTokens = maxOutputTokens,
             temperature = temperature,
             preferredProviderId = if (useLocal) "local" else preferredFor(provider)
         )
     }.getOrNull()
+
+    // ============================================================
+    // EDICIÓN CONFIRMADA POR EL USUARIO (tools update_note / update_note_title)
+    // ============================================================
+
+    private val _pendingChatEdit = MutableStateFlow<PendingMySpaceEdit?>(null)
+    val pendingChatEdit: StateFlow<PendingMySpaceEdit?> = _pendingChatEdit.asStateFlow()
+
+    fun dismissPendingChatEdit() {
+        _pendingChatEdit.value = null
+    }
+
+    fun confirmPendingChatEdit() {
+        val pending = _pendingChatEdit.value ?: return
+        _pendingChatEdit.value = null
+        viewModelScope.launch(ioDispatcher) {
+            val note = repository.getNoteById(pending.noteId) ?: return@launch
+            var updated = note
+            if (pending.newContent != null) {
+                val originalSummary = updated.summary
+                val clean = originalSummary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trim().orEmpty()
+                updated = if (originalSummary != null && clean.isNotBlank()) {
+                    val meta = Regex("<!--BINOT_META:.*?-->").find(originalSummary)?.value
+                    updated.copy(summary = pending.newContent.trimEnd() + (if (meta != null) "\n\n$meta" else ""))
+                } else {
+                    updated.copy(rawText = pending.newContent.trimEnd())
+                }
+            }
+            if (pending.newTitle != null) {
+                updated = updated.copy(title = pending.newTitle.trim().take(120))
+            }
+            repository.update(updated.copy(timestamp = platformNowMillis()))
+        }
+    }
+
+    // ============================================================
+    // ETIQUETAS VISUALES DE MYSPACE (emoji + imágenes + portada)
+    // ============================================================
+
+    private fun sanitizeEmoji(raw: String?): String? {
+        val token = raw?.trim()?.split(Regex("\\s+"))?.firstOrNull()
+            ?.trim('"', '\'', '.', ' ') ?: return null
+        if (token.isBlank() || token.length > 12) return null
+        if (token.any { it.isLetterOrDigit() }) return null
+        return token
+    }
+
+    private fun extractImageQueriesFromNote(note: NoteEntity): List<String> {
+        val raw = note.summary?.takeIf { it.isNotBlank() } ?: note.rawText
+        val content = Regex("<!--BINOT_META:([^>]*?)-->").find(raw)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val field = content.split('|').firstOrNull { it.startsWith("IMG:") } ?: return emptyList()
+        return field.removePrefix("IMG:").split(';').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(6)
+    }
+
+    private suspend fun localEmojiForText(text: String): String? {
+        if (!localChatReady() || LocalAiState.selectedLlm.reasoning) return null
+        val raw = runCatching {
+            ProviderRouter.default().generateTextWithFallback(
+                capability = ProviderCapability.TITLE,
+                apiKeys = emptyMap(),
+                systemPrompt = LocalPrompts.emoji(),
+                userPrompt = "Texto:\n${cleanNoteText(text).take(400)}",
+                maxOutputTokens = 64,
+                temperature = 0.2f,
+                preferredProviderId = "local"
+            )
+        }.getOrNull()
+        return sanitizeEmoji(raw)
+    }
+
+    /** Asigna emoji, consultas de imagen y portada aleatoria a una nota de MySpace. */
+    private suspend fun enrichMySpaceNote(note: NoteEntity) {
+        val existingQueries = extractImageQueriesFromNote(note)
+        val needsEmoji = note.emoji.isNullOrBlank()
+        val needsQueries = existingQueries.isEmpty()
+        val language = settingsRepository?.let {
+            SettingsRepository.resolveAiLanguage(it.aiLanguageFlow.first())
+        } ?: "English"
+        val text = cleanNoteText(note.summary?.takeIf { it.isNotBlank() } ?: note.rawText).take(5000)
+        var emoji: String? = null
+        var queries: List<String> = existingQueries
+        if (!LocalAiState.localTextOnly && text.isNotBlank()) {
+            val toolResponse = generateToolsWithAi(
+                capability = ProviderCapability.TITLE,
+                systemPrompt = "Label this personal note in $language. Call set_image_queries once with ONE emoji " +
+                    "that best represents its topic and 0 to 6 concrete Wikipedia-friendly image search terms " +
+                    "(characters, people, places, objects, key words or short phrases).",
+                userPrompt = "Nota:\n$text",
+                tools = listOf(AiPrompts.setImageQueriesTool()),
+                maxOutputTokens = 220,
+                temperature = 0.2f
+            )
+            emoji = toolResponse.noteEmoji()
+            if (needsQueries) queries = toolResponse.imageQueries()
+        } else if (needsEmoji && text.isNotBlank()) {
+            emoji = localEmojiForText(text)
+        }
+        val metaInner = if (queries.isNotEmpty()) "IMG:${queries.joinToString(";")}" else ""
+        val originalSummary = note.summary
+        val cleanSummary = originalSummary?.replace(Regex("<!--BINOT_META:.*?-->"), "")?.trim().orEmpty()
+        val newSummary = when {
+            metaInner.isNotEmpty() && cleanSummary.isNotBlank() -> "$cleanSummary\n\n<!--BINOT_META:$metaInner-->"
+            metaInner.isNotEmpty() -> "<!--BINOT_META:$metaInner-->"
+            cleanSummary.isNotBlank() -> cleanSummary
+            else -> originalSummary
+        }
+        val updated = note.copy(
+            emoji = note.emoji?.takeIf { it.isNotBlank() } ?: emoji,
+            summary = newSummary,
+            coverJson = note.coverJson ?: randomMySpaceCover().toJson()
+        )
+        if (updated != note) repository.update(updated)
+    }
+
+    private fun enrichMySpaceNotesAsync(ids: List<Int>) {
+        val unique = ids.distinct()
+        if (unique.isEmpty()) return
+        viewModelScope.launch(ioDispatcher) {
+            unique.forEach { id ->
+                runCatching {
+                    repository.getNoteById(id)?.let { enrichMySpaceNote(it) }
+                }
+            }
+        }
+    }
 
     // ============================================================
     // CHAT DE MYSPACE (todas las notas de la carpeta actual)
@@ -1131,7 +1286,8 @@ class HistoryViewModel(
                 """.trimIndent() else """
                     You are the AI assistant inside a folder of personal notes in Obinot.
                     Answer in $aiLanguage. Base your answers ONLY on the notes below; if something is not there, say so.
-                    If the user explicitly asks you to create/save/write a note, call the create_note tool with a short title and the full Markdown content.
+                    If the user explicitly asks you to create/save/write a note, call the create_note tool with a short title, the full Markdown content and one emoji for its topic.
+                    If the user explicitly asks to edit, rewrite or replace the content of an existing note, call update_note with its current title and the full new Markdown content. If they explicitly ask to rename or change the title, call update_note_title with the current title and new_title. Never edit or rename a note unless the user explicitly asks; the app shows a confirmation button before applying these changes.
                     If the user asks to change/customize a cover or portada, call the set_cover tool with the note title and the chosen pattern (0-5), palette (0-5) and font (0-7). Patterns are abstract art styles; palettes are 0 lavender, 1 mint, 2 peach, 3 dark cyan, 4 warm black, 5 paper; fonts are 0 Fraunces, 1 Instrument Serif, 2 Bricolage, 3 Gabarito, 4 Story Script, 5 JetBrains Mono, 6 Press Start 2P, 7 VT323.
                     Be concise: short paragraphs or bullet lists. Use Markdown. Do not add a preamble.
                     You cannot delete or move notes; if asked, explain what you can do.
@@ -1149,25 +1305,46 @@ class HistoryViewModel(
                     capability = ProviderCapability.CHAT,
                     systemPrompt = systemPrompt,
                     userPrompt = userPrompt,
-                    tools = listOf(AiPrompts.createNoteTool(), AiPrompts.setCoverTool())
+                    tools = listOf(
+                        AiPrompts.createNoteTool(),
+                        AiPrompts.setCoverTool(),
+                        AiPrompts.updateNoteTool(),
+                        AiPrompts.updateNoteTitleTool()
+                    )
                 )
                 val createdTitles = mutableListOf<String>()
                 val updatedCovers = mutableListOf<String>()
+                var pendingEdit: PendingMySpaceEdit? = null
+                var pendingEditReply: String? = null
+                fun resolveTargetNote(titleArg: String): NoteEntity? =
+                    notes.firstOrNull { it.title.equals(titleArg, ignoreCase = true) }
+                        ?: notes.firstOrNull {
+                            titleArg.isNotBlank() && (it.title.contains(titleArg, ignoreCase = true) || titleArg.contains(it.title, ignoreCase = true))
+                        }
+                        ?: notes.firstOrNull {
+                            val needle = titleArg.split(" ").firstOrNull { w -> w.length >= 3 }.orEmpty()
+                            needle.isNotBlank() && it.title.contains(needle, ignoreCase = true)
+                        }
+                        ?: if (notes.size == 1) notes.first() else null
                 toolResponse?.toolCalls?.forEach { call ->
                     if (call.name == "create_note") {
                         val title = (call.arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
                         val content = (call.arguments["content"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
                         if (content.isNotBlank()) {
-                            repository.insert(
+                            val emojiArg = sanitizeEmoji((call.arguments["emoji"] as? JsonPrimitive)?.contentOrNull)
+                            val newId = repository.insert(
                                 NoteEntity(
                                     title = title.ifBlank { "Nota IA" }.take(120),
                                     rawText = content,
                                     summary = null,
                                     label = null,
                                     space = NoteEntity.SPACE_MYSPACE,
-                                    folderId = folderId
+                                    folderId = folderId,
+                                    emoji = emojiArg,
+                                    coverJson = randomMySpaceCover().toJson()
                                 )
-                            )
+                            ).toInt()
+                            enrichMySpaceNotesAsync(listOf(newId))
                             createdTitles += title.ifBlank { "Nota IA" }
                         }
                     } else if (call.name == "set_cover") {
@@ -1178,23 +1355,48 @@ class HistoryViewModel(
                             .coerceIn(0, 5)
                         val font = ((call.arguments["font"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: 0)
                             .coerceIn(0, 7)
-                        val target = notes.firstOrNull { it.title.equals(titleArg, ignoreCase = true) }
-                            ?: notes.firstOrNull {
-                                titleArg.isNotBlank() && (it.title.contains(titleArg, ignoreCase = true) || titleArg.contains(it.title, ignoreCase = true))
-                            }
-                            ?: notes.firstOrNull {
-                                val needle = titleArg.split(" ").firstOrNull { w -> w.length >= 3 }.orEmpty()
-                                needle.isNotBlank() && it.title.contains(needle, ignoreCase = true)
-                            }
-                            ?: if (notes.size == 1) notes.first() else null
+                        val target = resolveTargetNote(titleArg)
                         if (target != null) {
                             val cover = MySpaceCover(pattern, palette, font).toJson()
                             repository.update(target.copy(coverJson = cover))
                             updatedCovers += target.title.ifBlank { "Nota" }
                         }
+                    } else if (call.name == "update_note") {
+                        val titleArg = (call.arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        val content = (call.arguments["content"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        val target = resolveTargetNote(titleArg)
+                        if (target != null && content.isNotBlank()) {
+                            val current = pendingEdit?.takeIf { it.noteId == target.id }
+                            pendingEdit = PendingMySpaceEdit(
+                                noteId = target.id,
+                                noteTitle = target.title.ifBlank { "Nota" },
+                                newTitle = current?.newTitle,
+                                newContent = content
+                            )
+                        }
+                    } else if (call.name == "update_note_title") {
+                        val titleArg = (call.arguments["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        val newTitle = (call.arguments["new_title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                        val target = resolveTargetNote(titleArg)
+                        if (target != null && newTitle.isNotBlank()) {
+                            val current = pendingEdit?.takeIf { it.noteId == target.id }
+                            pendingEdit = PendingMySpaceEdit(
+                                noteId = target.id,
+                                noteTitle = target.title.ifBlank { "Nota" },
+                                newTitle = newTitle.take(120),
+                                newContent = current?.newContent
+                            )
+                        }
                     }
                 }
-                var reply = toolResponse?.text?.trim()?.takeIf { it.isNotBlank() }
+                if (pendingEdit != null) {
+                    _pendingChatEdit.value = pendingEdit
+                    val line = "✏️ ${pendingEdit!!.noteTitle}"
+                    val prev = toolResponse?.text?.trim()?.takeIf { it.isNotBlank() }
+                    // El cambio se aplica solo cuando el usuario lo confirma en el botón.
+                    pendingEditReply = prev?.let { "$it\n\n$line" } ?: line
+                }
+                var reply = pendingEditReply ?: toolResponse?.text?.trim()?.takeIf { it.isNotBlank() }
                 if (createdTitles.isNotEmpty()) {
                     val createdLine = "✅ " + createdTitles.joinToString(", ")
                     reply = if (reply != null) "$reply\n\n$createdLine" else createdLine
@@ -1336,10 +1538,11 @@ class HistoryViewModel(
                     label = null,
                     space = NoteEntity.SPACE_MYSPACE,
                     folderId = folderId,
-                    coverJson = notes.first().coverJson
+                    coverJson = randomMySpaceCover().toJson()
                 )
             ).toInt()
             notes.forEach { repository.update(it.copy(isTrashed = true)) }
+            enrichMySpaceNotesAsync(listOf(newId))
             // Mezclar es destructivo (las originales van a la papelera): se
             // deja un punto de deshacer para el aviso con "Deshacer".
             pendingUndo = MoveUndo(originals = notes, createdIds = listOf(newId), audioPaths = emptyList())

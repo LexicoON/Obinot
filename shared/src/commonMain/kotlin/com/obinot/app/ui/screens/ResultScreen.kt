@@ -27,6 +27,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -119,9 +120,11 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
@@ -2132,6 +2135,7 @@ private fun extractFirstGrapheme(raw: String): String? {
  * visual al usuario sin cargar la pantalla. Se muestra solo en modo
  * lectura (no en edit mode).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ResultHeroHeader(
     note: com.obinot.app.data.NoteEntity,
@@ -2151,9 +2155,9 @@ private fun ResultHeroHeader(
             .padding(top = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             MetaChip(
                 icon = Icons.Default.AccessTime,
@@ -2228,14 +2232,14 @@ private fun MetaChip(
         color = containerColor
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(12.dp)
+                modifier = Modifier.size(13.dp)
             )
             Spacer(Modifier.width(4.dp))
             Text(
@@ -2285,6 +2289,7 @@ private fun CompactAudioPlayer(
 ) {
     val playInteraction = remember { MutableInteractionSource() }
     val playScale = remember { Animatable(1f) }
+    val haptics = LocalHapticFeedback.current
     LaunchedEffect(playInteraction) {
         observeBouncyPress(playInteraction, playScale, pressedScale = 0.90f)
     }
@@ -2310,7 +2315,10 @@ private fun CompactAudioPlayer(
                     .clickable(
                         interactionSource = playInteraction,
                         indication = null,
-                        onClick = onTogglePlay
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onTogglePlay()
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -2466,6 +2474,7 @@ private fun SidePanelCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -2670,36 +2679,17 @@ fun buildHighlightedString(
 
 @Composable
 private fun AiThinkingAnimation(color: Color) {
-    val reduceMotion = LocalReduceMotion.current
-    val infiniteTransition = rememberInfiniteTransition(label = "ai_thinking")
-    val animatedHeights = List(4) { index ->
-        infiniteTransition.animateFloat(
-            initialValue = 0.3f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 400, delayMillis = index * 100, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "height_$index"
-        )
-    }
-    val staticHeights = listOf(0.45f, 0.7f, 0.55f, 0.85f)
-    val barHeights = if (reduceMotion) staticHeights else List(4) { animatedHeights[it].value }
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.height(32.dp)
+    // Misma familia visual que PhaseLoader (fase CHATTING) para que el
+    // "pensando" del editor, el chat y la carga compartan lenguaje.
+    Box(
+        modifier = Modifier.height(32.dp),
+        contentAlignment = Alignment.CenterStart
     ) {
-        barHeights.forEach { height ->
-            Box(
-                modifier = Modifier
-                    .width(8.dp)
-                    .fillMaxHeight(height)
-                    .clip(CircleShape)
-                    .background(color)
-            )
-        }
+        com.obinot.app.ui.components.PhaseLoader(
+            phase = com.obinot.app.ui.components.LoadPhase.CHATTING,
+            size = 30.dp,
+            tint = color
+        )
     }
 }
 
@@ -2746,6 +2736,7 @@ private fun ExpressiveAudioBar(
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
     var barWidthPx by remember { mutableIntStateOf(0) }
 
     Box(
@@ -2758,6 +2749,7 @@ private fun ExpressiveAudioBar(
             .pointerInput(barWidthPx) {
                 detectTapGestures { offset ->
                     if (barWidthPx > 0) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         val fraction = (offset.x / barWidthPx).coerceIn(0f, 1f)
                         onSeek(fraction)
                     }
@@ -2767,8 +2759,12 @@ private fun ExpressiveAudioBar(
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
                         if (barWidthPx > 0) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             onSeek((offset.x / barWidthPx).coerceIn(0f, 1f))
                         }
+                    },
+                    onDragEnd = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()

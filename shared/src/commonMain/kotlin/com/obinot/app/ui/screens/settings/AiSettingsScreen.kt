@@ -635,8 +635,7 @@ fun AiSettingsScreen(
 }
 
 private fun tierDescRes(index: Int): StringResource = when (index) {
-    0 -> Res.string.settings_local_tier_light_desc
-    1 -> Res.string.settings_local_tier_balanced_desc
+    0 -> Res.string.settings_local_tier_balanced_desc
     else -> Res.string.settings_local_tier_capable_desc
 }
 

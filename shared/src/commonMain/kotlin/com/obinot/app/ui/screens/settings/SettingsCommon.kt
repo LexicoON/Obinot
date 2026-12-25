@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +48,7 @@ import com.obinot.app.ui.components.BouncySegmentedRow
 import com.obinot.app.ui.components.FrostedModalBottomSheet
 import com.obinot.app.ui.components.LocalBottomBarInset
 import com.obinot.app.ui.components.bouncyClickable
+import com.obinot.app.ui.components.hairlineBorder
 
 @Composable
 internal fun ExpressiveToggleGroup(
@@ -54,9 +58,13 @@ internal fun ExpressiveToggleGroup(
     icons: List<ImageVector>,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     BouncySegmentedRow(
         selectedIndex = selectedIndex,
-        onSelect = onSelect,
+        onSelect = { index ->
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onSelect(index)
+        },
         count = labels.size,
         modifier = modifier
     ) { index, isSelected ->
@@ -99,9 +107,13 @@ internal fun TextToggleGroup(
     labels: List<String>,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     BouncySegmentedRow(
         selectedIndex = selectedIndex,
-        onSelect = onSelect,
+        onSelect = { index ->
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onSelect(index)
+        },
         count = labels.size,
         modifier = modifier
     ) { index, isSelected ->
@@ -129,6 +141,7 @@ internal fun SettingsSelectorRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .hairlineBorder(RoundedCornerShape(16.dp))
             .bouncyClickable(pressedScale = 0.97f) { onClick() }
             .padding(14.dp)
     ) {
@@ -232,20 +245,32 @@ internal fun SettingsSelectionSheet(
             val filtered = if (searchable) options.filter { it.contains(query, ignoreCase = true) } else options
             LazyColumn(modifier = Modifier.fillMaxWidth()) {
                 items(filtered) { option ->
+                    val isSelectedOption = option == selected
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .padding(vertical = 2.dp)
                             .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isSelectedOption)
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                else Color.Transparent
+                            )
                             .clickable {
                                 onSelect(option)
                                 query = ""
                             }
-                            .padding(16.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = option, style = MaterialTheme.typography.bodyLarge)
-                        if (option == selected) {
+                        Text(
+                            text = option,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isSelectedOption) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                        if (isSelectedOption) {
                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -345,7 +370,12 @@ internal fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     badge: FeatureBadge = FeatureBadge.NONE
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+    ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -396,6 +426,7 @@ internal fun SettingsSectionCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(20.dp)) {

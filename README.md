@@ -41,7 +41,7 @@ Obinot is distributed as a **completely independent app** (`com.obinot.app`) so 
 
 - 🎙️ **Voice capture** — Fast mode (on-device) or Accurate mode (full audio + AI transcription). Background recording, live waveform, optional live transcript.
 - 🤖 **Multi-provider AI** — Bring your own API key. Groq is the recommended default: it’s fast, doesn’t train on your content and doesn’t retain requests by default. Dynamic mode sends only very long audio or text to Gemini and everything else to Groq, and stretches free quotas by rotating keys.
-- 🧠 **Local AI models (beta)** — After being built and tested in a separate experimental app, on-device AI is now integrated into Obinot (Android; iOS local AI is coming later). Download a compact model sized to your phone — **LFM2.5 1.2B QAD** (4 GB+), **Qwen3.5 2B Q4** (6 GB+) or **LFM2.5 2.6B QAD** (8 GB+) — and/or local Whisper transcription (Tiny, Base or Large Turbo Q5, for any phone), then summarize, analyze, chat and transcribe completely offline. In cloud mode, **Fallback to local (beta)** automatically retries with your downloaded local model if the API fails. **Honest disclaimer:** cloud API models will always deliver noticeably better results, and some local models don’t support every feature yet.
+- 🧠 **Local AI models (beta)** — After being built and tested in a separate experimental app, on-device AI is now integrated into Obinot (Android; iOS local AI is coming later). Download a compact model sized to your phone — **Qwen3.5 2B Q4** (6 GB+: mid-range and high-end phones with less RAM) or **LFM2.5 2.6B QAD** (8 GB+ flagships) — and/or local Whisper transcription (Tiny, Base or Large Turbo Q5, for any phone), then summarize, analyze, chat and transcribe completely offline. In cloud mode, **Fallback to local (beta)** automatically retries with your downloaded local model if the API fails. **Honest disclaimer:** cloud API models will always deliver noticeably better results, and some local models don’t support every feature yet.
 - 🔁 **API key rotation (Alpha)** — Add up to 3 keys per provider and Obinot rotates through them automatically when one hits a rate limit. The Alpha unlock raises the ceiling to 6. Supported on both Gemini and Groq.
 - 🧭 **Capability-based routing** — Providers declare what they can do, so a task is never sent somewhere that can't handle it.
 - 🧠 **Tidy · Summary · Analyze** — Clean up rough transcripts, extract key points, or identify sentiments and action items. 23 output languages.
@@ -67,10 +67,9 @@ Obinot is distributed as a **completely independent app** (`com.obinot.app`) so 
 Local AI runs entirely on your phone (Android for now; iOS keeps cloud AI):
 
 - **Text models (pick one):**
-  - **LFM2.5 1.2B QAD** — light tier, 4 GB+ RAM (~696 MB). Coherent everyday model for low-end and mid-range phones.
-  - **Qwen3.5 2B Q4_K_M** — balanced tier, 6 GB+ RAM (~1.3 GB). Non-thinking 2B model with stronger instruction following and reasoning; fits 6–8 GB phones.
-  - **LFM2.5 2.6B QAD** — capable tier, 8 GB+ RAM (~1.6 GB). A reasoning model: it thinks before answering, so it is slower; meant for 8 GB+ flagships.
-  - Downloaded on demand and recommended automatically from your phone's RAM, CPU cores and chipset. The 230M/350M models and the 2.6B Q5 were retired to keep memory use sane on real phones.
+  - **Qwen3.5 2B Q4_K_M** — mid-range tier, also for high-end phones with less RAM, 6 GB+ RAM (~1.3 GB). Non-thinking 2B model with stronger instruction following; fits 6–8 GB phones and flagship chips with 6 GB.
+  - **LFM2.5 2.6B QAD** — high-end tier, 8 GB+ RAM (~1.6 GB). A reasoning model: it thinks before answering, so it is slower; meant for 8 GB+ flagships.
+  - Downloaded on demand and recommended automatically from your phone's RAM, CPU cores and chipset. The 230M/350M models, the 1.2B low-end tier and the 2.6B Q5 were retired to keep memory use sane on real phones.
 - **Local transcription:** Whisper **Tiny Q5** (32 MB), **Base Q5** (60 MB) or **Large v3 Turbo Q5** (574 MB), with chunked processing, progress and cancel. Available on any Android phone; Local mode enables Whisper automatically.
 - **Fallback to local (beta):** in cloud mode, enable **Settings → AI → Fallback to local (beta)** to retry text tasks with your downloaded local model when the API fails. No API key, no internet — for text tasks only; transcription fallback still uses the Whisper switch above.
 

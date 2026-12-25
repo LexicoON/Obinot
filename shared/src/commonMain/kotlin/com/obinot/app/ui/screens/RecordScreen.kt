@@ -8,6 +8,7 @@ import com.obinot.app.ui.components.infiniteRepeatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -747,10 +748,9 @@ fun RecordScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp),
-                            strokeWidth = 4.dp
+                        com.obinot.app.ui.components.PhaseLoader(
+                            phase = com.obinot.app.ui.components.LoadPhase.COMPRESSING,
+                            size = 52.dp
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
@@ -773,15 +773,20 @@ fun RecordScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = 2.dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(24.dp)
+                            )
                             .padding(horizontal = 32.dp, vertical = 24.dp)
                     ) {
                         Icon(
                             Icons.Default.Audiotrack,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(52.dp)
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
@@ -790,6 +795,7 @@ fun RecordScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             stringResource(Res.string.record_drop_subtitle),
                             style = MaterialTheme.typography.bodySmall,
@@ -852,7 +858,7 @@ fun RecordScreen(
                     )
                     OutlinedTextField(
                         value = easterEggAnswer,
-                        onValueChange = { if (it.length <= 5) easterEggAnswer = it },
+                        onValueChange = { if (it.length <= 16) easterEggAnswer = it },
                         singleLine = true,
                         placeholder = { Text(stringResource(Res.string.record_egg_answer_hint)) },
                         shape = RoundedCornerShape(16.dp)
@@ -1159,7 +1165,7 @@ private fun RecordScreenGreetingBlock(
             AnimatedContent(targetState = timeString, label = "timeAnimation") { time ->
                 Text(
                     text = time,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                     color = when {
                         isPaused -> MaterialTheme.colorScheme.onTertiaryContainer
                         isRecording -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -1255,6 +1261,7 @@ private fun RecordScreenActionButtons(
                         detectTapGestures(
                             onPress = {
                                 isLeftPressed = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 tryAwaitRelease()
                                 isLeftPressed = false
                                 when {
@@ -1318,6 +1325,7 @@ private fun RecordScreenActionButtons(
                             detectTapGestures(
                                 onPress = {
                                     isStopPressed = true
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     tryAwaitRelease()
                                     isStopPressed = false
                                     onStopRecording()
@@ -1327,10 +1335,10 @@ private fun RecordScreenActionButtons(
                     contentAlignment = Alignment.Center
                 ) {
                     if (isStopPressed && recordMode == 1) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.onTertiary,
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 3.dp
+                        com.obinot.app.ui.components.PhaseLoader(
+                            phase = com.obinot.app.ui.components.LoadPhase.COMPRESSING,
+                            size = 28.dp,
+                            tint = MaterialTheme.colorScheme.onTertiary
                         )
                     } else {
                         Icon(
@@ -1459,7 +1467,7 @@ private fun M3ExpressiveBackground() {
 
     val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "bg_drift")
-    val animatedPhaseA by infinite.animateFloat(
+    val phaseAState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -1468,7 +1476,7 @@ private fun M3ExpressiveBackground() {
         ),
         label = "bg_phase_a"
     )
-    val animatedPhaseB by infinite.animateFloat(
+    val phaseBState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * kotlin.math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -1477,10 +1485,12 @@ private fun M3ExpressiveBackground() {
         ),
         label = "bg_phase_b"
     )
-    val phaseA = if (reduceMotion) 0.7f else animatedPhaseA
-    val phaseB = if (reduceMotion) 2.1f else animatedPhaseB
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        // Leer los estados dentro del draw evita recomponer el fondo cada frame:
+        // solo se invalida la fase de dibujo.
+        val phaseA = if (reduceMotion) 0.7f else phaseAState.value
+        val phaseB = if (reduceMotion) 2.1f else phaseBState.value
         val w = size.width
         val h = size.height
         val baseRadius = 0.5f * minOf(w, h)

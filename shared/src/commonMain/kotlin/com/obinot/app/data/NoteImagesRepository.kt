@@ -14,6 +14,9 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -31,6 +34,7 @@ import kotlinx.serialization.json.intOrNull
  * Vive en commonMain: la red usa Ktor (engine por plataforma) y el JSON se
  * parsea con kotlinx.serialization.
  */
+@Serializable
 data class NoteImage(
     val id: String,
     val thumbUrl: String,
@@ -157,6 +161,20 @@ object NoteImagesRepository {
         imageBytesLock.synchronized { putImageBytesInMemory(url, bytes) }
         com.obinot.core.platformImageCacheWrite(key, bytes)
         return bytes
+    }
+
+    private suspend fun diskMetaRead(key: String): List<NoteImage>? {
+        return try {
+            val bytes = com.obinot.core.platformImageCacheRead("meta_$key") ?: return null
+            json.decodeFromString<List<NoteImage>>(bytes.decodeToString())
+        } catch (_: Exception) { null }
+    }
+
+    private suspend fun diskMetaWrite(key: String, images: List<NoteImage>) {
+        try {
+            val text = json.encodeToString(images)
+            com.obinot.core.platformImageCacheWrite("meta_$key", text.encodeToByteArray())
+        } catch (_: Exception) { }
     }
 
     private fun cacheGet(key: String): List<NoteImage>? = cacheLock.synchronized {
@@ -324,35 +342,54 @@ object NoteImagesRepository {
         for (lang in candidateLanguages(language)) {
             val noteCacheKey = noteKey(lang, plan)
             cacheGet(noteCacheKey)?.let { return it }
+            // Caché de metadatos en disco: permite reconstruir el carrusel offline
+            // aunque la app se haya cerrado (las imágenes ya están en disco).
+            diskMetaRead(noteCacheKey)?.let { cached ->
+                cachePut(noteCacheKey, cached)
+                return cached
+            }
 
             val images = searchLanguage(lang, plan)
             if (images.isNotEmpty()) {
                 cachePut(noteCacheKey, images)
+                diskMetaWrite(noteCacheKey, images)
                 return images
             }
         }
+        val primaryDiskKey = noteKey(candidateLanguages(language).first(), plan)
         // Proveedor extra: Openverse (imágenes CC de múltiples fuentes) cuando
         // Wikipedia/Wikimedia no tienen nada relevante.
         val openverseKey = noteKey("openverse", plan)
         cacheGet(openverseKey)?.let { return it }
+        diskMetaRead(openverseKey)?.let { cachePut(openverseKey, it); diskMetaWrite(primaryDiskKey, it); return it }
         val extra = searchOpenverse(plan)
         if (extra.isNotEmpty()) {
             cachePut(openverseKey, extra)
+            diskMetaWrite(openverseKey, extra)
+            diskMetaWrite(primaryDiskKey, extra)
             return extra
         }
         // Proveedor extra 2: búsqueda directa en Wikimedia Commons (archivos de todos los wikis).
         val commonsKey = noteKey("commons", plan)
         cacheGet(commonsKey)?.let { return it }
+        diskMetaRead(commonsKey)?.let { cachePut(commonsKey, it); diskMetaWrite(primaryDiskKey, it); return it }
         val commons = searchCommons(plan)
         if (commons.isNotEmpty()) {
             cachePut(commonsKey, commons)
+            diskMetaWrite(commonsKey, commons)
+            diskMetaWrite(primaryDiskKey, commons)
             return commons
         }
         // Proveedor extra 3: Art Institute of Chicago (obras en dominio público, CC0).
         val articKey = noteKey("artic", plan)
         cacheGet(articKey)?.let { return it }
+        diskMetaRead(articKey)?.let { cachePut(articKey, it); diskMetaWrite(primaryDiskKey, it); return it }
         val artic = searchArtInstitute(plan)
-        if (artic.isNotEmpty()) cachePut(articKey, artic)
+        if (artic.isNotEmpty()) {
+            cachePut(articKey, artic)
+            diskMetaWrite(articKey, artic)
+            diskMetaWrite(primaryDiskKey, artic)
+        }
         return artic
     }
 

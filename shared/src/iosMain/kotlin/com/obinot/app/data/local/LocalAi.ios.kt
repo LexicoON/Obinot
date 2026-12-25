@@ -10,7 +10,7 @@ actual object LocalAiEngine {
     actual val deviceIsLowRam: Boolean = false
     actual val deviceHasNpu: Boolean = false
     actual fun trimMemory(releaseModels: Boolean) {}
-    actual fun recommendedLlmTierIndex(): Int = LocalLlmTier.LIGHT.index
+    actual fun recommendedLlmTierIndex(): Int = LocalLlmTier.BALANCED.index
     actual fun recommendedWhisperSizeIndex(): Int = LocalWhisperSize.LOW.index
 
     actual fun isModelDownloaded(fileName: String): Boolean = false

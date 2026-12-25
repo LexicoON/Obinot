@@ -1,6 +1,7 @@
 package com.obinot.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -100,6 +102,11 @@ fun FloatingPillNavBar(
                 animationSpec = spring(dampingRatio = 1f, stiffness = 1200f),
                 label = "nav_content_$route"
             )
+            val iconScale by animateFloatAsState(
+                targetValue = if (selected) 1.14f else 1f,
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = 420f),
+                label = "nav_icon_scale_$route"
+            )
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -118,7 +125,9 @@ fun FloatingPillNavBar(
                     imageVector = icon,
                     contentDescription = stringResource(labelRes),
                     tint = contentColor,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier
+                        .size(22.dp)
+                        .scale(iconScale)
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(

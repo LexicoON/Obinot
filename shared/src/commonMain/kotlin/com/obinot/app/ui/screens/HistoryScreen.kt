@@ -11,6 +11,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.filled.Folder
 import com.obinot.app.ui.components.LocalFrostedBackdrop
 import com.obinot.app.ui.components.frostedSurface
@@ -252,6 +254,7 @@ fun HistoryScreen(
     com.obinot.app.ui.components.PreloadNotesEffect(notes)
     val mySpaceChatMessages by viewModel.mySpaceChatMessages.collectAsState()
     val isMySpaceChatSending by viewModel.isMySpaceChatSending.collectAsState()
+    val pendingChatEdit by viewModel.pendingChatEdit.collectAsState()
     var showMySpaceChat by remember { mutableStateOf(false) }
     val noteImagesEnabled by viewModel.noteImagesEnabled.collectAsState()
     val appLanguage by viewModel.appLanguage.collectAsState()
@@ -987,12 +990,20 @@ fun HistoryScreen(
             ) {
                 val isFiltered = searchQuery.isNotEmpty() || (space != NoteEntity.SPACE_MYSPACE && selectedLabels.isNotEmpty())
 
-                // Cambio de pestaña directo (sin fade): el filtrado por espacio es
-                // síncrono con `space`, así nunca se pintan notas de Audio con la
-                // UI de MySpace ni se ve un parpadeo a negro.
+                // Cambio de espacio con un fade corto (Crossfade): al no escalar
+                // ni deslizar dos árboles pesados, se siente instantáneo y no
+                // pese en gama baja; el contenido de Audio y MySpace sigue
+                // separado en sus propias ramas de composición.
                 val isMySpaceTab = space == NoteEntity.SPACE_MYSPACE && !selectionMode
+                val expoEase = com.obinot.app.ui.components.ObinotMotion.ExpressiveEase
                 Box(modifier = Modifier.fillMaxSize()) {
-                if (isMySpaceTab) {
+                Crossfade(
+                    targetState = isMySpaceTab,
+                    animationSpec = tween(200, easing = expoEase),
+                    label = "history_space_switch",
+                    modifier = Modifier.fillMaxSize()
+                ) { tabIsMySpace ->
+                if (tabIsMySpace) {
                     val mySpaceIntroSeen by viewModel.mySpaceIntroSeen.collectAsState()
                     if (!mySpaceIntroSeen) {
                         MySpaceIntroDialog(onDismiss = { viewModel.dismissMySpaceIntro() })
@@ -1033,8 +1044,11 @@ fun HistoryScreen(
                             messages = mySpaceChatMessages,
                             isSending = isMySpaceChatSending,
                             hasNotes = notes.any { it.folderId == selectedFolderId },
+                            pendingEdit = pendingChatEdit,
                             onSend = { text -> viewModel.sendMySpaceChat(text, selectedFolderId) },
                             onClear = { viewModel.clearMySpaceChat() },
+                            onConfirmEdit = { viewModel.confirmPendingChatEdit() },
+                            onDismissEdit = { viewModel.dismissPendingChatEdit() },
                             onDismiss = { showMySpaceChat = false }
                         )
                     }
@@ -1191,6 +1205,8 @@ fun HistoryScreen(
                     }
                 }
 
+                } // AnimatedContent space switch
+
                 if (isDragHovering) {
                     Box(
                         modifier = Modifier
@@ -1240,7 +1256,17 @@ fun HistoryScreen(
                 AnimatedContent(
                     targetState = mySpaceOverlay,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 16 }) togetherWith fadeOut(tween(140))
+                        val easing = com.obinot.app.ui.components.ObinotMotion.ExpressiveEase
+                        (fadeIn(tween(300, easing = easing)) +
+                            slideInVertically(tween(420, easing = easing)) { it / 7 } +
+                            scaleIn(
+                                animationSpec = spring(dampingRatio = 0.80f, stiffness = 320f),
+                                initialScale = 0.94f
+                            )).togetherWith(
+                            fadeOut(tween(180)) +
+                                slideOutVertically(tween(240)) { it / 12 } +
+                                scaleOut(tween(220), targetScale = 0.98f)
+                        )
                     },
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize(),
@@ -1259,7 +1285,10 @@ fun HistoryScreen(
                                 isNew = editorId < 0,
                                 initialTitle = editingNote?.title ?: "",
                                 initialBody = initialBody,
-                                initialCover = parseMySpaceCover(editingNote?.coverJson),
+                                initialCover = remember(editorId, editingNote?.coverJson) {
+                                    if (editingNote == null) randomMySpaceCover()
+                                    else parseMySpaceCover(editingNote.coverJson)
+                                },
                                 aiAvailable = aiAvailable,
                                 fontIndex = mySpaceFont,
                                 onBack = { mySpaceOverlay = MySpaceOverlay.None },
@@ -1917,21 +1946,8 @@ private fun HistoryEmptyState(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 32.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(96.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(48.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
+            com.obinot.app.ui.components.EmptyStateArt(icon = icon)
+            Spacer(Modifier.height(20.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
@@ -2496,7 +2512,8 @@ fun NoteCard(
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
         ),
-        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
         modifier = modifier
             .graphicsLayer {
                 scaleX = cardScale.value
@@ -2523,14 +2540,14 @@ fun NoteCard(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             Icons.Default.AccessTime,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(11.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
@@ -2540,6 +2557,15 @@ fun NoteCard(
                             fontWeight = FontWeight.Medium
                         )
                     }
+                }
+                if (note.isPinned) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Default.PushPin,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
                 if (note.audioPath != null) {
                     Spacer(Modifier.width(6.dp))

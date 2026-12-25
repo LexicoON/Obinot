@@ -21,20 +21,9 @@ enum class LocalLlmTier(
     /** true = modelo de razonamiento: la plantilla abre <think> y gasta ~1.000+ tokens pensando. */
     val reasoning: Boolean
 ) {
-    /** Gama baja/media-baja (4–6 GB): el modelo coherente más liviano (QAD Q4_0). */
-    LIGHT(
-        index = 0,
-        key = "light",
-        displayName = "LFM2.5 1.2B QAD",
-        fileName = "LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf",
-        url = "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf",
-        sizeMb = 696,
-        minRamGb = 4,
-        reasoning = false
-    ),
-    /** Gama media (6–8 GB): Qwen3.5 2B Q4_K_M (~1,3 GB), no-thinking por defecto. */
+    /** Gama media y gama alta con poca RAM (6 GB+): Qwen3.5 2B Q4_K_M (~1,3 GB), no-thinking por defecto. */
     BALANCED(
-        index = 1,
+        index = 0,
         key = "balanced",
         displayName = "Qwen3.5 2B",
         fileName = "Qwen3.5-2B-Q4_K_M.gguf",
@@ -43,9 +32,9 @@ enum class LocalLlmTier(
         minRamGb = 6,
         reasoning = false
     ),
-    /** Gama alta (8 GB+): LFM2.5 2.6B QAD; razona antes de responder. */
+    /** Gama alta con 8 GB+: LFM2.5 2.6B QAD; razona antes de responder. */
     CAPABLE(
-        index = 2,
+        index = 1,
         key = "capable",
         displayName = "LFM2.5 2.6B QAD",
         fileName = "LFM2.5-2.6B-QAD-Q4_0.gguf",
@@ -56,7 +45,7 @@ enum class LocalLlmTier(
     );
 
     companion object {
-        fun fromIndex(i: Int): LocalLlmTier = entries.getOrElse(i) { LIGHT }
+        fun fromIndex(i: Int): LocalLlmTier = entries.getOrElse(i) { BALANCED }
     }
 }
 
@@ -125,7 +114,7 @@ object LocalAiState {
     /** En modo API, si la nube falla, intentar con el modelo local (beta). */
     var fallbackToLocal: Boolean = false
 
-    var llmTier: Int = LocalLlmTier.LIGHT.index
+    var llmTier: Int = LocalLlmTier.BALANCED.index
     var whisperSize: Int = LocalWhisperSize.LOW.index
 
     /** Código ISO del idioma para Whisper ("es", "en"…), o null para autodetectar. */

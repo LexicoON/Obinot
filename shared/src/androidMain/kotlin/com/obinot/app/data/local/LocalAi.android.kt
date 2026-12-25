@@ -148,20 +148,16 @@ actual object LocalAiEngine {
     }
 
     actual fun recommendedLlmTierIndex(): Int {
-        // Los modelos chicos (230M/350M) no daban respuestas coherentes: el
-        // piso es LFM2.5 1.2B QAD. 2.6B es un modelo de razonamiento (gasta
-        // ~1.000+ tokens pensando), así que solo se recomienda en equipos de
-        // gama alta: 4+ núcleos grandes y RAM suficiente (totalMem real suele
-        // reportar ~0,5 GB menos que la nominal).
+        // Ya no hay modelo de gama baja: el piso es Qwen3.5 2B, que sirve para
+        // gama media y también para gama alta con poca RAM. El 2.6B razona
+        // (~1.000+ tokens pensando), así que solo se recomienda en gama alta
+        // con 8 GB o más (totalMem real suele reportar ~0,5 GB menos).
         val score = deviceScore()
         val ram = deviceRamGb
         fun fits(tier: LocalLlmTier): Boolean = ram <= 0f || ram + 0.5f >= tier.minRamGb
         return when {
-            // Gama alta 8 GB+: LFM2.5 2.6B (razonamiento).
             score >= 6 && fits(LocalLlmTier.CAPABLE) -> LocalLlmTier.CAPABLE.index
-            // Gama media 6 GB+: Qwen3.5 2B; no se recomienda en 4-5 GB.
-            score >= 3 && fits(LocalLlmTier.BALANCED) -> LocalLlmTier.BALANCED.index
-            else -> LocalLlmTier.LIGHT.index
+            else -> LocalLlmTier.BALANCED.index
         }
     }
 

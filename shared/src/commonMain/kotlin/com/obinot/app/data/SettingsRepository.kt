@@ -39,7 +39,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
         // --- IA local (on-device): 0 = API, 1 = modelos locales ---
         val AI_PROCESSING_MODE_KEY = intPreferencesKey("ai_processing_mode") // 0 API, 1 Local
-        val LOCAL_LLM_TIER_KEY = intPreferencesKey("local_llm_tier") // 0 350M, 1 700M, 2 1.2B
+        val LOCAL_LLM_TIER_KEY = intPreferencesKey("local_llm_tier_v2") // 0 Qwen3.5 2B, 1 LFM2.5 2.6B
         val LOCAL_WHISPER_ENABLED_KEY = booleanPreferencesKey("local_whisper_enabled")
         val LOCAL_WHISPER_SIZE_KEY = intPreferencesKey("local_whisper_size") // 0 tiny, 1 base, 2 small
         // En modo API, si la nube falla, intentar con el modelo local (beta).
@@ -53,6 +53,8 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         val BACKGROUND_RECORDING_KEY = booleanPreferencesKey("background_recording_enabled")
 
         val LIVE_TRANSCRIPT_KEY = booleanPreferencesKey("live_transcript_enabled")
+        /** Migración: el texto en vivo (alpha) quedó activo solo en algunas instalaciones; se apaga una vez. */
+        val LIVE_TRANSCRIPT_ALPHA_RESET = booleanPreferencesKey("live_transcript_alpha_reset")
 
         val AUTO_COMPRESSION_MODE_KEY = intPreferencesKey("auto_compression_mode")
 
@@ -209,7 +211,7 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     }
     /** 0 = procesar con API (Gemini/Groq/Dinámico), 1 = procesar local con Liquid AI LFM2. */
     val aiProcessingModeFlow: Flow<Int> = dataStore.data.map { it[AI_PROCESSING_MODE_KEY]?.coerceIn(0, 1) ?: 0 }
-    val localLlmTierFlow: Flow<Int> = dataStore.data.map { it[LOCAL_LLM_TIER_KEY]?.coerceIn(0, 2) ?: 0 }
+    val localLlmTierFlow: Flow<Int> = dataStore.data.map { it[LOCAL_LLM_TIER_KEY]?.coerceIn(0, 1) ?: 0 }
     val localWhisperEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_WHISPER_ENABLED_KEY] ?: false }
     val localWhisperSizeFlow: Flow<Int> = dataStore.data.map { it[LOCAL_WHISPER_SIZE_KEY]?.coerceIn(0, 2) ?: 1 }
     val localFallbackEnabledFlow: Flow<Boolean> = dataStore.data.map { it[LOCAL_FALLBACK_KEY] ?: false }
@@ -391,6 +393,16 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveBackgroundRecording(enabled: Boolean) {
         dataStore.edit { it[BACKGROUND_RECORDING_KEY] = enabled }
+    }
+
+    /** Apaga el texto en vivo (alpha) una sola vez; si el usuario lo quiere, lo activa a mano después. */
+    suspend fun enforceLiveTranscriptAlphaOffOnce() {
+        dataStore.edit { prefs ->
+            if (prefs[LIVE_TRANSCRIPT_ALPHA_RESET] != true) {
+                prefs[LIVE_TRANSCRIPT_KEY] = false
+                prefs[LIVE_TRANSCRIPT_ALPHA_RESET] = true
+            }
+        }
     }
 
     suspend fun saveLiveTranscript(enabled: Boolean) {

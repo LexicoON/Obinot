@@ -54,10 +54,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -128,7 +131,7 @@ private val AI_LANGUAGES: List<String> = listOf(
 @Composable
 fun OnboardingScreen(
     settingsViewModel: SettingsViewModel,
-    onComplete: (name: String, provider: Int, key: String, task: Int, format: Int, autoCompression: Int, aiLanguage: String, recordMode: Int) -> Unit
+    onComplete: (name: String, provider: Int, geminiKey: String, groqKey: String, task: Int, format: Int, autoCompression: Int, aiLanguage: String, recordMode: Int) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { 8 })
     val coroutineScope = rememberCoroutineScope()
@@ -143,6 +146,8 @@ fun OnboardingScreen(
 
     var nameInput by rememberSaveable { mutableStateOf("") }
     var apiKeyInput by rememberSaveable { mutableStateOf("") }
+    var dynamicGeminiInput by rememberSaveable { mutableStateOf("") }
+    var dynamicGroqInput by rememberSaveable { mutableStateOf("") }
     var aiProvider by rememberSaveable { mutableStateOf(1) }
 
     var aiTask by rememberSaveable { mutableStateOf(0) }
@@ -190,6 +195,10 @@ fun OnboardingScreen(
                         blurEnabled = blurEnabled && !isPreflightPage,
                         nextEnabled = when (pagerState.currentPage) {
                             1 -> nameInput.isNotBlank()
+                            5 -> if (aiProvider == 2) {
+                                (dynamicGeminiInput.isBlank() && dynamicGroqInput.isBlank()) ||
+                                    (dynamicGeminiInput.isNotBlank() && dynamicGroqInput.isNotBlank())
+                            } else true
                             else -> true
                         },
                         nextLabelRes = if (pagerState.currentPage == 5) Res.string.onboarding_verify_key
@@ -201,7 +210,13 @@ fun OnboardingScreen(
                                     pagerState.animateScrollToPage(pagerState.currentPage + 1)
                                 }
                             } else if (pagerState.currentPage == 5) {
-                                if (apiKeyInput.isBlank()) {
+                                fun cleanKey(raw: String): String = raw
+                                    .replace(Regex("(?i)^bearer\\s*"), "")
+                                    .replace(" ", "")
+                                    .trim()
+                                val dynamicEmpty = aiProvider == 2 && dynamicGeminiInput.isBlank() && dynamicGroqInput.isBlank()
+                                val singleEmpty = aiProvider != 2 && apiKeyInput.isBlank()
+                                if (dynamicEmpty || singleEmpty) {
                                     coroutineScope.launch {
                                         pagerState.animateScrollToPage(6)
                                         keyState = KeyVerificationState.SKIPPED
@@ -213,27 +228,31 @@ fun OnboardingScreen(
                                     pagerState.animateScrollToPage(6)
                                     keyState = KeyVerificationState.LOADING
                                     mood = MOOD_LOADING
+                                    val toVerify: List<Pair<Int, String>> = if (aiProvider == 2) {
+                                        listOf(0 to cleanKey(dynamicGeminiInput), 1 to cleanKey(dynamicGroqInput))
+                                    } else {
+                                        listOf(aiProvider to cleanKey(apiKeyInput))
+                                    }
+                                    var failedProvider = aiProvider
                                     try {
-                                        val cleanKey = apiKeyInput
-                                            .replace(Regex("(?i)^bearer\\s*"), "")
-                                            .replace(" ", "")
-                                            .trim()
-
-                                        if (aiProvider == 0) {
-                                            val req = GenerateContentRequest(
-                                                contents = listOf(Content(parts = listOf(Part(text = "hi"))))
-                                            )
-                                            ProviderHttp.geminiGenerateContent(
-                                                model = "gemini-3.5-flash-lite",
-                                                apiKey = cleanKey,
-                                                request = req
-                                            )
-                                        } else {
-                                            val req = GroqChatRequest(
-                                                model = "llama-3.1-8b-instant",
-                                                messages = listOf(GroqMessage(role = "user", content = "hi"))
-                                            )
-                                            ProviderHttp.groqChatCompletion(apiKey = cleanKey, request = req)
+                                        for ((prov, cleanKey) in toVerify) {
+                                            failedProvider = prov
+                                            if (prov == 0) {
+                                                val req = GenerateContentRequest(
+                                                    contents = listOf(Content(parts = listOf(Part(text = "hi"))))
+                                                )
+                                                ProviderHttp.geminiGenerateContent(
+                                                    model = "gemini-3.5-flash-lite",
+                                                    apiKey = cleanKey,
+                                                    request = req
+                                                )
+                                            } else {
+                                                val req = GroqChatRequest(
+                                                    model = "llama-3.1-8b-instant",
+                                                    messages = listOf(GroqMessage(role = "user", content = "hi"))
+                                                )
+                                                ProviderHttp.groqChatCompletion(apiKey = cleanKey, request = req)
+                                            }
                                         }
 
                                         delay(800)
@@ -242,15 +261,27 @@ fun OnboardingScreen(
                                     } catch (e: Exception) {
                                         delay(800)
                                         val httpStatus = e.httpStatusOrNull()
-                                        if (httpStatus != null && aiProvider == 1 && (httpStatus == 400 || httpStatus == 404 || httpStatus == 422)) {
-                                            keyState = KeyVerificationState.SUCCESS
-                                            mood = MOOD_CELEBRATE
+                                        if (httpStatus != null && failedProvider == 1 &&
+                                            (httpStatus == 400 || httpStatus == 404 || httpStatus == 422)) {
+                                            // La key de Groq respondió (el modelo de prueba puede variar).
+                                            if (aiProvider == 2 && failedProvider == 1 && toVerify.size == 1) {
+                                                keyState = KeyVerificationState.SUCCESS
+                                                mood = MOOD_CELEBRATE
+                                            } else if (aiProvider == 2 && dynamicGeminiInput.isNotBlank() && failedProvider == 1) {
+                                                // Gemini ya pasó; la key de Groq es válida aunque el modelo de prueba no.
+                                                delay(100)
+                                                keyState = KeyVerificationState.SUCCESS
+                                                mood = MOOD_CELEBRATE
+                                            } else {
+                                                keyState = KeyVerificationState.SUCCESS
+                                                mood = MOOD_CELEBRATE
+                                            }
                                         } else {
                                             keyState = KeyVerificationState.ERROR
                                             mood = MOOD_WARNING
                                             keyErrorMessage = when {
                                                 httpStatus != null -> when (httpStatus) {
-                                                    400 -> if (aiProvider == 0) {
+                                                    400 -> if (failedProvider == 0) {
                                                         getString(Res.string.onboarding_error_400_gemini)
                                                     } else {
                                                         getString(Res.string.onboarding_error_400_groq)
@@ -342,13 +373,17 @@ fun OnboardingScreen(
                                 onProviderChange = { aiProvider = it; mood = MOOD_ACTIVE },
                                 apiKeyInput = apiKeyInput,
                                 onApiKeyChange = { apiKeyInput = it },
-                                onOpenConsole = {
-                                    val url = when (aiProvider) {
-                                        0 -> "https://aistudio.google.com/app/apikey"
-                                        1 -> "https://console.groq.com/keys"
-                                        else -> "https://aistudio.google.com/app/apikey"
-                                    }
-                                    openUrl(url)
+                                dynamicGeminiInput = dynamicGeminiInput,
+                                onDynamicGeminiChange = { dynamicGeminiInput = it },
+                                dynamicGroqInput = dynamicGroqInput,
+                                onDynamicGroqChange = { dynamicGroqInput = it },
+                                onOpenConsole = { which ->
+                                    openUrl(
+                                        when (which) {
+                                            0 -> "https://aistudio.google.com/app/apikey"
+                                            else -> "https://console.groq.com/keys"
+                                        }
+                                    )
                                 }
                             )
                             5 -> CompressionPage(
@@ -377,14 +412,21 @@ fun OnboardingScreen(
                             )
                             7 -> FinalWelcomePage(
                                 onStart = {
-                                    val finalCleanKey = apiKeyInput
+                                    fun cleanKey(raw: String): String = raw
                                         .replace(Regex("(?i)^bearer\\s*"), "")
                                         .replace(" ", "")
                                         .trim()
+                                    val finalGeminiKey = cleanKey(
+                                        if (aiProvider == 2) dynamicGeminiInput else if (aiProvider == 0) apiKeyInput else ""
+                                    )
+                                    val finalGroqKey = cleanKey(
+                                        if (aiProvider == 2) dynamicGroqInput else if (aiProvider == 1) apiKeyInput else ""
+                                    )
                                     onComplete(
                                         nameInput.trim(),
                                         aiProvider,
-                                        finalCleanKey,
+                                        finalGeminiKey,
+                                        finalGroqKey,
                                         aiTask,
                                         aiFormat,
                                         autoCompression,
@@ -457,7 +499,7 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
 
     val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "reactive_bg")
-    val animatedPhaseA by infinite.animateFloat(
+    val phaseAState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -466,7 +508,7 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_a"
     )
-    val animatedPhaseB by infinite.animateFloat(
+    val phaseBState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -475,10 +517,11 @@ private fun ReactiveBackground(mood: Float, blurEnabled: Boolean) {
         ),
         label = "phase_b"
     )
-    val phaseA = if (reduceMotion) 0.7f else animatedPhaseA
-    val phaseB = if (reduceMotion) 2.1f else animatedPhaseB
 
     Canvas(modifier = Modifier.fillMaxSize()) {
+        // Estados leídos en draw: el fondo no recompone la página en cada frame.
+        val phaseA = if (reduceMotion) 0.7f else phaseAState.value
+        val phaseB = if (reduceMotion) 2.1f else phaseBState.value
         val w = size.width
         val h = size.height
         val radiusBoost = 1f + animatedMood * 0.15f
@@ -688,6 +731,7 @@ private fun OnboardingBottomBar(
     nextLabelRes: StringResource,
     onNext: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val containerAlpha = if (blurEnabled) 0.72f else 0.92f
     val backdrop = LocalFrostedBackdrop.current
     val useGlass = blurEnabled && backdrop != null
@@ -753,7 +797,10 @@ private fun OnboardingBottomBar(
 
             Box {
                 BouncyButton(
-                    onClick = onNext,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onNext()
+                    },
                     enabled = nextEnabled,
                     modifier = Modifier.height(52.dp)
                 ) {
@@ -787,7 +834,7 @@ private fun OnboardingBottomBar(
 private fun SweepShimmer(modifier: Modifier = Modifier) {
     val reduceMotion = LocalReduceMotion.current
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val animatedProgress by transition.animateFloat(
+    val progressState = transition.animateFloat(
         initialValue = -0.4f,
         targetValue = 1.4f,
         animationSpec = infiniteRepeatable(
@@ -796,22 +843,27 @@ private fun SweepShimmer(modifier: Modifier = Modifier) {
         ),
         label = "shimmerProgress"
     )
-    val progress = if (reduceMotion) 0.5f else animatedProgress
 
-    Canvas(modifier = modifier) {
-        val bandWidth = size.width * 0.28f
-        val center = progress * size.width
-        val brush = Brush.horizontalGradient(
-            colors = listOf(
-                Color.Transparent,
-                Color.White.copy(alpha = 0.28f),
-                Color.Transparent
-            ),
-            startX = center - bandWidth / 2f,
-            endX = center + bandWidth / 2f
-        )
-        drawRect(brush = brush)
-    }
+    Box(
+        modifier = modifier.drawWithCache {
+            val bandWidth = (size.width * 0.28f).coerceAtLeast(24f)
+            val brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = 0.28f),
+                    Color.Transparent
+                ),
+                startX = 0f,
+                endX = bandWidth
+            )
+            onDrawBehind {
+                val progress = if (reduceMotion) 0.5f else progressState.value
+                translate(left = progress * size.width - bandWidth / 2f) {
+                    drawRect(brush = brush, size = Size(bandWidth, size.height))
+                }
+            }
+        }
+    )
 }
 
 // ============================================================
@@ -1105,7 +1157,11 @@ private fun ProviderPage(
     onProviderChange: (Int) -> Unit,
     apiKeyInput: String,
     onApiKeyChange: (String) -> Unit,
-    onOpenConsole: () -> Unit
+    dynamicGeminiInput: String,
+    onDynamicGeminiChange: (String) -> Unit,
+    dynamicGroqInput: String,
+    onDynamicGroqChange: (String) -> Unit,
+    onOpenConsole: (Int) -> Unit
 ) {
     FloatingIcon(Icons.Default.Key)
     Spacer(modifier = Modifier.height(24.dp))
@@ -1182,38 +1238,81 @@ private fun ProviderPage(
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    BouncyButton(
-        onClick = onOpenConsole,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp),
-        expandOnPress = 0.dp,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+    if (aiProvider == 2) {
+        // Dinámico necesita las dos claves: Groq para el uso diario y Gemini
+        // para audio/texto muy largos y como respaldo.
+        OutlinedTextField(
+            value = dynamicGeminiInput,
+            onValueChange = onDynamicGeminiChange,
+            label = { Text(stringResource(Res.string.onboarding_api_key_gemini)) },
+            leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
+            trailingIcon = {
+                IconButton(onClick = { onOpenConsole(0) }) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(Res.string.onboarding_get_api_key))
+                }
+            },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
         )
-    ) {
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = stringResource(Res.string.onboarding_get_api_key),
-            fontWeight = FontWeight.Bold,
-            fontSize = 16.sp
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = dynamicGroqInput,
+            onValueChange = onDynamicGroqChange,
+            label = { Text(stringResource(Res.string.onboarding_api_key_groq)) },
+            leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
+            trailingIcon = {
+                IconButton(onClick = { onOpenConsole(1) }) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(Res.string.onboarding_get_api_key))
+                }
+            },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+    } else {
+        BouncyButton(
+            onClick = { onOpenConsole(if (aiProvider == 0) 0 else 1) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            expandOnPress = 0.dp,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        ) {
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = stringResource(Res.string.onboarding_get_api_key),
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = apiKeyInput,
+            onValueChange = onApiKeyChange,
+            label = {
+                Text(
+                    stringResource(
+                        if (aiProvider == 0) Res.string.onboarding_api_key_gemini
+                        else Res.string.onboarding_api_key_groq
+                    )
+                )
+            },
+            leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
         )
     }
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    OutlinedTextField(
-        value = apiKeyInput,
-        onValueChange = onApiKeyChange,
-        label = { Text(stringResource(Res.string.onboarding_api_key_hint)) },
-        leadingIcon = { Icon(Icons.Default.Key, contentDescription = null) },
-        visualTransformation = PasswordVisualTransformation(),
-        singleLine = true,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
-    )
 }
 
 @Composable
@@ -1407,8 +1506,11 @@ private fun VerificationPage(
                     Text(
                         text = stringResource(
                             Res.string.onboarding_connecting,
-                            if (aiProvider == 0) stringResource(Res.string.onboarding_provider_gemini)
-                            else stringResource(Res.string.onboarding_provider_groq)
+                            when (aiProvider) {
+                                0 -> stringResource(Res.string.onboarding_provider_gemini)
+                                2 -> stringResource(Res.string.onboarding_provider_dynamic)
+                                else -> stringResource(Res.string.onboarding_provider_groq)
+                            }
                         ),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
